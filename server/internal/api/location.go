@@ -81,14 +81,16 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	if err != nil {
 		return 0, err
 	}
-	shared := len(mates) > 0 // paused (or alone): the points are stored for the user but never shown to others
 	// One round trip: insert every point (idempotent on (user, ts)) and conditionally advance last_location.
 	// The WHERE guard makes an out-of-order or duplicate batch a no-op, with no row lock held across calls.
 	b := &pgx.Batch{}
 	for _, p := range pts {
-		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity,shared)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
-			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity, shared)
+		// shared_with is computed by the database in the same statement, from the live sharing state: no cache, no race.
+		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity,shared_with)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+			       ARRAY(SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing))
+			ON CONFLICT DO NOTHING`,
+			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity)
 	}
 	var fresh bool
 	var prevTS *time.Time
@@ -314,14 +316,16 @@ func (s *Server) loadHistory(r *http.Request) ([]pointDTO, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Others see only points that were shared when received, and only from after they joined a circle with the
-	// target (while the target is sharing there). The user always sees their own full history.
-	rows, err := s.DB.Query(r.Context(), `SELECT ts,lat,lng,accuracy,speed,heading,battery,charging,activity FROM locations
-		WHERE user_id=$1 AND ts>=$2 AND ts<$3
-		  AND ($4::uuid = $1 OR (shared AND received_at >= (
-		        SELECT min(v.joined_at) FROM circle_members v JOIN circle_members t ON t.circle_id=v.circle_id
-		        WHERE v.user_id=$4 AND t.user_id=$1 AND t.sharing)))
-		ORDER BY ts LIMIT 20000`, target, from, to, userID(r))
+	// The user always sees their own full history. Anyone else sees a point only if, in some circle they share with
+	// the target, the point was shared with that circle when stored, and it was stored after BOTH of them had
+	// joined it (so neither a late joiner nor a re-joiner sees earlier points).
+	rows, err := s.DB.Query(r.Context(), `SELECT l.ts,l.lat,l.lng,l.accuracy,l.speed,l.heading,l.battery,l.charging,l.activity FROM locations l
+		WHERE l.user_id=$1 AND l.ts>=$2 AND l.ts<$3
+		  AND ($4::uuid = $1 OR EXISTS (
+		        SELECT 1 FROM circle_members v JOIN circle_members t ON t.circle_id=v.circle_id
+		        WHERE v.user_id=$4 AND t.user_id=$1 AND t.sharing AND t.circle_id = ANY(l.shared_with)
+		          AND l.received_at >= GREATEST(v.joined_at, t.joined_at)))
+		ORDER BY l.ts LIMIT 20000`, target, from, to, userID(r))
 	if err != nil {
 		return nil, err
 	}

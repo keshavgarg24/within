@@ -745,3 +745,66 @@ func TestViewOnceClaimIsAtomicAndKeyUsedOnce(t *testing.T) {
 		t.Fatalf("a view-once snap was opened %d times by concurrent requests, want exactly 1", ok)
 	}
 }
+
+func TestHistoryIsPerCircle(t *testing.T) {
+	e := newEnv(t)
+	a, c, b := e.register("pca"), e.register("pcc"), e.register("pcb")
+	cx, codeX := a.circle("X")
+	cy, codeY := a.circle("Y")
+	c.mustCall("POST", "/v1/circles/join", map[string]any{"code": codeX}, 200, nil)
+	b.mustCall("POST", "/v1/circles/join", map[string]any{"code": codeY}, 200, nil)
+	_ = cx
+	time.Sleep(30 * time.Millisecond)
+
+	base := time.Now().Add(-5 * time.Minute)
+	post := func(i int, lat float64) {
+		a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(lat, 77.6, base.Add(time.Duration(i)*time.Second))}}, 200, nil)
+	}
+	a.mustCall("PUT", "/v1/circles/"+cy+"/sharing", map[string]any{"sharing": false}, 204, nil)
+	post(1, 13.001) // shared with X only
+	a.mustCall("PUT", "/v1/circles/"+cy+"/sharing", map[string]any{"sharing": true}, 204, nil)
+	post(2, 13.002) // shared with X and Y
+
+	q := "/v1/users/" + a.id.String() + "/history?from=" + base.Add(-time.Hour).UTC().Format(time.RFC3339) + "&to=" + time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	lats := func(u *user) []float64 {
+		var pts []struct{ Lat float64 }
+		u.mustCall("GET", q, nil, 200, &pts)
+		out := []float64{}
+		for _, p := range pts {
+			out = append(out, p.Lat)
+		}
+		return out
+	}
+	if got := lats(b); len(got) != 1 || got[0] != 13.002 {
+		t.Fatalf("b (circle Y only) saw %v: points stored while Y was paused leaked after resuming", got)
+	}
+	if got := lats(c); len(got) != 2 {
+		t.Fatalf("c (circle X) should see both points, saw %v", got)
+	}
+}
+
+func TestPauseTakesEffectImmediatelyDespiteCache(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.register("pea"), e.register("peb")
+	cid, code := a.circle("Cache")
+	b.mustCall("POST", "/v1/circles/join", map[string]any{"code": code}, 200, nil)
+	conn := e.dialWS(b.access)
+	time.Sleep(100 * time.Millisecond)
+	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(14.0, 77.6, time.Now())}}, 200, nil) // primes the mates cache
+	waitFrame(t, conn, "loc")
+	a.mustCall("PUT", "/v1/circles/"+cid+"/sharing", map[string]any{"sharing": false}, 204, nil)
+	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(14.1, 77.6, time.Now().Add(time.Second))}}, 200, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	defer cancel()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return // nothing arrived: correct
+		}
+		var f map[string]any
+		json.Unmarshal(data, &f)
+		if f["t"] == "loc" {
+			t.Fatalf("live location was delivered after sharing was paused: %s", data)
+		}
+	}
+}

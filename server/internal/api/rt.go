@@ -264,9 +264,24 @@ func (s *Server) invalidateCircle(ctx context.Context, cid uuid.UUID, extra ...u
 		}
 		rows.Close()
 	}
-	var keys []string
+	rc, cancel := rctx()
+	defer cancel()
+	p := s.Redis.Pipeline()
 	for u := range users {
-		keys = append(keys, "mates:"+u.String(), "gf:"+u.String())
+		p.Incr(rc, "mgen:"+u.String())
+		p.Expire(rc, "mgen:"+u.String(), 7*24*time.Hour)
+		p.Del(rc, "gf:"+u.String())
 	}
-	s.cacheDel(keys...)
+	p.Exec(rc)
+}
+
+// matesGen returns the current generation of a user's sharing-mates cache ("0" if never bumped).
+func (s *Server) matesGen(u uuid.UUID) string {
+	rc, cancel := rctx()
+	defer cancel()
+	v, err := s.Redis.Get(rc, "mgen:"+u.String()).Result()
+	if err != nil {
+		return "0"
+	}
+	return v
 }
