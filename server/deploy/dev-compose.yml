@@ -1,0 +1,9 @@
+# Throwaway Postgres + Redis for running the test suite (see README). Not used in production.
+services:
+  pg:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: within, POSTGRES_DB: within }
+    ports: ["55432:5432"]
+  redis:
+    image: redis:7-alpine
+    ports: ["56379:6379"]

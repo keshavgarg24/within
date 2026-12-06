@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Deploys Within to AWS: secrets -> CloudFormation stack -> build -> upload -> install on the instance -> smoke test.
+# Safe to re-run: secrets are created once, the stack is updated in place, the release is replaced.
+set -euo pipefail
+cd "$(dirname "$0")"
+[ -f config.env ] || { echo "Create config.env from config.env.example"; exit 1; }
+set -a; . ./config.env; set +a
+export AWS_PROFILE AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
+STACK=within-prod
+PFX=/within/prod
+
+aws sts get-caller-identity --query Account --output text >/dev/null 2>&1 \
+  || { echo "AWS credentials are not valid. Run: aws login --profile $AWS_PROFILE"; exit 1; }
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+if [ -n "${EXPECTED_ACCOUNT:-}" ] && [ "$ACCOUNT" != "$EXPECTED_ACCOUNT" ]; then
+  echo "Logged in to account $ACCOUNT but config.env expects $EXPECTED_ACCOUNT. Aborting."; exit 1
+fi
+echo "== account $ACCOUNT, region $AWS_REGION, profile $AWS_PROFILE"
+
+param_exists() { aws ssm get-parameter --name "$PFX/$1" >/dev/null 2>&1; }
+put() { # name, type, value-or-file://path, [overwrite]
+  local args=(--name "$PFX/$1" --type "$2" --value "$3")
+  [ "${4:-}" = overwrite ] && args+=(--overwrite)
+  aws ssm put-parameter "${args[@]}" >/dev/null
+}
+gen() { openssl rand -hex "$1"; }
+
+echo "== secrets"
+for s in "DB_PASSWORD 16" "REDIS_PASSWORD 16" "JWT_SECRET 32" "ORIGIN_SECRET 24"; do
+  set -- $s
+  param_exists "$1" || { put "$1" SecureString "$(gen "$2")"; echo "   created $1"; }
+done
+[ -n "${APNS_KEY_FILE:-}" ] && [ -f "$APNS_KEY_FILE" ] && put APNS_KEY SecureString "file://$APNS_KEY_FILE" overwrite
+[ -n "${FCM_JSON_FILE:-}" ] && [ -f "$FCM_JSON_FILE" ] && put FCM_JSON SecureString "file://$FCM_JSON_FILE" overwrite
+for k in APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC APNS_ENV GOOGLE_CLIENT_IDS; do
+  v="${!k:-}"; [ -n "$v" ] && put "$k" String "$v" overwrite
+done
+# The REG limit stays at its safe default (10/hour/IP) unless you explicitly raise it for a load test.
+
+echo "== network"
+VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
+[ "$VPC" != None ] || { echo "No default VPC in $AWS_REGION"; exit 1; }
+read -r SUBNET AZ < <(aws ec2 describe-subnets --filters Name=vpc-id,Values="$VPC" Name=default-for-az,Values=true \
+  --query 'sort_by(Subnets,&AvailabilityZone)[0].[SubnetId,AvailabilityZone]' --output text)
+PL=$(aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
+  --query 'PrefixLists[0].PrefixListId' --output text)
+echo "   vpc=$VPC subnet=$SUBNET az=$AZ prefix-list=$PL"
+
+echo "== stack ($STACK)"
+# A stack that failed on first creation sits in ROLLBACK_COMPLETE and cannot be updated: remove it first.
+if [ "$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)" = ROLLBACK_COMPLETE ]; then
+  echo "   removing previously failed stack"
+  aws cloudformation delete-stack --stack-name "$STACK"
+  aws cloudformation wait stack-delete-complete --stack-name "$STACK"
+fi
+ORIGIN_SECRET=$(aws ssm get-parameter --name "$PFX/ORIGIN_SECRET" --with-decryption --query Parameter.Value --output text)
+aws cloudformation deploy --stack-name "$STACK" --template-file template.yaml \
+  --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
+  --parameter-overrides VpcId="$VPC" SubnetId="$SUBNET" AvailabilityZone="$AZ" CloudFrontPrefixListId="$PL" \
+    OriginSecret="$ORIGIN_SECRET" ParamPrefix="$PFX"
+echo "== release"
+exec ./release.sh

@@ -1,0 +1,53 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Within CI/CD - lets GitHub Actions of one repository (main branch only) deploy via OIDC, with no stored AWS keys.
+
+Parameters:
+  GitHubRepo:  { Type: String, Default: keshavgarg24/within, Description: owner/repo allowed to deploy }
+  Branch:      { Type: String, Default: main }
+  AppStack:    { Type: String, Default: within-prod }
+  BucketName:  { Type: String, Description: Media bucket of the app stack (deploy/ prefix receives releases) }
+  InstanceId:  { Type: String, Description: Instance of the app stack }
+  CreateProvider: { Type: String, Default: 'true', AllowedValues: ['true', 'false'], Description: 'false if this account already has the GitHub OIDC provider' }
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateProvider, 'true']
+
+Resources:
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: within-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !If [MakeProvider, !Ref GitHubProvider, !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'] }
+            Action: 'sts:AssumeRoleWithWebIdentity'
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': !Sub 'repo:${GitHubRepo}:ref:refs/heads/${Branch}'
+      Policies:
+        - PolicyName: deploy-within
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: 'cloudformation:DescribeStacks', Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppStack}/*' }
+              - { Effect: Allow, Action: 's3:PutObject', Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/deploy/*' }
+              - Effect: Allow
+                Action: 'ssm:SendCommand'
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}'
+              - { Effect: Allow, Action: ['ssm:GetCommandInvocation', 'ssm:DescribeInstanceInformation'], Resource: '*' }
+
+Outputs:
+  RoleArn: { Value: !GetAtt DeployRole.Arn, Description: 'Set as the GitHub repository variable AWS_ROLE_ARN' }

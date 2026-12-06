@@ -1,0 +1,15 @@
+[Unit]
+Description=Within Postgres and Redis
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=+/opt/within/load-env.sh
+ExecStart=/usr/bin/docker compose -f /opt/within/compose.yml --env-file /run/within/env up -d --wait
+ExecStop=/usr/bin/docker compose -f /opt/within/compose.yml --env-file /run/within/env stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

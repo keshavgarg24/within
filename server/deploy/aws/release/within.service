@@ -1,0 +1,26 @@
+[Unit]
+Description=Within server
+After=network-online.target within-data.service
+Requires=within-data.service
+
+[Service]
+User=within
+Group=within
+ExecStartPre=+/opt/within/load-env.sh
+EnvironmentFile=/run/within/env
+ExecStart=/opt/within/bin/within
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+MemoryMax=1000M
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target
