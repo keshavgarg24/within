@@ -669,3 +669,79 @@ func TestSessionRevocationIsImmediate(t *testing.T) {
 	u.mustCall("POST", "/v1/auth/logout", nil, 204, nil)
 	u.mustCall("GET", "/v1/me", nil, 401, nil)
 }
+
+// ---------- regressions from the security review ----------
+
+func TestHistoryHidesPausedAndPreJoinPoints(t *testing.T) {
+	e := newEnv(t)
+	a, c, b := e.register("hsa"), e.register("hsc"), e.register("hsb")
+	cid, code := a.circle("Hist")
+	c.mustCall("POST", "/v1/circles/join", map[string]any{"code": code}, 200, nil)
+
+	base := time.Now().Add(-10 * time.Minute)
+	post := func(i int, lat float64) {
+		a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(lat, 77.6, base.Add(time.Duration(i)*time.Second))}}, 200, nil)
+	}
+	post(0, 12.001) // shared with c, but BEFORE b joins
+	time.Sleep(30 * time.Millisecond)
+	b.mustCall("POST", "/v1/circles/join", map[string]any{"code": code}, 200, nil)
+	time.Sleep(30 * time.Millisecond)
+	post(1, 12.002) // visible to b
+	a.mustCall("PUT", "/v1/circles/"+cid+"/sharing", map[string]any{"sharing": false}, 204, nil)
+	post(2, 12.003) // recorded while paused: must never be visible to others
+	a.mustCall("PUT", "/v1/circles/"+cid+"/sharing", map[string]any{"sharing": true}, 204, nil)
+	post(3, 12.004) // visible again
+
+	q := "/v1/users/" + a.id.String() + "/history?from=" + base.Add(-time.Hour).UTC().Format(time.RFC3339) + "&to=" + time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	lats := func(u *user) []float64 {
+		var pts []struct{ Lat float64 }
+		u.mustCall("GET", q, nil, 200, &pts)
+		out := []float64{}
+		for _, p := range pts {
+			out = append(out, p.Lat)
+		}
+		return out
+	}
+	if got := lats(b); len(got) != 2 || got[0] != 12.002 || got[1] != 12.004 {
+		t.Fatalf("b saw %v, want only the post-join, non-paused points", got)
+	}
+	if got := lats(c); len(got) != 3 { // c was in the circle for points 0, 1 and 3
+		t.Fatalf("c saw %v, want 3 points", got)
+	}
+	if got := lats(a); len(got) != 4 {
+		t.Fatalf("the user must see their own full history, got %v", got)
+	}
+}
+
+func TestViewOnceClaimIsAtomicAndKeyUsedOnce(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.register("voa"), e.register("vob")
+	_, code := a.circle("Race")
+	b.call("POST", "/v1/circles/join", map[string]string{"code": code}, nil)
+	var room struct{ ID string }
+	a.mustCall("POST", "/v1/rooms", map[string]any{"kind": "dm", "user_ids": []string{b.id.String()}}, 201, &room)
+	var up struct{ Key string }
+	a.mustCall("POST", "/v1/media/upload", map[string]any{"content_type": "image/jpeg", "size": 100, "purpose": "snap"}, 200, &up)
+	a.mustCall("POST", "/v1/rooms/"+room.ID+"/messages", map[string]any{"kind": "snap", "media_key": up.Key, "view_once": true}, 201, nil)
+	// the same upload cannot be attached to a second message
+	a.mustCall("POST", "/v1/rooms/"+room.ID+"/messages", map[string]any{"kind": "snap", "media_key": up.Key}, 400, nil)
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ok := 0
+	for i := 0; i < 15; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if b.call("POST", "/v1/media/sign", map[string]string{"key": up.Key}, nil) == 200 {
+				mu.Lock()
+				ok++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 {
+		t.Fatalf("a view-once snap was opened %d times by concurrent requests, want exactly 1", ok)
+	}
+}

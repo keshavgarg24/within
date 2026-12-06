@@ -77,13 +77,18 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 		return 0, nil
 	}
 	last := pts[len(pts)-1]
+	mates, err := s.sharingMates(ctx, uid)
+	if err != nil {
+		return 0, err
+	}
+	shared := len(mates) > 0 // paused (or alone): the points are stored for the user but never shown to others
 	// One round trip: insert every point (idempotent on (user, ts)) and conditionally advance last_location.
 	// The WHERE guard makes an out-of-order or duplicate batch a no-op, with no row lock held across calls.
 	b := &pgx.Batch{}
 	for _, p := range pts {
-		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
-			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity)
+		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity,shared)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
+			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity, shared)
 	}
 	var fresh bool
 	var prevTS *time.Time
@@ -118,10 +123,6 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 		return len(pts), nil
 	}
 
-	mates, err := s.sharingMates(ctx, uid)
-	if err != nil {
-		return 0, err
-	}
 	s.deliver(mates, &frame{T: "loc", U: &uid, D: last}, nil, false)
 
 	if err := s.evalGeofences(ctx, uid, last); err != nil {
@@ -313,8 +314,14 @@ func (s *Server) loadHistory(r *http.Request) ([]pointDTO, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Others see only points that were shared when received, and only from after they joined a circle with the
+	// target (while the target is sharing there). The user always sees their own full history.
 	rows, err := s.DB.Query(r.Context(), `SELECT ts,lat,lng,accuracy,speed,heading,battery,charging,activity FROM locations
-		WHERE user_id=$1 AND ts>=$2 AND ts<$3 ORDER BY ts LIMIT 20000`, target, from, to)
+		WHERE user_id=$1 AND ts>=$2 AND ts<$3
+		  AND ($4::uuid = $1 OR (shared AND received_at >= (
+		        SELECT min(v.joined_at) FROM circle_members v JOIN circle_members t ON t.circle_id=v.circle_id
+		        WHERE v.user_id=$4 AND t.user_id=$1 AND t.sharing)))
+		ORDER BY ts LIMIT 20000`, target, from, to, userID(r))
 	if err != nil {
 		return nil, err
 	}

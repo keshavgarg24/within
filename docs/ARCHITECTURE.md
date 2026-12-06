@@ -52,5 +52,12 @@ users, sessions, devices, circles, circle_members, locations (history), last_loc
 ## Security
 CloudFront-only origin (secret header + security group), no SSH (Systems Manager), IAM instance role (no keys), encrypted disks, secrets in SSM, argon2id, token rotation with reuse detection, per-user visibility checks on every query, rate limits, input bounds, audit log, `/metrics` loopback-only.
 
+## Known trade-offs
+- **CloudFront -> instance is plain HTTP** (the shared secret header and API traffic cross AWS's network unencrypted between the
+  CloudFront edge and the instance). Encrypting it needs a public certificate on the instance, which needs ports 80/443 open to the
+  internet for Let's Encrypt validation, so it trades the network-level lock for transport encryption. Decision pending with the owner.
+- **Postgres `synchronous_commit=off`**: an OS crash can lose the last ~200 ms of writes (never corrupts).
+- **Single instance**: a host failure is auto-recovered by CloudWatch, with a few minutes of downtime.
+
 ## Scaling path (when needed)
 Bigger instance, or a second instance behind CloudFront (frames already cross via Redis), Postgres to RDS, Redis to ElastiCache, `locations` partitioning by month.

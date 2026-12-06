@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"within/server/internal/push"
 )
@@ -119,6 +120,9 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 		RETURNING id,room_id,sender_id,body,media_key,kind,view_once,reply_to,client_id,created_at,expires_at`,
 		in.RoomID, uid, in.Body, in.MediaKey, in.Kind, in.ViewOnce, in.ReplyTo, in.ClientID, exp).
 		Scan(&m.ID, &m.RoomID, &m.SenderID, &m.Body, &m.MediaKey, &m.Kind, &m.ViewOnce, &m.ReplyTo, &m.ClientID, &m.CreatedAt, &m.ExpiresAt)
+	if pe, ok := err.(*pgconn.PgError); ok && pe.Code == "23505" && strings.Contains(pe.ConstraintName, "media_key") {
+		return m, bad("that upload is already attached to a message")
+	}
 	if err == pgx.ErrNoRows { // duplicate client_id: return the original, do not re-deliver
 		err = s.DB.QueryRow(ctx, `SELECT id,room_id,sender_id,body,media_key,kind,view_once,reply_to,client_id,created_at,expires_at
 			FROM messages WHERE sender_id=$1 AND client_id=$2`, uid, in.ClientID).

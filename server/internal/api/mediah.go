@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 const maxUpload = 50 << 20
@@ -77,16 +78,40 @@ func (s *Server) mediaSign(w http.ResponseWriter, r *http.Request) error {
 	if !validKey(in.Key) {
 		return notFound()
 	}
+	ttl := 10 * time.Minute
 	allowed := ownsKey(me, in.Key)
 	if !allowed {
+		// 1) A chat/snap upload belongs to exactly one message (unique index). A recipient may open it while it is
+		//    unexpired; a view-once snap is claimed atomically (INSERT .. RETURNING), so concurrent requests cannot
+		//    both succeed.
+		var msgID int64
+		var viewOnce bool
+		err := s.DB.QueryRow(r.Context(), `SELECT m.id, m.view_once FROM messages m
+			JOIN room_members rm ON rm.room_id=m.room_id AND rm.user_id=$2
+			WHERE m.media_key=$1 AND (m.expires_at IS NULL OR m.expires_at>now())`, in.Key, me).Scan(&msgID, &viewOnce)
+		switch {
+		case err == nil && !viewOnce:
+			allowed = true
+		case err == nil:
+			var claimed int64
+			cerr := s.DB.QueryRow(r.Context(), `INSERT INTO message_views(message_id,user_id) VALUES($1,$2)
+				ON CONFLICT DO NOTHING RETURNING message_id`, msgID, me).Scan(&claimed)
+			if cerr == nil {
+				allowed, ttl = true, time.Minute
+			} else if cerr != pgx.ErrNoRows {
+				return cerr
+			}
+		case err != pgx.ErrNoRows:
+			return err
+		}
+	}
+	if !allowed {
+		// 2) Avatars, posts and stories visible to the caller.
 		err := s.DB.QueryRow(r.Context(), `SELECT
 			EXISTS(SELECT 1 FROM users u WHERE u.avatar_key=$1 AND EXISTS(
 				SELECT 1 FROM circle_members a JOIN circle_members b ON a.circle_id=b.circle_id WHERE a.user_id=$2 AND b.user_id=u.id))
 			OR EXISTS(SELECT 1 FROM posts p WHERE $1 = ANY(p.media_keys) AND `+postVisibleSQL("$2::uuid", "p")+`)
-			OR EXISTS(SELECT 1 FROM stories st WHERE st.media_key=$1 AND st.expires_at>now() AND `+connectedSQL("$2::uuid", "st.author_id")+`)
-			OR EXISTS(SELECT 1 FROM messages m JOIN room_members rm ON rm.room_id=m.room_id AND rm.user_id=$2
-				WHERE m.media_key=$1 AND (m.expires_at IS NULL OR m.expires_at>now())
-				AND NOT (m.view_once AND m.sender_id<>$2 AND EXISTS(SELECT 1 FROM message_views v WHERE v.message_id=m.id AND v.user_id=$2)))`,
+			OR EXISTS(SELECT 1 FROM stories st WHERE st.media_key=$1 AND st.expires_at>now() AND `+connectedSQL("$2::uuid", "st.author_id")+`)`,
 			in.Key, me).Scan(&allowed)
 		if err != nil {
 			return err
@@ -95,10 +120,7 @@ func (s *Server) mediaSign(w http.ResponseWriter, r *http.Request) error {
 	if !allowed {
 		return notFound()
 	}
-	// A view-once snap is single-use: the first signed URL counts as the recipient opening it.
-	s.DB.Exec(r.Context(), `INSERT INTO message_views(message_id,user_id)
-		SELECT m.id,$2 FROM messages m WHERE m.media_key=$1 AND m.view_once AND m.sender_id<>$2 ON CONFLICT DO NOTHING`, in.Key, me)
-	url, err := s.Media.GetURL(r.Context(), in.Key, 10*time.Minute)
+	url, err := s.Media.GetURL(r.Context(), in.Key, ttl)
 	if err != nil {
 		return err
 	}
