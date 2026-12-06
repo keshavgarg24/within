@@ -1,0 +1,415 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"within/server/internal/push"
+)
+
+const inviteAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no 0/O/1/I
+
+func newInviteCode() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	for i := range b {
+		b[i] = inviteAlphabet[int(b[i])%len(inviteAlphabet)]
+	}
+	return string(b)
+}
+
+// memberRole returns the caller's role in the circle, or forbidden if not a member.
+func (s *Server) memberRole(ctx context.Context, circle, user uuid.UUID) (string, error) {
+	var role string
+	err := s.DB.QueryRow(ctx, `SELECT role FROM circle_members WHERE circle_id=$1 AND user_id=$2`, circle, user).Scan(&role)
+	if err == pgx.ErrNoRows {
+		return "", forbidden()
+	}
+	return role, err
+}
+
+func pathUUID(r *http.Request, name string) (uuid.UUID, error) {
+	id, err := uuid.Parse(r.PathValue(name))
+	if err != nil {
+		return uuid.Nil, bad("bad " + name)
+	}
+	return id, nil
+}
+
+type circleDTO struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	Kind       string    `json:"kind"`
+	InviteCode *string   `json:"invite_code,omitempty"` // admins only
+	Role       string    `json:"role"`
+	Sharing    bool      `json:"sharing"`
+	Members    int       `json:"members"`
+	RoomID     uuid.UUID `json:"room_id"`
+}
+
+func (s *Server) createCircle(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Kind == "" {
+		in.Kind = "family"
+	}
+	if in.Kind != "family" && in.Kind != "friends" && in.Kind != "other" {
+		return bad("kind must be family, friends or other")
+	}
+	name := clip(in.Name, 60)
+	if name == "" {
+		return bad("name is required")
+	}
+	me := userID(r)
+	var n int
+	s.DB.QueryRow(r.Context(), `SELECT count(*) FROM circles WHERE owner_id=$1`, me).Scan(&n)
+	if n >= 20 {
+		return bad("circle limit reached")
+	}
+	tx, err := s.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context())
+	c := circleDTO{ID: uuid.New(), Name: name, Kind: in.Kind, Role: "admin", Sharing: true, Members: 1, RoomID: uuid.New()}
+	var code string
+	for attempt := 0; ; attempt++ {
+		code = newInviteCode()
+		_, err = tx.Exec(r.Context(), `INSERT INTO circles(id,name,invite_code,owner_id,kind) VALUES($1,$2,$3,$4,$5)`, c.ID, name, code, me, in.Kind)
+		if err == nil {
+			break
+		}
+		if pe, ok := err.(*pgconn.PgError); ok && pe.Code == "23505" && attempt < 5 {
+			// A failed statement aborts the tx; restart it.
+			tx.Rollback(r.Context())
+			if tx, err = s.DB.Begin(r.Context()); err != nil {
+				return err
+			}
+			continue
+		}
+		return err
+	}
+	c.InviteCode = &code
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO circle_members(circle_id,user_id,role) VALUES($1,$2,'admin')`, []any{c.ID, me}},
+		{`INSERT INTO rooms(id,kind,name,circle_id) VALUES($1,'circle',$2,$3)`, []any{c.RoomID, name, c.ID}},
+		{`INSERT INTO room_members(room_id,user_id) VALUES($1,$2)`, []any{c.RoomID, me}},
+	} {
+		if _, err := tx.Exec(r.Context(), q.sql, q.args...); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	writeJSON(w, 201, c)
+	return nil
+}
+
+func (s *Server) joinCircle(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	me := userID(r)
+	if !s.allow("join:"+me.String(), 10, time.Hour) {
+		return tooMany()
+	}
+	tx, err := s.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context())
+	var cid, room uuid.UUID
+	var name, kind string
+	err = tx.QueryRow(r.Context(), `SELECT c.id, c.name, c.kind, rm.id FROM circles c JOIN rooms rm ON rm.circle_id=c.id AND rm.kind='circle'
+		WHERE c.invite_code=$1`, strings.ToUpper(strings.TrimSpace(in.Code))).Scan(&cid, &name, &kind, &room)
+	if err != nil {
+		return &httpErr{404, "invalid invite code"}
+	}
+	var n int
+	tx.QueryRow(r.Context(), `SELECT count(*) FROM circle_members WHERE circle_id=$1`, cid).Scan(&n)
+	if n >= 50 {
+		return bad("circle is full")
+	}
+	tag, err := tx.Exec(r.Context(), `INSERT INTO circle_members(circle_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, cid, me)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(r.Context(), `INSERT INTO room_members(room_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, room, me); err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	s.invalidateCircle(r.Context(), cid, me)
+	if tag.RowsAffected() == 1 {
+		who := s.displayName(r.Context(), me)
+		s.announce(r.Context(), cid, me, "join", map[string]any{"name": who},
+			&push.Notification{Title: name, Body: who + " joined the circle", Thread: "circle:" + cid.String(),
+				Data: map[string]string{"type": "join", "circle_id": cid.String()}}, false)
+	}
+	writeJSON(w, 200, circleDTO{ID: cid, Name: name, Kind: kind, Role: "member", Sharing: true, Members: n + 1, RoomID: room})
+	return nil
+}
+
+func (s *Server) listCircles(w http.ResponseWriter, r *http.Request) error {
+	rows, err := s.DB.Query(r.Context(), `SELECT c.id, c.name, c.kind, cm.role, cm.sharing, rm.id,
+		(SELECT count(*) FROM circle_members x WHERE x.circle_id=c.id), CASE WHEN cm.role='admin' THEN c.invite_code END
+		FROM circle_members cm JOIN circles c ON c.id=cm.circle_id JOIN rooms rm ON rm.circle_id=c.id AND rm.kind='circle'
+		WHERE cm.user_id=$1 ORDER BY c.created_at`, userID(r))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []circleDTO{}
+	for rows.Next() {
+		var c circleDTO
+		if err := rows.Scan(&c.ID, &c.Name, &c.Kind, &c.Role, &c.Sharing, &c.RoomID, &c.Members, &c.InviteCode); err != nil {
+			return err
+		}
+		out = append(out, c)
+	}
+	writeJSON(w, 200, out)
+	return rows.Err()
+}
+
+type pointDTO struct {
+	TS       time.Time `json:"ts"`
+	Lat      float64   `json:"lat"`
+	Lng      float64   `json:"lng"`
+	Accuracy float32   `json:"accuracy"`
+	Speed    float32   `json:"speed"`
+	Heading  float32   `json:"heading"`
+	Battery  int16     `json:"battery"`
+	Charging bool      `json:"charging"`
+	Activity string    `json:"activity"`
+}
+
+type memberDTO struct {
+	User     userDTO   `json:"user"`
+	Role     string    `json:"role"`
+	Label    string    `json:"label"`
+	Sharing  bool      `json:"sharing"`
+	Online   bool      `json:"online"`
+	Location *pointDTO `json:"location"` // null when the member has paused sharing or has no fix yet
+}
+
+func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
+	cid, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.memberRole(r.Context(), cid, userID(r)); err != nil {
+		return err
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT u.id,u.username,u.display_name,u.bio,u.status,u.avatar_key, cm.role, cm.label, cm.sharing,
+		l.ts,l.lat,l.lng,l.accuracy,l.speed,l.heading,l.battery,l.charging,l.activity
+		FROM circle_members cm JOIN users u ON u.id=cm.user_id LEFT JOIN last_location l ON l.user_id=u.id
+		WHERE cm.circle_id=$1 ORDER BY cm.joined_at`, cid)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []memberDTO{}
+	for rows.Next() {
+		var m memberDTO
+		var ts *time.Time
+		var p pointDTO
+		var lat, lng *float64
+		var acc, sp, hd *float32
+		var bat *int16
+		var chg *bool
+		var act *string
+		if err := rows.Scan(&m.User.ID, &m.User.Username, &m.User.DisplayName, &m.User.Bio, &m.User.Status, &m.User.AvatarKey,
+			&m.Role, &m.Label, &m.Sharing, &ts, &lat, &lng, &acc, &sp, &hd, &bat, &chg, &act); err != nil {
+			return err
+		}
+		if m.Sharing && ts != nil {
+			p = pointDTO{TS: *ts, Lat: *lat, Lng: *lng, Accuracy: *acc, Speed: *sp, Heading: *hd, Battery: *bat, Charging: *chg, Activity: *act}
+			m.Location = &p
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	uids := make([]uuid.UUID, len(out))
+	for i := range out {
+		uids[i] = out[i].User.ID
+	}
+	online := s.onlineMap(uids)
+	for i := range out {
+		out[i].Online = online[out[i].User.ID]
+	}
+	writeJSON(w, 200, out)
+	return nil
+}
+
+func (s *Server) setSharing(w http.ResponseWriter, r *http.Request) error {
+	cid, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Sharing bool `json:"sharing"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	tag, err := s.DB.Exec(r.Context(), `UPDATE circle_members SET sharing=$3 WHERE circle_id=$1 AND user_id=$2`, cid, userID(r), in.Sharing)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return forbidden()
+	}
+	me := userID(r)
+	s.invalidateCircle(r.Context(), cid, me)
+	mates, _ := s.circleMates(r.Context(), cid, me)
+	s.deliver(mates, &frame{T: "sharing", U: &me, D: map[string]any{"circle_id": cid, "sharing": in.Sharing}}, nil, false)
+	w.WriteHeader(204)
+	return nil
+}
+
+func (s *Server) rotateInvite(w http.ResponseWriter, r *http.Request) error {
+	cid, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	role, err := s.memberRole(r.Context(), cid, userID(r))
+	if err != nil {
+		return err
+	}
+	if role != "admin" {
+		return forbidden()
+	}
+	code := newInviteCode()
+	if _, err := s.DB.Exec(r.Context(), `UPDATE circles SET invite_code=$2 WHERE id=$1`, cid, code); err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]string{"invite_code": code})
+	return nil
+}
+
+// removeMember lets an admin remove someone, or anyone leave.
+func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) error {
+	cid, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	target, err := pathUUID(r, "uid")
+	if err != nil {
+		return err
+	}
+	me := userID(r)
+	role, err := s.memberRole(r.Context(), cid, me)
+	if err != nil {
+		return err
+	}
+	if target != me && role != "admin" {
+		return forbidden()
+	}
+	if err := s.leaveCircle(r.Context(), cid, target); err != nil {
+		return err
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+// leaveCircle removes user; if they were the last admin, promotes the longest-standing member; deletes an empty circle.
+func (s *Server) leaveCircle(ctx context.Context, cid, user uuid.UUID) error {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM circle_members WHERE circle_id=$1 AND user_id=$2`, cid, user); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM room_members WHERE user_id=$2 AND room_id IN (SELECT id FROM rooms WHERE circle_id=$1)`, cid, user); err != nil {
+		return err
+	}
+	var left, admins int
+	tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE role='admin') FROM circle_members WHERE circle_id=$1`, cid).Scan(&left, &admins)
+	switch {
+	case left == 0:
+		if _, err := tx.Exec(ctx, `DELETE FROM circles WHERE id=$1`, cid); err != nil {
+			return err
+		}
+	case admins == 0:
+		if _, err := tx.Exec(ctx, `UPDATE circle_members SET role='admin' WHERE circle_id=$1 AND user_id=
+			(SELECT user_id FROM circle_members WHERE circle_id=$1 ORDER BY joined_at LIMIT 1)`, cid); err != nil {
+			return err
+		}
+		tx.Exec(ctx, `UPDATE circles SET owner_id=(SELECT user_id FROM circle_members WHERE circle_id=$1 AND role='admin' ORDER BY joined_at LIMIT 1) WHERE id=$1 AND owner_id=$2`, cid, user)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.invalidateCircle(ctx, cid, user)
+	if left > 0 {
+		mates, _ := s.circleMates(ctx, cid, user)
+		s.deliver(mates, &frame{T: "member_left", U: &user, D: map[string]any{"circle_id": cid}}, nil, false)
+	}
+	return nil
+}
+
+func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) error {
+	cid, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.memberRole(r.Context(), cid, userID(r)); err != nil {
+		return err
+	}
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	if before <= 0 {
+		before = 1 << 62
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT id,user_id,kind,data,created_at FROM events
+		WHERE circle_id=$1 AND id<$2 ORDER BY id DESC LIMIT 50`, cid, before)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type ev struct {
+		ID        int64          `json:"id"`
+		UserID    uuid.UUID      `json:"user_id"`
+		Kind      string         `json:"kind"`
+		Data      map[string]any `json:"data"`
+		CreatedAt time.Time      `json:"created_at"`
+	}
+	out := []ev{}
+	for rows.Next() {
+		var e ev
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Kind, &e.Data, &e.CreatedAt); err != nil {
+			return err
+		}
+		out = append(out, e)
+	}
+	writeJSON(w, 200, out)
+	return rows.Err()
+}
+
+func (s *Server) roomMembersOfCircle(ctx context.Context, cid uuid.UUID) ([]uuid.UUID, error) {
+	return s.circleMates(ctx, cid, uuid.Nil)
+}

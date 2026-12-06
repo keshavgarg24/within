@@ -1,0 +1,96 @@
+package api
+
+import "net/http"
+
+func (s *Server) routes(m *http.ServeMux) {
+	const v = "/v1"
+	// auth
+	m.HandleFunc("POST "+v+"/auth/register", s.wrap(s.register))
+	m.HandleFunc("POST "+v+"/auth/login", s.wrap(s.login))
+	m.HandleFunc("POST "+v+"/auth/refresh", s.wrap(s.refresh))
+	m.HandleFunc("POST "+v+"/auth/logout", s.authed(s.logout))
+	m.HandleFunc("GET "+v+"/auth/sessions", s.authed(s.listSessions))
+	m.HandleFunc("DELETE "+v+"/auth/sessions/{id}", s.authed(s.revokeSession))
+	m.HandleFunc("POST "+v+"/auth/password", s.authed(s.changePassword))
+	// profile + devices
+	m.HandleFunc("GET "+v+"/me", s.authed(s.me))
+	m.HandleFunc("PATCH "+v+"/me", s.authed(s.updateMe))
+	m.HandleFunc("DELETE "+v+"/me", s.authed(s.deleteMe))
+	m.HandleFunc("PUT "+v+"/me/device", s.authed(s.putDevice))
+	m.HandleFunc("DELETE "+v+"/me/device", s.authed(s.deleteDevice))
+	m.HandleFunc("GET "+v+"/users/{id}", s.authed(s.getUser))
+	// circles
+	m.HandleFunc("POST "+v+"/circles", s.authed(s.createCircle))
+	m.HandleFunc("GET "+v+"/circles", s.authed(s.listCircles))
+	m.HandleFunc("POST "+v+"/circles/join", s.authed(s.joinCircle))
+	m.HandleFunc("GET "+v+"/circles/{id}/members", s.authed(s.listMembers))
+	m.HandleFunc("DELETE "+v+"/circles/{id}/members/{uid}", s.authed(s.removeMember))
+	m.HandleFunc("PUT "+v+"/circles/{id}/sharing", s.authed(s.setSharing))
+	m.HandleFunc("POST "+v+"/circles/{id}/invite/rotate", s.authed(s.rotateInvite))
+	m.HandleFunc("GET "+v+"/circles/{id}/events", s.authed(s.listEvents))
+	m.HandleFunc("POST "+v+"/auth/google", s.wrap(s.googleAuth))
+	// social
+	m.HandleFunc("GET "+v+"/users/search", s.authed(s.searchUsers))
+	m.HandleFunc("GET "+v+"/friends", s.authed(s.listFriends))
+	m.HandleFunc("POST "+v+"/friends", s.authed(s.requestFriend))
+	m.HandleFunc("POST "+v+"/friends/{id}/accept", s.authed(s.acceptFriend))
+	m.HandleFunc("DELETE "+v+"/friends/{id}", s.authed(s.removeFriend))
+	m.HandleFunc("GET "+v+"/notifications", s.authed(s.listNotifications))
+	m.HandleFunc("POST "+v+"/notifications/read", s.authed(s.readNotifications))
+	m.HandleFunc("POST "+v+"/posts", s.authed(s.createPost))
+	m.HandleFunc("GET "+v+"/feed", s.authed(s.feed))
+	m.HandleFunc("GET "+v+"/users/{id}/posts", s.authed(s.userPosts))
+	m.HandleFunc("DELETE "+v+"/posts/{pid}", s.authed(s.deletePost))
+	m.HandleFunc("PUT "+v+"/posts/{pid}/like", s.authed(s.likePost))
+	m.HandleFunc("DELETE "+v+"/posts/{pid}/like", s.authed(s.likePost))
+	m.HandleFunc("GET "+v+"/posts/{pid}/comments", s.authed(s.listComments))
+	m.HandleFunc("POST "+v+"/posts/{pid}/comments", s.authed(s.addComment))
+	m.HandleFunc("DELETE "+v+"/comments/{cid}", s.authed(s.deleteComment))
+	m.HandleFunc("POST "+v+"/stories", s.authed(s.createStory))
+	m.HandleFunc("GET "+v+"/stories", s.authed(s.listStories))
+	m.HandleFunc("POST "+v+"/stories/{sid}/view", s.authed(s.viewStory))
+	m.HandleFunc("GET "+v+"/stories/{sid}/views", s.authed(s.storyViewers))
+	m.HandleFunc("DELETE "+v+"/stories/{sid}", s.authed(s.deleteStory))
+	// family
+	m.HandleFunc("PATCH "+v+"/circles/{id}", s.authed(s.patchCircle))
+	m.HandleFunc("PUT "+v+"/circles/{id}/members/{uid}/label", s.authed(s.setLabel))
+	m.HandleFunc("GET "+v+"/circles/{id}/lists", s.authed(s.getLists))
+	m.HandleFunc("POST "+v+"/circles/{id}/lists", s.authed(s.createList))
+	m.HandleFunc("DELETE "+v+"/lists/{lid}", s.authed(s.deleteList))
+	m.HandleFunc("POST "+v+"/lists/{lid}/items", s.authed(s.addItem))
+	m.HandleFunc("PATCH "+v+"/items/{iid}", s.authed(s.patchItem))
+	m.HandleFunc("DELETE "+v+"/items/{iid}", s.authed(s.deleteItem))
+	m.HandleFunc("GET "+v+"/me/emergency-contacts", s.authed(s.listContacts))
+	m.HandleFunc("POST "+v+"/me/emergency-contacts", s.authed(s.addContact))
+	m.HandleFunc("DELETE "+v+"/me/emergency-contacts/{id}", s.authed(s.deleteContact))
+	m.HandleFunc("PATCH "+v+"/messages/{mid}", s.authed(s.editMessage))
+	// places
+	m.HandleFunc("POST "+v+"/circles/{id}/places", s.authed(s.createPlace))
+	m.HandleFunc("GET "+v+"/circles/{id}/places", s.authed(s.listPlaces))
+	m.HandleFunc("PATCH "+v+"/places/{pid}", s.authed(s.updatePlace))
+	m.HandleFunc("DELETE "+v+"/places/{pid}", s.authed(s.deletePlace))
+	// location
+	m.HandleFunc("POST "+v+"/location", s.authed(s.postLocation))
+	m.HandleFunc("GET "+v+"/users/{id}/history", s.authed(s.history))
+	m.HandleFunc("GET "+v+"/users/{id}/trips", s.authed(s.trips))
+	// safety
+	m.HandleFunc("POST "+v+"/circles/{id}/sos", s.authed(s.safetyEvent("sos", "needs help", true)))
+	m.HandleFunc("POST "+v+"/circles/{id}/checkin", s.authed(s.safetyEvent("checkin", "checked in", false)))
+	m.HandleFunc("POST "+v+"/circles/{id}/crash", s.authed(s.safetyEvent("crash", "may have been in a crash", true)))
+	m.HandleFunc("POST "+v+"/circles/{id}/members/{uid}/ping", s.authed(s.pingMember))
+	// chat
+	m.HandleFunc("GET "+v+"/rooms", s.authed(s.listRooms))
+	m.HandleFunc("POST "+v+"/rooms", s.authed(s.createRoom))
+	m.HandleFunc("GET "+v+"/rooms/{id}/messages", s.authed(s.listMessages))
+	m.HandleFunc("POST "+v+"/rooms/{id}/messages", s.authed(s.postMessage))
+	m.HandleFunc("POST "+v+"/rooms/{id}/read", s.authed(s.markRead))
+	m.HandleFunc("PUT "+v+"/messages/{mid}/reaction", s.authed(s.react))
+	m.HandleFunc("DELETE "+v+"/messages/{mid}/reaction", s.authed(s.react))
+	m.HandleFunc("POST "+v+"/messages/{mid}/viewed", s.authed(s.markViewed))
+	m.HandleFunc("DELETE "+v+"/messages/{mid}", s.authed(s.deleteMessage))
+	// media
+	m.HandleFunc("POST "+v+"/media/upload", s.authed(s.mediaUpload))
+	m.HandleFunc("POST "+v+"/media/sign", s.authed(s.mediaSign))
+	// realtime
+	m.HandleFunc("GET "+v+"/ws", s.ws)
+}

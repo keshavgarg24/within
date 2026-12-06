@@ -1,0 +1,348 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/http"
+	"sort"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"within/server/internal/geo"
+	"within/server/internal/push"
+)
+
+const (
+	maxBatch        = 500
+	maxPointAge     = 30 * 24 * time.Hour
+	maxFuture       = 5 * time.Minute
+	minFixAccuracy  = 100.0 // geofence transitions ignore fixes worse than this (metres)
+	lowBatteryLevel = 15
+)
+
+func (s *Server) postLocation(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Points []pointDTO `json:"points"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if !s.allow("loc:"+userID(r).String(), 240, time.Minute) {
+		return tooMany()
+	}
+	n, err := s.ingest(r.Context(), userID(r), in.Points)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]int{"accepted": n})
+	return nil
+}
+
+// cleanPoints validates, drops bad samples, and returns the rest sorted by time.
+func cleanPoints(pts []pointDTO, now time.Time) []pointDTO {
+	out := make([]pointDTO, 0, len(pts))
+	for _, p := range pts {
+		if !geo.ValidCoord(p.Lat, p.Lng) || p.TS.IsZero() || p.TS.After(now.Add(maxFuture)) || p.TS.Before(now.Add(-maxPointAge)) {
+			continue
+		}
+		if math.IsNaN(float64(p.Speed)) || math.IsInf(float64(p.Speed), 0) || p.Speed < 0 || p.Speed > 400 {
+			p.Speed = 0
+		}
+		if p.Battery < -1 || p.Battery > 100 {
+			p.Battery = -1
+		}
+		if p.Accuracy < 0 || math.IsNaN(float64(p.Accuracy)) {
+			p.Accuracy = 0
+		}
+		p.Activity = clip(p.Activity, 24)
+		p.TS = p.TS.UTC().Truncate(time.Millisecond)
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TS.Before(out[j].TS) })
+	return out
+}
+
+// ingest stores a batch (idempotent on (user, ts)) and, if the newest point is newer than the last known
+// location, publishes it live and evaluates geofences and low-battery alerts.
+func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int, error) {
+	defer func(t time.Time) { mIngest.Observe(time.Since(t).Seconds()) }(time.Now())
+	if len(raw) > maxBatch {
+		return 0, bad(fmt.Sprintf("at most %d points per request", maxBatch))
+	}
+	pts := cleanPoints(raw, time.Now())
+	if len(pts) == 0 {
+		return 0, nil
+	}
+	last := pts[len(pts)-1]
+	// One round trip: insert every point (idempotent on (user, ts)) and conditionally advance last_location.
+	// The WHERE guard makes an out-of-order or duplicate batch a no-op, with no row lock held across calls.
+	b := &pgx.Batch{}
+	for _, p := range pts {
+		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
+			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity)
+	}
+	var fresh bool
+	var prevTS *time.Time
+	var prevBat *int16
+	var prevChg *bool
+	b.Queue(`WITH prev AS (SELECT ts,battery,charging FROM last_location WHERE user_id=$1),
+		up AS (
+		  INSERT INTO last_location(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity)
+		  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		  ON CONFLICT (user_id) DO UPDATE SET ts=EXCLUDED.ts,lat=EXCLUDED.lat,lng=EXCLUDED.lng,accuracy=EXCLUDED.accuracy,
+		    speed=EXCLUDED.speed,heading=EXCLUDED.heading,battery=EXCLUDED.battery,charging=EXCLUDED.charging,activity=EXCLUDED.activity
+		  WHERE last_location.ts < EXCLUDED.ts
+		  RETURNING 1)
+		SELECT (SELECT count(*) FROM up) > 0, (SELECT ts FROM prev), (SELECT battery FROM prev), (SELECT charging FROM prev)`,
+		uid, last.TS, last.Lat, last.Lng, last.Accuracy, last.Speed, last.Heading, last.Battery, last.Charging, last.Activity)
+	br := s.DB.SendBatch(ctx, b)
+	for range pts {
+		if _, err := br.Exec(); err != nil {
+			br.Close()
+			return 0, err
+		}
+	}
+	if err := br.QueryRow().Scan(&fresh, &prevTS, &prevBat, &prevChg); err != nil {
+		br.Close()
+		return 0, err
+	}
+	if err := br.Close(); err != nil {
+		return 0, err
+	}
+	mPoints.Add(float64(len(pts)))
+	if !fresh {
+		return len(pts), nil
+	}
+
+	mates, err := s.sharingMates(ctx, uid)
+	if err != nil {
+		return 0, err
+	}
+	s.deliver(mates, &frame{T: "loc", U: &uid, D: last}, nil, false)
+
+	if err := s.evalGeofences(ctx, uid, last); err != nil {
+		return 0, err
+	}
+	if last.Battery >= 0 && last.Battery <= lowBatteryLevel && !last.Charging &&
+		(prevTS == nil || *prevBat < 0 || *prevBat > lowBatteryLevel || *prevChg) {
+		s.broadcastToSharingCircles(ctx, uid, "low_battery", map[string]any{"battery": last.Battery}, func(name, circle string) *push.Notification {
+			return &push.Notification{Title: name, Body: fmt.Sprintf("Battery is low (%d%%)", last.Battery), Thread: "battery:" + uid.String(),
+				Data: map[string]string{"type": "low_battery", "user_id": uid.String()}}
+		})
+	}
+	return len(pts), nil
+}
+
+// broadcastToSharingCircles announces an event in every circle where uid is sharing.
+func (s *Server) broadcastToSharingCircles(ctx context.Context, uid uuid.UUID, kind string, data map[string]any,
+	note func(name, circle string) *push.Notification) {
+	rows, err := s.DB.Query(ctx, `SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing`, uid)
+	if err != nil {
+		return
+	}
+	var circles []uuid.UUID
+	for rows.Next() {
+		var c uuid.UUID
+		if rows.Scan(&c) == nil {
+			circles = append(circles, c)
+		}
+	}
+	rows.Close()
+	name := s.displayName(ctx, uid)
+	for _, c := range circles {
+		s.announce(ctx, c, uid, kind, data, note(name, c.String()), false)
+	}
+}
+
+type gfPlace struct {
+	ID     uuid.UUID `json:"id"`
+	Circle uuid.UUID `json:"c"`
+	Name   string    `json:"n"`
+	Lat    float64   `json:"la"`
+	Lng    float64   `json:"lo"`
+	Radius float64   `json:"r"`
+}
+
+// geofencePlaces lists the places that matter to uid (circles where uid is sharing); cached in Redis.
+func (s *Server) geofencePlaces(ctx context.Context, uid uuid.UUID) ([]gfPlace, error) {
+	var out []gfPlace
+	if s.cacheGet("gf:"+uid.String(), &out) {
+		return out, nil
+	}
+	rows, err := s.DB.Query(ctx, `SELECT pl.id, pl.circle_id, pl.name, pl.lat, pl.lng, pl.radius
+		FROM places pl JOIN circle_members cm ON cm.circle_id=pl.circle_id AND cm.user_id=$1 AND cm.sharing`, uid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out = []gfPlace{}
+	for rows.Next() {
+		var x gfPlace
+		var rad float32
+		if err := rows.Scan(&x.ID, &x.Circle, &x.Name, &x.Lat, &x.Lng, &rad); err != nil {
+			return nil, err
+		}
+		x.Radius = float64(rad)
+		out = append(out, x)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	s.cacheSet("gf:"+uid.String(), out, placesTTL)
+	return out, nil
+}
+
+// evalGeofences emits arrive/leave events on inside/outside transitions. Per-place state lives in the Redis
+// hash pin:<user> (AOF-persisted). Leaving uses a margin (radius + max(accuracy, 20% of radius)) so GPS jitter
+// at the edge does not flap. The first observation of a place is recorded silently.
+func (s *Server) evalGeofences(ctx context.Context, uid uuid.UUID, p pointDTO) error {
+	if p.Accuracy > minFixAccuracy {
+		return nil
+	}
+	places, err := s.geofencePlaces(ctx, uid)
+	if err != nil || len(places) == 0 {
+		return err
+	}
+	key := "pin:" + uid.String()
+	rc, cancel := rctx()
+	fields := make([]string, len(places))
+	for i, pl := range places {
+		fields[i] = pl.ID.String()
+	}
+	prev, err := s.Redis.HMGet(rc, key, fields...).Result()
+	cancel()
+	if err != nil {
+		return nil // state store unavailable: skip alerts rather than guess
+	}
+	who := ""
+	for i, x := range places {
+		d := geo.Haversine(p.Lat, p.Lng, x.Lat, x.Lng)
+		known := prev[i] != nil
+		wasInside := known && prev[i] == "1"
+		var now bool
+		if wasInside {
+			now = d <= x.Radius+math.Max(float64(p.Accuracy), x.Radius*0.2)
+		} else {
+			now = d <= x.Radius
+		}
+		if known && wasInside == now {
+			continue
+		}
+		v := "0"
+		if now {
+			v = "1"
+		}
+		rc, cancel := rctx()
+		s.Redis.HSet(rc, key, x.ID.String(), v)
+		cancel()
+		if !known {
+			continue
+		}
+		if who == "" {
+			who = s.displayName(ctx, uid)
+		}
+		kind, verb := "leave", "left"
+		if now {
+			kind, verb = "arrive", "arrived at"
+		}
+		s.announce(ctx, x.Circle, uid, kind, map[string]any{"place_id": x.ID, "place": x.Name},
+			&push.Notification{Title: who, Body: verb + " " + x.Name, Thread: "place:" + x.ID.String(),
+				Data: map[string]string{"type": kind, "user_id": uid.String(), "circle_id": x.Circle.String()}}, false)
+	}
+	return nil
+}
+
+// canSeeLocation: self, or a circle where both are members and the target is sharing.
+func (s *Server) canSeeLocation(ctx context.Context, viewer, target uuid.UUID) (bool, error) {
+	if viewer == target {
+		return true, nil
+	}
+	var ok bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM circle_members v JOIN circle_members t ON t.circle_id=v.circle_id
+		WHERE v.user_id=$1 AND t.user_id=$2 AND t.sharing)`, viewer, target).Scan(&ok)
+	return ok, err
+}
+
+func parseRange(r *http.Request) (from, to time.Time, err error) {
+	to = time.Now()
+	from = to.Add(-24 * time.Hour)
+	if v := r.URL.Query().Get("to"); v != "" {
+		if to, err = time.Parse(time.RFC3339, v); err != nil {
+			return from, to, bad("to must be RFC3339")
+		}
+	}
+	if v := r.URL.Query().Get("from"); v != "" {
+		if from, err = time.Parse(time.RFC3339, v); err != nil {
+			return from, to, bad("from must be RFC3339")
+		}
+	} else {
+		from = to.Add(-24 * time.Hour)
+	}
+	if !to.After(from) || to.Sub(from) > 31*24*time.Hour {
+		return from, to, bad("range must be positive and at most 31 days")
+	}
+	return from, to, nil
+}
+
+func (s *Server) history(w http.ResponseWriter, r *http.Request) error {
+	pts, err := s.loadHistory(r)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, pts)
+	return nil
+}
+
+func (s *Server) loadHistory(r *http.Request) ([]pointDTO, error) {
+	target, err := pathUUID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.canSeeLocation(r.Context(), userID(r), target)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound()
+	}
+	from, to, err := parseRange(r)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT ts,lat,lng,accuracy,speed,heading,battery,charging,activity FROM locations
+		WHERE user_id=$1 AND ts>=$2 AND ts<$3 ORDER BY ts LIMIT 20000`, target, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []pointDTO{}
+	for rows.Next() {
+		var p pointDTO
+		if err := rows.Scan(&p.TS, &p.Lat, &p.Lng, &p.Accuracy, &p.Speed, &p.Heading, &p.Battery, &p.Charging, &p.Activity); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (s *Server) trips(w http.ResponseWriter, r *http.Request) error {
+	pts, err := s.loadHistory(r)
+	if err != nil {
+		return err
+	}
+	gp := make([]geo.Point, len(pts))
+	for i, p := range pts {
+		gp[i] = geo.Point{TS: p.TS, Lat: p.Lat, Lng: p.Lng, Speed: float64(p.Speed), Activity: p.Activity}
+	}
+	t := geo.DeriveTrips(gp)
+	if t == nil {
+		t = []geo.Trip{}
+	}
+	writeJSON(w, 200, t)
+	return nil
+}
