@@ -1,0 +1,7 @@
+#!/bin/sh
+# Refuses to commit the committer identity of the wrong account and any secret-looking files.
+want="keshavgarg24"
+[ "$(git config user.name)" = "$want" ] || { echo "git user.name must be $want in this repo" >&2; exit 1; }
+if git diff --cached --name-only | grep -E '(\.p8$|\.pem$|/secrets/|config\.env$|\.env$)'; then
+  echo "refusing to commit secret files listed above" >&2; exit 1
+fi

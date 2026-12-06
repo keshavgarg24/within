@@ -1,0 +1,6 @@
+#!/bin/sh
+# Enforces the repository rules: no AI/co-author credit lines in commit messages.
+if grep -qiE '^(co-authored-by:|generated with)|claude|anthropic' "$1"; then
+  echo "commit rejected: remove Co-authored-by / Generated-with / Claude / Anthropic references from the message" >&2
+  exit 1
+fi

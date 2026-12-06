@@ -1,0 +1,5 @@
+*.p8
+.DS_Store
+server/deploy/.env
+server/deploy/aws/config.env
+server/deploy/secrets/
