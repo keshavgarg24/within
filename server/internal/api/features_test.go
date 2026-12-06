@@ -833,3 +833,30 @@ func TestSharingLookupFailsClosedWhenRedisIsDown(t *testing.T) {
 		t.Fatalf("stale sharing list served while Redis was down: %v", mates)
 	}
 }
+
+func TestEventFeedHidesPreJoinActivity(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.register("eva"), e.register("evb")
+	cid, code := a.circle("Events")
+	a.mustCall("POST", "/v1/circles/"+cid+"/checkin", map[string]any{"message": "before b joined"}, 204, nil)
+	time.Sleep(40 * time.Millisecond)
+	b.mustCall("POST", "/v1/circles/join", map[string]any{"code": code}, 200, nil)
+	time.Sleep(40 * time.Millisecond)
+	a.mustCall("POST", "/v1/circles/"+cid+"/checkin", map[string]any{"message": "after b joined"}, 204, nil)
+
+	var evs []struct {
+		Kind string
+		Data map[string]any
+	}
+	b.mustCall("GET", "/v1/circles/"+cid+"/events", nil, 200, &evs)
+	for _, ev := range evs {
+		if ev.Data["message"] == "before b joined" {
+			t.Fatal("a new member can read activity from before they joined")
+		}
+	}
+	var own []struct{ Data map[string]any }
+	a.mustCall("GET", "/v1/circles/"+cid+"/events", nil, 200, &own)
+	if len(own) < 3 {
+		t.Fatalf("the original member should still see their full activity, got %d", len(own))
+	}
+}

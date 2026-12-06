@@ -385,8 +385,12 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) error {
 	if before <= 0 {
 		before = 1 << 62
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT id,user_id,kind,data,created_at FROM events
-		WHERE circle_id=$1 AND id<$2 ORDER BY id DESC LIMIT 50`, cid, before)
+	// Members only see activity from after they joined (plus their own earlier events): arrivals, departures and
+	// alerts reveal where people were, so they must not be readable retroactively by a new member.
+	rows, err := s.DB.Query(r.Context(), `SELECT e.id,e.user_id,e.kind,e.data,e.created_at FROM events e
+		JOIN circle_members v ON v.circle_id=e.circle_id AND v.user_id=$3
+		WHERE e.circle_id=$1 AND e.id<$2 AND (e.user_id=$3 OR e.created_at >= v.joined_at)
+		ORDER BY e.id DESC LIMIT 50`, cid, before, userID(r))
 	if err != nil {
 		return err
 	}
