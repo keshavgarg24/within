@@ -46,7 +46,6 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
-    './plugins/withXcode16',
     'expo-secure-store',
     ['expo-build-properties', { ios: { deploymentTarget: '15.1' } }],
     [

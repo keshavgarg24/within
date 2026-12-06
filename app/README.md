@@ -1,14 +1,16 @@
 # Within app (React Native / Expo)
 
-Expo SDK 55, React Native 0.83, React 19, Expo Router, MapLibre (free OpenStreetMap basemaps), Zustand.
-Pinned exactly like the Beat22 app so it builds with the Xcode 16.2 on this Mac
-(`expo-modules-core` is held at 55.0.26: 55.0.27 needs Swift 6.2).
+Expo SDK 54, React Native 0.81, React 19.1, Expo Router, MapLibre (free OpenStreetMap basemaps), Zustand.
+
+**Why SDK 54 and not 55:** the Mac has Xcode 16.2. Expo SDK 55 modules that handle permissions (`expo-location`,
+`expo-notifications`, `expo-image-picker`, `expo-image`) do not compile with it (they need Swift 6.2 / Xcode 26), and
+Within needs all of them. SDK 54 supports Xcode 16.2 officially. Moving to SDK 55 later requires a newer Xcode.
 
 ## Run on the iPhone
 ```bash
 nvm use 20.19.4
 npm install
-npm run prebuild:ios && (cd ios && pod install)
+npm run prebuild:ios && (cd ios && pod install)   # export LANG=en_US.UTF-8 first
 npm run ios            # builds with Xcode and installs on the connected iPhone
 npm start              # Metro dev server for live reload
 ```
