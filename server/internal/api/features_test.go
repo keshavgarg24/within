@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 
 	"within/server/internal/api"
 	"within/server/internal/hub"
@@ -806,5 +807,29 @@ func TestPauseTakesEffectImmediatelyDespiteCache(t *testing.T) {
 		if f["t"] == "loc" {
 			t.Fatalf("live location was delivered after sharing was paused: %s", data)
 		}
+	}
+}
+
+// If Redis cannot be read, the sharing lookup must come straight from the database and must never be cached.
+func TestSharingLookupFailsClosedWhenRedisIsDown(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.register("fca"), e.register("fcb")
+	cid, code := a.circle("Closed")
+	b.mustCall("POST", "/v1/circles/join", map[string]any{"code": code}, 200, nil)
+
+	dead := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1})
+	t.Cleanup(func() { dead.Close() })
+	srv := api.New(e.db, dead, []byte("0123456789abcdef0123456789abcdef"), hub.New(), &push.Router{}, media.Fake{})
+
+	mates, err := srv.SharingMatesForTest(context.Background(), a.id)
+	if err != nil || len(mates) != 1 || mates[0] != b.id {
+		t.Fatalf("mates=%v err=%v, want [b]", mates, err)
+	}
+	// Pause directly in the database (no cache invalidation happens): the next lookup must already reflect it.
+	if _, err := e.db.Exec(context.Background(), `UPDATE circle_members SET sharing=false WHERE circle_id=$1 AND user_id=$2`, cid, a.id); err != nil {
+		t.Fatal(err)
+	}
+	if mates, _ := srv.SharingMatesForTest(context.Background(), a.id); len(mates) != 0 {
+		t.Fatalf("stale sharing list served while Redis was down: %v", mates)
 	}
 }

@@ -16,7 +16,7 @@ import (
 const (
 	chanWS      = "within:ws"
 	sessTTL     = 60 * time.Second
-	matesTTL    = 2 * time.Minute
+	matesTTL    = 30 * time.Second // bounds staleness even if an invalidation is ever lost
 	placesTTL   = 5 * time.Minute
 	nameTTL     = 10 * time.Minute
 	presenceTTL = 90 * time.Second
@@ -272,16 +272,34 @@ func (s *Server) invalidateCircle(ctx context.Context, cid uuid.UUID, extra ...u
 		p.Expire(rc, "mgen:"+u.String(), 7*24*time.Hour)
 		p.Del(rc, "gf:"+u.String())
 	}
-	p.Exec(rc)
+	if _, err := p.Exec(rc); err != nil {
+		// The generation could not be bumped, so cached sharing lists may be stale. Fail closed: on this instance,
+		// skip the cache for these users until their entries would have expired anyway.
+		slog.Error("sharing cache invalidation failed", "err", err)
+		until := time.Now().Add(matesTTL + time.Second)
+		for u := range users {
+			s.matesBypass.Store(u, until)
+		}
+	}
 }
 
-// matesGen returns the current generation of a user's sharing-mates cache ("0" if never bumped).
-func (s *Server) matesGen(u uuid.UUID) string {
+// matesGen returns the current generation of a user's sharing-mates cache. ok=false means the generation could not
+// be determined (Redis error): the caller must not use or fill the cache. A missing key is generation "0".
+func (s *Server) matesGen(u uuid.UUID) (gen string, ok bool) {
+	if until, found := s.matesBypass.Load(u); found {
+		if time.Now().Before(until.(time.Time)) {
+			return "", false
+		}
+		s.matesBypass.Delete(u)
+	}
 	rc, cancel := rctx()
 	defer cancel()
 	v, err := s.Redis.Get(rc, "mgen:"+u.String()).Result()
-	if err != nil {
-		return "0"
+	if err == redis.Nil {
+		return "0", true
 	}
-	return v
+	if err != nil {
+		return "", false
+	}
+	return v, true
 }

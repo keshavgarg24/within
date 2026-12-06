@@ -90,9 +90,10 @@ func (s *Server) circleMates(ctx context.Context, circle, except uuid.UUID) ([]u
 func (s *Server) sharingMates(ctx context.Context, u uuid.UUID) ([]uuid.UUID, error) {
 	// The cache key embeds a generation that every membership/sharing change bumps (see invalidateCircle). A reader
 	// that loaded the database before a change can only write under the OLD generation, which nobody reads anymore.
-	key := "mates:" + u.String() + ":" + s.matesGen(u)
+	gen, cacheOK := s.matesGen(u)
+	key := "mates:" + u.String() + ":" + gen
 	var out []uuid.UUID
-	if s.cacheGet(key, &out) {
+	if cacheOK && s.cacheGet(key, &out) {
 		return out, nil
 	}
 	rows, err := s.DB.Query(ctx, `SELECT DISTINCT b.user_id FROM circle_members a
@@ -113,7 +114,9 @@ func (s *Server) sharingMates(ctx context.Context, u uuid.UUID) ([]uuid.UUID, er
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	s.cacheSet(key, out, matesTTL)
+	if cacheOK {
+		s.cacheSet(key, out, matesTTL)
+	}
 	return out, nil
 }
 

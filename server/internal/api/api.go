@@ -46,7 +46,9 @@ type Server struct {
 	RetentionDays int
 
 	pubq chan []byte
-	bg   sync.WaitGroup
+	// matesBypass: users whose sharing cache must not be used because an invalidation failed (user id -> until).
+	matesBypass sync.Map
+	bg          sync.WaitGroup
 }
 
 func New(db *pgxpool.Pool, rdb *redis.Client, secret []byte, h *hub.Hub, p *push.Router, m media.Presigner) *Server {
