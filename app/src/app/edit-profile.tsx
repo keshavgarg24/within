@@ -1,0 +1,67 @@
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, Switch, Text, View } from 'react-native';
+import { Avatar } from '@/components/Avatar';
+import { Screen } from '@/components/Screen';
+import { Button, Card, Row, TextField } from '@/components/ui';
+import { api, uploadMedia } from '@/lib/api';
+import { useAuth } from '@/store/auth';
+import { space, type, useTheme } from '@/theme';
+
+export default function EditProfile() {
+  const t = useTheme();
+  const router = useRouter();
+  const me = useAuth((s) => s.me)!;
+  const refreshMe = useAuth((s) => s.refreshMe);
+  const [name, setName] = useState(me.display_name);
+  const [bio, setBio] = useState(me.bio);
+  const [status, setStatus] = useState(me.status);
+  const [discoverable, setDiscoverable] = useState(me.discoverable ?? true);
+  const [avatarKey, setAvatarKey] = useState<string | null>(me.avatar_key);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const pickAvatar = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+    if (r.canceled || !r.assets[0]) return;
+    try {
+      setAvatarKey(await uploadMedia(r.assets[0].uri, r.assets[0].mimeType ?? 'image/jpeg', 'avatar'));
+    } catch {
+      setErr('Could not upload the photo');
+    }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.patch('/v1/me', { display_name: name, bio, status, discoverable, avatar_key: avatarKey ?? '' });
+      await refreshMe();
+      router.back();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen title="Edit profile">
+      <Pressable onPress={pickAvatar} style={{ alignItems: 'center', gap: 8 }} accessibilityLabel="Change profile photo">
+        <Avatar name={name || me.display_name} avatarKey={avatarKey} size={110} />
+        <Text style={{ color: t.accent, fontWeight: '700' }}>Change photo</Text>
+      </Pressable>
+      <TextField label="Name" value={name} onChangeText={setName} />
+      <TextField label="Status" value={status} onChangeText={setStatus} placeholder="At school, back at 4" />
+      <TextField label="Bio" value={bio} onChangeText={setBio} multiline style={{ height: 90, paddingTop: 14 }} />
+      <Card style={{ padding: 0 }}>
+        <Row icon="search" title="Let people find me" subtitle="Appear in username search" right={<Switch value={discoverable} onValueChange={setDiscoverable} trackColor={{ true: t.primary }} />} />
+      </Card>
+      {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
+      <View style={{ marginTop: space.md }}>
+        <Button title="Save" onPress={save} loading={busy} disabled={!name.trim()} />
+      </View>
+    </Screen>
+  );
+}
