@@ -916,7 +916,9 @@ func TestSocketsCloseWhenTheSessionEnds(t *testing.T) {
 	e.makeAdmin(boss)
 	closed := func(c interface {
 		Read(ctx context.Context) (int, []byte, error)
-	}) bool { return false }
+	}) bool {
+		return false
+	}
 	_ = closed
 	ws := e.dialWS(a.access)
 	defer ws.CloseNow()

@@ -264,8 +264,9 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) error {
 	s.DB.QueryRow(r.Context(), `SELECT count(DISTINCT m.room_id) FROM messages m JOIN room_members rm ON rm.room_id=m.room_id AND rm.user_id=$1
 		WHERE m.id > rm.last_read_id AND m.sender_id<>$1 AND (m.expires_at IS NULL OR m.expires_at>now())`, me).Scan(&rooms)
 	s.DB.QueryRow(r.Context(), `SELECT count(*) FROM circle_join_requests jr JOIN circle_members cm ON cm.circle_id=jr.circle_id AND cm.user_id=$1 AND cm.role='admin'`, me).Scan(&requests)
+	badge := s.badges(r.Context(), []uuid.UUID{me})[me]
 	writeJSON(w, 200, map[string]any{
-		"me": u, "circles": circles, "settings": s.loadSettings(r, me),
+		"me": u, "circles": circles, "settings": s.loadSettings(r, me), "badge": badge,
 		"unread_notifications": unread, "unread_rooms": rooms, "join_requests": requests,
 		"server_time": time.Now().UTC(),
 	})

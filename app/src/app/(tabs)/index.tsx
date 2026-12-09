@@ -1,23 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Share, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, Share, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CircleHeader } from '@/components/CircleHeader';
 import { Events, Lists, Pets, Places } from '@/components/circle/Sections';
 import { Glass } from '@/components/Glass';
 import { CircleMap } from '@/components/map/CircleMap';
 import type { MapHandle, MapPerson } from '@/components/map/types';
+import { MapSheet, type MapSheetHandle } from '@/components/MapSheet';
 import { MapTypeSheet } from '@/components/MapTypeSheet';
 import { MemberRow } from '@/components/MemberRow';
-import { Sheet } from '@/components/Sheet';
-import { Button, Card, type IconName } from '@/components/ui';
+import { SosButton } from '@/components/SosButton';
+import { Banner, Button, Card, ListSkeleton, type IconName } from '@/components/ui';
 import { useCircle } from '@/hooks/useCircle';
 import { duration } from '@/lib/format';
 import { currentPoint, requestTracking, startTracking, trackingPermission, TrackingState } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
 import { useUi } from '@/store/ui';
-import { TAB_BAR_SPACE, type, useTheme } from '@/theme';
+import { TAB_INSET, type, useTheme } from '@/theme';
 
 type Section = 'people' | 'pets' | 'places' | 'lists' | 'events';
 const SECTIONS: [Section, IconName, string][] = [
@@ -31,15 +34,18 @@ const SECTIONS: [Section, IconName, string][] = [
 export default function Circles() {
   const t = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const me = useAuth((s) => s.me)!;
   const { circle, circles, members, places, loading, refetch } = useCircle();
   const { mapType, showPlaces } = useUi();
   const map = useRef<MapHandle>(null);
+  const sheet = useRef<MapSheetHandle>(null);
+  const position = useSharedValue(height);
   const [section, setSection] = useState<Section>('people');
-  const [sheet, setSheet] = useState(height * 0.45);
   const [layers, setLayers] = useState(false);
   const [perm, setPerm] = useState<TrackingState | null>(null);
+  const inset = insets.bottom + TAB_INSET;
 
   useEffect(() => {
     trackingPermission().then(setPerm);
@@ -81,12 +87,15 @@ export default function Circles() {
     if (mine) map.current?.focus(mine);
   };
 
-  const invite = () =>
-    circle?.invite_code
-      ? Share.share({ message: `Join my circle "${circle.name}" on Within with this code: ${circle.invite_code}` })
-      : router.push(`/circle/${circle!.id}`);
+  const invite = () => (circle ? router.push('/circle/invite?circle=' + circle.id) : router.push('/join'));
 
-  const collapsed = sheet < height * 0.6;
+  // The floating buttons ride on top of the sheet and fade away as it opens.
+  const floating = useAnimatedStyle(() => ({
+    transform: [{ translateY: position.value - height }],
+    opacity: interpolate(position.value, [height * 0.4, height * 0.58], [0, 1], 'clamp'),
+  }));
+
+  const needsPermission = perm && perm !== 'granted';
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -95,47 +104,45 @@ export default function Circles() {
         mapType={mapType}
         people={people}
         places={showPlaces ? places : []}
-        bottomInset={Math.min(sheet, height * 0.45)}
+        bottomInset={Math.round(height * 0.4)}
         onPressPerson={(id) => router.push(`/member/${id}`)}
       />
       <CircleHeader circles={circles} circle={circle} />
 
       {circle ? (
-        <View style={{ position: 'absolute', right: 14, top: 128 }}>
+        <View style={{ position: 'absolute', right: 14, top: insets.top + 68 }}>
           <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Circle chat" style={{ width: 52, height: 52, borderRadius: 20 }}>
-            <Ionicons name="chatbubble-outline" size={24} color={t.text} />
+            <Ionicons name="chatbubble-ellipses-outline" size={24} color={t.text} />
           </Glass>
         </View>
       ) : null}
 
-      {collapsed ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 14, right: 14, bottom: sheet + 12, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-          <Glass onPress={() => router.push('/sos')} label="SOS" style={{ height: 52, borderRadius: 20, paddingHorizontal: 18, flexDirection: 'row', gap: 8 }}>
-            <Ionicons name="warning" size={22} color={t.danger} />
-            <Text style={[type.h2, { color: t.text }]}>SOS</Text>
+      <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 14, right: 14, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: 14 }, floating]}>
+        <SosButton />
+        <View style={{ gap: 10 }}>
+          <Glass onPress={recentre} label="Show my location" style={{ width: 52, height: 52, borderRadius: 20 }}>
+            <Ionicons name="locate" size={24} color={t.text} />
           </Glass>
-          <View style={{ gap: 10 }}>
-            <Glass onPress={recentre} label="Show my location" style={{ width: 52, height: 52, borderRadius: 20 }}>
-              <Ionicons name="locate" size={24} color={t.text} />
+          <Glass onPress={() => setLayers(true)} label="Map type and details" style={{ width: 52, height: 52, borderRadius: 20 }}>
+            <Ionicons name="layers-outline" size={24} color={t.text} />
+          </Glass>
+          {circle ? (
+            <Glass onPress={() => router.push({ pathname: '/place', params: { circle: circle.id } } as never)} label="Add a place" style={{ width: 52, height: 52, borderRadius: 20 }}>
+              <Ionicons name="add" size={28} color={t.text} />
             </Glass>
-            <Glass onPress={() => setLayers(true)} label="Map type" style={{ width: 52, height: 52, borderRadius: 20 }}>
-              <Ionicons name="layers-outline" size={24} color={t.text} />
-            </Glass>
-            {circle ? (
-              <Glass onPress={() => router.push({ pathname: '/place', params: { circle: circle.id } } as never)} label="Add a place" style={{ width: 52, height: 52, borderRadius: 20 }}>
-                <Ionicons name="add" size={28} color={t.text} />
-              </Glass>
-            ) : null}
-          </View>
+          ) : null}
         </View>
-      ) : null}
+      </Animated.View>
 
-      <Sheet
-        onSnap={setSheet}
-        bottomPad={TAB_BAR_SPACE}
+      <MapSheet
+        ref={sheet}
+        position={position}
+        bottomInset={inset}
         header={
           <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 12 }}>
-            <Text numberOfLines={1} style={[type.title, { color: t.text }]}>{circle?.name ?? 'Welcome'}</Text>
+            <Text numberOfLines={1} style={[type.title, { color: t.text }]}>
+              {circle ? `${circle.emoji ? circle.emoji + ' ' : ''}${circle.name}` : 'Welcome'}
+            </Text>
             {circle ? (
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {SECTIONS.map(([id, icon, label]) => (
@@ -145,9 +152,9 @@ export default function Circles() {
                     accessibilityRole="tab"
                     accessibilityLabel={label}
                     accessibilityState={{ selected: section === id }}
-                    style={{ flex: section === id ? 2.4 : 1, height: 50, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: section === id ? t.primary : t.surface }}
+                    style={{ flex: section === id ? 2.2 : 1, height: 48, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: section === id ? t.primary : t.surface }}
                   >
-                    <Ionicons name={icon} size={23} color={section === id ? t.onPrimary : t.text} />
+                    <Ionicons name={icon} size={22} color={section === id ? t.onPrimary : t.text} />
                   </Pressable>
                 ))}
               </View>
@@ -155,40 +162,49 @@ export default function Circles() {
           </View>
         }
       >
-        {perm && perm !== 'granted' ? (
-          <Card style={{ gap: 10 }}>
-            <Text style={[type.h2, { color: t.text }]}>{perm === 'foreground-only' ? 'Set location to "Always"' : 'Share your location'}</Text>
-            <Text style={[type.small, { color: t.textDim }]}>So your people see you and get arrival alerts even when the app is closed.</Text>
-            <Button
-              title={perm === 'undetermined' ? 'Allow location' : 'Open Settings'}
-              onPress={async () => {
-                if (perm !== 'undetermined') return void Linking.openSettings();
-                setPerm(await requestTracking());
-                startTracking();
-              }}
-            />
-          </Card>
+        {needsPermission ? (
+          <Banner
+            tone="warning"
+            icon="location"
+            title={perm === 'foreground-only' ? 'Set location to "Always"' : perm === 'denied' ? 'Location is off' : 'Share your location'}
+            body="So your people see you and get arrival alerts, even when the app is closed."
+            action={perm === 'undetermined' ? 'Allow location' : 'Open Settings'}
+            onAction={async () => {
+              if (perm !== 'undetermined') return void Linking.openSettings();
+              setPerm(await requestTracking());
+              startTracking();
+            }}
+          />
         ) : null}
 
         {!circle ? (
           loading ? (
-            <ActivityIndicator color={t.accent} />
+            <ListSkeleton rows={3} />
           ) : (
             <Card style={{ gap: 12 }}>
               <Text style={[type.h1, { color: t.text }]}>Always know where your people are</Text>
               <Text style={[type.body, { color: t.textDim }]}>A circle keeps everyone close, no check-ins needed.</Text>
-              <Button title="Create or join a circle" onPress={() => router.push('/join')} />
+              <Button title="Create or join a circle" variant="accent" onPress={() => router.push('/join')} />
             </Card>
           )
         ) : section === 'people' ? (
-          <Card style={{ gap: 20 }}>
-            {members.map((m) => (
-              <MemberRow key={m.user.id} m={m} isMe={m.user.id === me.id} onPress={() => router.push(`/member/${m.user.id}`)} />
-            ))}
-            <Button title="Add a person" variant="soft" icon="person-add" onPress={invite} />
-          </Card>
+          <>
+            {circle.pending_requests ? (
+              <Banner tone="info" icon="person-add" title={`${circle.pending_requests} waiting to join`} action="Review" onAction={() => router.push(`/circle/requests?circle=${circle.id}`)} />
+            ) : null}
+            <Card style={{ gap: 20 }}>
+              {members.map((m) => (
+                <MemberRow key={m.user.id} m={m} isMe={m.user.id === me.id} onPress={() => router.push(`/member/${m.user.id}`)} />
+              ))}
+              <Button title="Add a person" variant="soft" icon="person-add" onPress={invite} />
+            </Card>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Meet up" icon="flag" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push(`/meetup?circle=${circle.id}`)} />
+              <Button title="Live link" icon="link" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push('/share-links')} />
+            </View>
+          </>
         ) : section === 'places' ? (
-          <Places circleId={circle.id} places={places} refetch={refetch} onFocus={(p) => map.current?.focus(p)} />
+          <Places circleId={circle.id} places={places} refetch={refetch} onFocus={(p) => (sheet.current?.snapToIndex(0), map.current?.focus(p))} />
         ) : section === 'pets' ? (
           <Pets circleId={circle.id} members={members} />
         ) : section === 'lists' ? (
@@ -196,7 +212,7 @@ export default function Circles() {
         ) : (
           <Events circleId={circle.id} />
         )}
-      </Sheet>
+      </MapSheet>
       <MapTypeSheet visible={layers} onClose={() => setLayers(false)} />
     </View>
   );

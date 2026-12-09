@@ -58,6 +58,10 @@ func (s *Server) searchPlaces(w http.ResponseWriter, r *http.Request) error {
 		}
 		rows.Close()
 	}
+	if r.URL.Query().Get("only") == "saved" { // phones with their own place search ask for the circles' saved places only
+		writeJSON(w, 200, out)
+		return nil
+	}
 	key := fmt.Sprintf("psearch:%s:%.1f,%.1f:%v", strings.ToLower(q), lat, lng, bias)
 	var found []places.Place
 	if !s.cacheGet(key, &found) {

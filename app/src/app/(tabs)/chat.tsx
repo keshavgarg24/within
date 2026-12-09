@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
-import { Empty } from '@/components/ui';
+import { Empty, ListSkeleton, SearchField } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/format';
@@ -41,13 +41,12 @@ export default function ChatList() {
     return mine + (m.kind === 'snap' ? 'Snap' : m.kind === 'image' ? 'Photo' : m.kind === 'voice' ? 'Voice message' : m.body);
   };
   const shown = rooms.data?.filter((r) => label(r).toLowerCase().includes(search.trim().toLowerCase()));
+  const notes = Object.values(people.byId).filter((p) => p.id !== me.id);
 
-  // Notes: everyone's short status, mine first (tap to change it).
   const saveNote = async () => {
-    if (note !== null) await api.patch('/v1/me', { status: note }).then(refreshMe).catch(() => {});
+    if (note !== null) await api.patch('/v1/me', { status: note, status_minutes: 24 * 60 }).then(refreshMe).catch(() => {});
     setNote(null);
   };
-  const notes = Object.values(people.byId).filter((p) => p.id !== me.id) as (typeof me)[];
 
   const bubble = (key: string, name: string, avatarKey: string | null, text: string | undefined, onPress: () => void, ring?: boolean) => (
     <Pressable key={key} onPress={onPress} style={{ width: 84, alignItems: 'center' }}>
@@ -65,23 +64,18 @@ export default function ChatList() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16 }}>
-        <Text style={[type.title, { color: t.text, flex: 1 }]}>{me.username}</Text>
-        <Pressable onPress={() => router.push('/new-chat')} hitSlop={12} accessibilityLabel="New chat">
-          <Ionicons name="create-outline" size={28} color={t.text} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
+        <Text style={[type.title, { color: t.text, flex: 1 }]}>Chat</Text>
+        <Pressable onPress={() => router.push('/new-chat')} hitSlop={12} accessibilityLabel="New chat" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="create-outline" size={22} color={t.text} />
         </Pressable>
       </View>
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE }}
-        refreshControl={<RefreshControl refreshing={rooms.loading} onRefresh={rooms.refetch} tintColor={t.accent} />}
-      >
-        <View style={{ marginHorizontal: 16, height: 46, borderRadius: 23, backgroundColor: t.surfaceAlt, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8 }}>
-          <Ionicons name="search" size={18} color={t.textDim} />
-          <TextInput value={search} onChangeText={setSearch} placeholder="Search" placeholderTextColor={t.textDim} style={{ flex: 1, color: t.text, fontSize: 16 }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={rooms.loading && !!rooms.data} onRefresh={() => { rooms.refetch(); stories.refetch(); }} tintColor={t.accent} />}>
+        <View style={{ marginHorizontal: 16 }}>
+          <SearchField value={search} onChangeText={setSearch} placeholder="Search chats" />
         </View>
-
         {note !== null ? (
-          <TextInput autoFocus value={note} onChangeText={setNote} onSubmitEditing={saveNote} onBlur={saveNote} maxLength={80} placeholder="Share a note…" placeholderTextColor={t.textDim} returnKeyType="done" style={{ margin: 16, marginBottom: 0, color: t.text, fontSize: 16, borderBottomWidth: 1, borderColor: t.accent, paddingVertical: 8 }} />
+          <TextInput autoFocus value={note} onChangeText={setNote} onSubmitEditing={saveNote} onBlur={saveNote} maxLength={80} placeholder="Share a note for 24 hours…" placeholderTextColor={t.textDim} returnKeyType="done" style={{ margin: 16, marginBottom: 0, color: t.text, fontSize: 16, borderBottomWidth: 1, borderColor: t.accent, paddingVertical: 8 }} />
         ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 12, gap: 8 }}>
           {bubble('me', 'Your note', me.avatar_key, me.status || 'Add a note…', () => setNote(me.status))}
@@ -96,7 +90,8 @@ export default function ChatList() {
         </ScrollView>
 
         <Text style={[type.h2, { color: t.text, marginHorizontal: 16, marginBottom: 6 }]}>Messages</Text>
-        {shown?.length === 0 ? <Empty icon="chatbubbles" title="No chats yet" body="Start a conversation with someone in your circles." /> : null}
+        {rooms.loading && !rooms.data ? <View style={{ paddingHorizontal: 16 }}><ListSkeleton rows={4} /></View> : null}
+        {shown?.length === 0 ? <Empty art="chat" title="No chats yet" body="Start a conversation with someone in your circles." action="New chat" onAction={() => router.push('/new-chat')} /> : null}
         {shown?.map((r) => (
           <Pressable key={r.id} onPress={() => router.push(`/chat/${r.id}`)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
             {r.kind === 'dm' ? (
@@ -107,12 +102,20 @@ export default function ChatList() {
               </View>
             )}
             <View style={{ flex: 1, gap: 3 }}>
-              <Text numberOfLines={1} style={[type.body, { color: t.text, fontWeight: r.unread ? '800' : '500' }]}>{label(r)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text numberOfLines={1} style={[type.body, { color: t.text, fontWeight: r.unread ? '800' : '600', flexShrink: 1 }]}>{label(r)}</Text>
+                {r.pinned ? <Ionicons name="pin" size={13} color={t.textDim} /> : null}
+                {r.muted_until ? <Ionicons name="notifications-off" size={13} color={t.textDim} /> : null}
+              </View>
               <Text numberOfLines={1} style={[type.small, { color: r.unread ? t.text : t.textDim, fontWeight: r.unread ? '700' : '400' }]}>
                 {preview(r)}{r.last_message ? ` · ${ago(r.last_message.created_at)}` : ''}
               </Text>
             </View>
-            {r.unread ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.accent }} /> : null}
+            {r.unread ? (
+              <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+                <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>{r.unread > 99 ? '99+' : r.unread}</Text>
+              </View>
+            ) : null}
           </Pressable>
         ))}
       </ScrollView>

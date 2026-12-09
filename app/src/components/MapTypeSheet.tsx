@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUi } from '@/store/ui';
 import { type, useTheme } from '@/theme';
@@ -15,7 +15,8 @@ const TYPES: [MapType, string, 'contrast' | 'map' | 'earth', string][] = [
 export function MapTypeSheet({ visible, onClose }: { visible: boolean; onClose(): void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { mapType, setMapType, showPlaces, setShowPlaces } = useUi();
+  const ui = useUi();
+  const { mapType, setMapType } = ui;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: t.overlay }} onPress={onClose} accessibilityLabel="Close" />
@@ -37,14 +38,23 @@ export function MapTypeSheet({ visible, onClose }: { visible: boolean; onClose()
           ))}
         </View>
         <Text style={[type.h1, { color: t.text }]}>Map details</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Ionicons name="location" size={28} color={t.accent} />
-          <View style={{ flex: 1 }}>
-            <Text style={[type.h2, { color: t.text }]}>Saved places</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Show your circle's places</Text>
-          </View>
-          <Toggle value={showPlaces} onChange={setShowPlaces} />
-        </View>
+        {([
+          ['showPlaces', 'location', "Saved places", "Show your circle's places", true],
+          ['traffic', 'car', 'Traffic', 'Live traffic on roads (Apple Maps)', Platform.OS === 'ios'],
+          ['buildings', 'business', '3D buildings', 'Raised buildings in cities', Platform.OS === 'ios'],
+          ['pois', 'restaurant', 'Points of interest', 'Shops, food and landmarks', Platform.OS === 'ios'],
+        ] as const)
+          .filter((r) => r[4])
+          .map(([key, icon, title, sub]) => (
+            <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <Ionicons name={icon} size={26} color={t.accent} />
+              <View style={{ flex: 1 }}>
+                <Text style={[type.h2, { color: t.text }]}>{title}</Text>
+                <Text style={[type.small, { color: t.textDim }]}>{sub}</Text>
+              </View>
+              <Toggle value={ui[key]} onChange={(v) => ui.setMapDetail(key, v)} />
+            </View>
+          ))}
       </View>
     </Modal>
   );

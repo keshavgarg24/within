@@ -16,3 +16,5 @@ export function registerActivities(): () => void {
 }
 export function showActivity(_props: FamilyActivityProps) {}
 export function endActivity(_userId: string) {}
+export async function provisionSiri() {}
+export async function revokeSiri() {}

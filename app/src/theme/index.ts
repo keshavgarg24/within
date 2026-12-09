@@ -84,3 +84,4 @@ export const shadow = {
 } as const;
 
 export const TAB_BAR_SPACE = 96; // keep content clear of the floating tab bar
+export const TAB_INSET = 64; // height the system tab bar takes above the home indicator

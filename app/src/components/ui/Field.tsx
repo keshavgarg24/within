@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { forwardRef, useState } from 'react';
+import { ComponentRef, forwardRef, useState } from 'react';
 import { Pressable, Text, TextInput, TextInputProps, View } from 'react-native';
 import { radius, space, type, useTheme } from '@/theme';
 import type { IconName } from './Button';
 
 /** Labelled text input with an optional leading icon, a show/hide switch for passwords and an error line. */
-export const TextField = forwardRef<TextInput, TextInputProps & { label: string; error?: string | null; icon?: IconName; hint?: string }>(function TextField(
+export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextInputProps & { label: string; error?: string | null; icon?: IconName; hint?: string }>(function TextField(
   { label, error, icon, hint, style, secureTextEntry, ...props },
   ref,
 ) {

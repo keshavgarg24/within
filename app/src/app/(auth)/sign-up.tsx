@@ -1,80 +1,93 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Logo } from '@/components/Logo';
+import { useMemo, useState } from 'react';
+import { Linking, Pressable, Text, View } from 'react-native';
+import { AuthShell } from '@/components/auth/AuthShell';
+import { GoogleButton } from '@/components/GoogleButton';
 import { Button, TextField } from '@/components/ui';
+import { friendly } from '@/lib/api';
+import { googleEnabled, googleIdToken } from '@/lib/google';
 import { useAuth } from '@/store/auth';
-import { space, type, useTheme } from '@/theme';
+import { type, useTheme } from '@/theme';
+
+const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 20);
+
+/** 0-4: length, mixed case, a number, a symbol or a long passphrase. */
+function strength(p: string): number {
+  let n = 0;
+  if (p.length >= 8) n++;
+  if (/[a-z]/.test(p) && /[A-Z]/.test(p)) n++;
+  if (/\d/.test(p)) n++;
+  if (/[^A-Za-z0-9]/.test(p) || p.length >= 14) n++;
+  return n;
+}
 
 export default function SignUp() {
   const t = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const signUp = useAuth((s) => s.signUp);
+  const { signUp, signInWithGoogle } = useAuth();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
+  const [touchedUser, setTouchedUser] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const score = useMemo(() => strength(password), [password]);
 
-  const uname = username.trim().toLowerCase();
-  const unameOk = /^[a-z0-9_.]{3,24}$/.test(uname);
-  const valid = name.trim() && unameOk && /\S+@\S+\.\S+/.test(email) && password.length >= 8;
-
-  const submit = async () => {
-    setErr(null);
-    setBusy(true);
-    try {
-      await signUp({ email: email.trim(), password, username: uname, display_name: name.trim() });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not create the account');
-    } finally {
-      setBusy(false);
-    }
+  const onName = (v: string) => {
+    setName(v);
+    if (!touchedUser) setUsername(slug(v));
   };
 
+  const run = async (kind: 'email' | 'google', f: () => Promise<void>) => {
+    setErr(null);
+    setBusy(kind);
+    try {
+      await f();
+      router.replace('/onboarding' as never);
+    } catch (e) {
+      setErr(e instanceof Error ? friendly(e.message) : 'Could not create the account');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const submit = () => run('email', () => signUp({ email: email.trim(), password, username: username.trim().toLowerCase(), display_name: name.trim() }));
+  const google = () =>
+    run('google', async () => {
+      const token = await googleIdToken();
+      if (token) await signInWithGoogle(token);
+    });
+
+  const valid = name.trim() && /^[a-z0-9_.]{3,24}$/.test(username.trim().toLowerCase()) && email.includes('@') && password.length >= 8;
+  const bar = ['#d92d45', '#d98a1b', '#c9b021', '#2e9e6b'][Math.max(0, score - 1)] ?? t.border;
+
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: space.xl, paddingTop: insets.top + space.md, paddingBottom: space.xxl, gap: space.lg }} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Back">
-          <Ionicons name="chevron-back" size={28} color={t.text} />
-        </Pressable>
-        <View style={{ alignItems: 'flex-start', gap: space.md }}>
-          <Logo size={64} />
-          <Text style={[type.title, { color: t.text }]}>Create your account</Text>
-          <Text style={[type.body, { color: t.textDim }]}>It takes a minute. Then invite your people.</Text>
+    <AuthShell title="Create your account" subtitle="Free, private, and only for the people you invite." back>
+      <TextField label="Your name" icon="person-outline" value={name} onChangeText={onName} autoCapitalize="words" autoComplete="name" textContentType="name" />
+      <TextField label="Username" icon="at" value={username} onChangeText={(v) => { setTouchedUser(true); setUsername(v.toLowerCase()); }} autoCapitalize="none" autoCorrect={false} hint="3-24 characters: letters, numbers, . and _" />
+      <TextField label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
+      <View style={{ gap: 8 }}>
+        <TextField label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} />
+        <View style={{ flexDirection: 'row', gap: 5, marginHorizontal: 4 }}>
+          {[1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= score ? bar : t.border }} />
+          ))}
         </View>
-        <TextField label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
-        <TextField
-          label="Username"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          autoCorrect={false}
-          error={username && !unameOk ? '3-24 characters: a-z, 0-9, _ or .' : null}
-        />
-        <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
-        <TextField
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="new-password"
-          textContentType="newPassword"
-          error={password && password.length < 8 ? 'At least 8 characters' : null}
-          onSubmitEditing={submit}
-        />
-        {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
-        <Button title="Create account" onPress={submit} loading={busy} disabled={!valid} />
-        <Pressable onPress={() => router.replace('/sign-in')} style={{ alignItems: 'center', padding: space.md }}>
-          <Text style={{ color: t.textDim }}>
-            Already have one? <Text style={{ color: t.accent, fontWeight: '700' }}>Sign in</Text>
-          </Text>
-        </Pressable>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+      {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
+      <Button title="Create account" variant="accent" onPress={submit} loading={busy === 'email'} disabled={!valid} />
+      {googleEnabled ? <GoogleButton label="Sign up with Google" onPress={google} loading={busy === 'google'} /> : null}
+      <Text style={[type.tiny, { color: t.textDim, textAlign: 'center' }]}>
+        By continuing you agree to keep your circle's location private.{' '}
+        <Text style={{ color: t.accent }} onPress={() => Linking.openURL('https://d1o85dde8qymgc.cloudfront.net/privacy').catch(() => {})}>
+          How we protect your data
+        </Text>
+      </Text>
+      <Pressable onPress={() => router.replace('/sign-in')} style={{ alignItems: 'center', padding: 8 }}>
+        <Text style={{ color: t.textDim }}>
+          Already have an account? <Text style={{ color: t.accent, fontWeight: '800' }}>Sign in</Text>
+        </Text>
+      </Pressable>
+    </AuthShell>
   );
 }

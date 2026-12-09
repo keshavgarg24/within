@@ -8,7 +8,7 @@ import { useSmooth } from './useSmooth';
 
 /** Apple Maps, as on the system: Auto follows the phone, Street is always light, Satellite is hybrid imagery. */
 export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMap(
-  { mapType = 'auto', people = [], places = [], route, events, pin, onPressPerson, onPressMap, preview, bottomInset = 0 },
+  { mapType = 'auto', people = [], places = [], route, events, pin, onPressPerson, onPressMap, preview, bottomInset = 0, traffic, buildings = true, pois = true },
   ref,
 ) {
   const t = useTheme();
@@ -39,6 +39,9 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
       onMapReady={fitRoute}
       onLayout={fitRoute}
       showsCompass={false}
+      showsTraffic={!preview && !!traffic}
+      showsBuildings={buildings}
+      showsPointsOfInterests={pois}
       pitchEnabled={!preview}
       rotateEnabled={!preview}
       scrollEnabled={!preview}

@@ -6,12 +6,13 @@ import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
-import { pushData, registerForPush, routeFor } from '@/lib/push';
+import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
 import { realtime } from '@/lib/realtime';
-import { endActivity, publishPeople, registerActivities, updateWidget } from '@/lib/system';
-import { currentPoint, onOwnPoint, sendPoints, startTracking, watchFor } from '@/lib/tracking';
+import { endActivity, provisionSiri, publishPeople, registerActivities, updateWidget } from '@/lib/system';
+import { currentPoint, onOwnPoint, reportDeviceState, sendPoints, startTracking, syncGeofences, watchFor } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
+import { useSettings } from '@/store/settings';
 import { useToasts } from '@/store/toasts';
 import { useUi } from '@/store/ui';
 import type { Circle, Member, Point } from '@/types';
@@ -58,6 +59,22 @@ export function Session() {
             return push({ title: who, body: `New event: ${d.data?.title}`, icon: 'calendar' });
           case 'join':
             return push({ title: 'New member', body: `${who} joined`, icon: 'person-add' });
+          case 'drive_start':
+            return push({ title: who, body: 'Started driving', icon: 'car', href });
+          case 'drive_end':
+            return push({ title: who, body: `Finished a ${((d.data?.distance_m ?? 0) / 1000).toFixed(1)} km drive`, icon: 'flag', href });
+          case 'speeding':
+            return push({ title: who, body: `Driving ${d.data?.kmh} km/h`, icon: 'speedometer', tone: 'danger', href });
+          case 'meetup':
+            return push({ title: who, body: `Wants to meet at ${d.data?.place}`, icon: 'flag', href: `/meetup?circle=${d.circle_id}` });
+          case 'meetup_arrive':
+            return push({ title: who, body: `Arrived at ${d.data?.place}`, icon: 'checkmark-circle', href: `/meetup?circle=${d.circle_id}` });
+          case 'overdue':
+            return push({ title: `${who} has not arrived`, body: `Expected at ${d.data?.destination}`, icon: 'warning', tone: 'danger', href });
+          case 'location_off':
+            return push({ title: who, body: 'Turned off location services', icon: 'location-outline', href });
+          case 'phone_off':
+            return push({ title: who, body: 'Phone may be off or out of signal', icon: 'power', href });
         }
       }),
     );
@@ -69,6 +86,14 @@ export function Session() {
         const text: Record<string, [string, string, string]> = {
           friend_request: ['Friend request', `${name} wants to connect`, 'person-add'],
           friend_accepted: ['Friend added', `${name} accepted your request`, 'people'],
+          checkin_request: ['Check-in request', `${name} would like you to check in`, 'shield-checkmark'],
+          join_request: ['Join request', `${name} asked to join`, 'person-add'],
+          story_react: ['Story reaction', `${name} reacted ${d?.data?.emoji ?? ''} to your story`, 'happy'],
+          limit: ['Limit request', String(d?.data?.status ? `Your request was ${d.data.status}` : 'About your limits'), 'speedometer'],
+          broadcast: [String(d?.data?.title ?? 'Within'), String(d?.data?.body ?? ''), 'megaphone'],
+          role: ['Circle role', 'Your role in a circle changed', 'ribbon'],
+          removed: ['Removed from circle', String(d?.data?.circle ?? ''), 'exit'],
+          join_approved: ['Join request', d?.data?.approved ? 'You were let in' : 'Your request was declined', 'people'],
           post_like: ['New like', `${name} liked your post`, 'heart'],
           post_comment: ['New comment', `${name}: ${d?.data?.body ?? ''}`, 'chatbubble'],
         };
@@ -94,7 +119,8 @@ export function Session() {
     );
 
     // Tapping a notification opens the right screen, also when it launched the app.
-    const open = (r: Notifications.NotificationResponse) => {
+    const open = async (r: Notifications.NotificationResponse) => {
+      if (r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER && (await handleNotificationAction(r))) return;
       const href = routeFor(pushData(r.notification));
       if (href) router.push(href as never);
     };
@@ -109,13 +135,14 @@ export function Session() {
     off.push(onCrash((visible) => visible && router.push('/sos?mode=crash' as never)));
     off.push(registerActivities());
 
-    registerForPush().catch(() => {});
-    api.get<{ unread: number }>('/v1/notifications').then((r) => useUi.getState().setUnread(r.unread)).catch(() => {});
-    startTracking().catch(() => {});
+    registerForPush().then(() => reportDeviceState()).catch(() => {});
+    useSettings.getState().load();
+    provisionSiri();
+    startTracking().then(() => reportDeviceState()).catch(() => {});
     refreshSystem(me.id);
     const app = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
-      startTracking().catch(() => {});
+      startTracking().then(() => reportDeviceState()).catch(() => {});
       refreshSystem(me.id);
     });
     off.push(() => app.remove());
@@ -144,9 +171,14 @@ export function Session() {
 /** Keeps the home screen widget and Siri's list of people current. */
 async function refreshSystem(myId: string) {
   try {
-    const circles = await api.get<Circle[]>('/v1/circles');
+    const boot = await api.get<{ circles: Circle[]; unread_notifications: number; badge: number }>('/v1/bootstrap');
+    useUi.getState().setUnread(boot.unread_notifications);
+    syncBadge(boot.badge);
+    const circles = boot.circles;
     const circle = circles.find((c) => c.id === useUi.getState().circleId) ?? circles[0];
     if (!circle) return updateWidget({ circle: '', people: [] });
+    const places = await api.get<{ id: string; lat: number; lng: number; radius: number }[]>(`/v1/circles/${circle.id}/places`).catch(() => []);
+    syncGeofences(places);
     const members = await api.get<Member[]>(`/v1/circles/${circle.id}/members`);
     const others = members.filter((m) => m.user.id !== myId);
     updateWidget({

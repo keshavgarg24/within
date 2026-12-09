@@ -5,6 +5,8 @@ import { familyActivity, type FamilyActivityProps } from '@/widgets/FamilyActivi
 import { familyWidget } from '@/widgets/FamilyWidget';
 import type { FamilyWidgetProps } from '@/widgets/types';
 import { api } from './api';
+import { API_URL } from './config';
+import { Native } from './native';
 
 export function updateWidget(props: FamilyWidgetProps) {
   try {
@@ -69,4 +71,20 @@ export function endActivity(userId: string) {
   } catch {
     /* nothing running */
   }
+}
+
+/** Gives Siri a narrow, revocable token so voice commands can be answered without opening the app. */
+export async function provisionSiri() {
+  if (!Native) return;
+  try {
+    const r = await api.post<{ token: string }>('/v1/me/siri-token');
+    Native.setSiriConfig(API_URL, r.token);
+  } catch {
+    /* Siri falls back to opening the app */
+  }
+}
+
+export async function revokeSiri() {
+  Native?.clearSiriConfig();
+  await api.del('/v1/me/siri-token').catch(() => {});
 }

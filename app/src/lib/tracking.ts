@@ -1,9 +1,12 @@
 import * as Battery from 'expo-battery';
-import { File, Paths } from 'expo-file-system';
 import * as Location from 'expo-location';
 import { Accelerometer, Gyroscope } from 'expo-sensors';
 import * as TaskManager from 'expo-task-manager';
-import { AppState } from 'react-native';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Network from 'expo-network';
+import * as Notifications from 'expo-notifications';
+import { AppState, Platform } from 'react-native';
 import { api } from './api';
 import { crashSuspected } from './crash';
 import { realtime } from './realtime';
@@ -103,50 +106,26 @@ export async function toPoint(l: Location.LocationObject): Promise<Point> {
   };
 }
 
-// Points that could not be sent (tunnels, no signal) wait on disk and go out with the next batch.
-const queueFile = () => new File(Paths.document, 'location-queue.json');
-const MAX_QUEUE = 2000;
-
-async function readQueue(): Promise<Point[]> {
-  try {
-    const f = queueFile();
-    return f.exists ? (JSON.parse(await f.text()) as Point[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-async function writeQueue(points: Point[]) {
-  try {
-    const f = queueFile();
-    if (points.length === 0) {
-      if (f.exists) f.delete();
-      return;
-    }
-    if (!f.exists) f.create();
-    await f.write(JSON.stringify(points.slice(-MAX_QUEUE)));
-  } catch {
-    /* best effort */
-  }
-}
+// Fixes that could not be sent (a tunnel, no signal) wait in memory only and go out with the next batch. Nothing is
+// written to the phone's storage: if the app is killed in a dead zone those few fixes are simply lost.
+const pending: Point[] = [];
+const MAX_PENDING = 400;
 
 let sending: Promise<void> = Promise.resolve();
 
-/** Live socket while the app is on screen (iOS suspends sockets in the background), otherwise REST with a queue. */
+/** Live socket while the app is on screen (iOS suspends sockets in the background), otherwise REST. */
 export function sendPoints(points: Point[]): Promise<void> {
   sending = sending.then(async () => {
     if (points.length === 0) return;
-    const queued = await readQueue();
-    if (queued.length === 0 && AppState.currentState === 'active' && realtime.send('loc', { points })) return;
-    const all = [...queued, ...points];
+    if (pending.length === 0 && AppState.currentState === 'active' && realtime.send('loc', { points })) return;
+    const all = [...pending.splice(0), ...points];
     try {
       for (let i = 0; i < all.length; i += 500) {
         const r = await api.post<{ watched: boolean }>('/v1/location', { points: all.slice(i, i + 500) });
         if (r.watched) watchFor(45);
       }
-      await writeQueue([]);
     } catch {
-      await writeQueue(all);
+      pending.push(...all.slice(-MAX_PENDING));
     }
   });
   return sending;
@@ -215,7 +194,7 @@ export async function stopTracking() {
   foreground = null;
   setSensors(false);
   if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
-  await writeQueue([]);
+  pending.length = 0;
 }
 
 /** A single fresh reading, used to centre the map, answer "where are you?" and drop pins. */
@@ -225,5 +204,59 @@ export async function currentPoint(): Promise<Point | null> {
     return await toPoint(l);
   } catch {
     return null;
+  }
+}
+
+// ---- native geofences: arrivals and departures are noticed by the OS itself, even if the phone has not moved ----
+
+export const GEOFENCE_TASK = 'within-geofence';
+
+TaskManager.defineTask(GEOFENCE_TASK, async ({ error }) => {
+  if (error) return;
+  const p = await currentPoint();
+  if (p) await sendPoints([p]).catch(() => {});
+});
+
+/** Registers saved places with the OS (iOS watches up to 20 regions) so the server hears about crossings at once. */
+export async function syncGeofences(places: { id: string; lat: number; lng: number; radius: number }[]) {
+  try {
+    if ((await trackingPermission()) !== 'granted') return;
+    const regions = places.slice(0, 20).map((p) => ({ identifier: p.id, latitude: p.lat, longitude: p.lng, radius: Math.max(100, p.radius), notifyOnEnter: true, notifyOnExit: true }));
+    if (regions.length === 0) {
+      if (await Location.hasStartedGeofencingAsync(GEOFENCE_TASK)) await Location.stopGeofencingAsync(GEOFENCE_TASK);
+      return;
+    }
+    await Location.startGeofencingAsync(GEOFENCE_TASK, regions);
+  } catch {
+    /* geofencing is a bonus on top of normal tracking */
+  }
+}
+
+// ---- tell the server what this phone is doing, so the circle can tell "location off" from "just still" ----
+
+export async function reportDeviceState() {
+  try {
+    const perm = await trackingPermission();
+    const notif = await Notifications.getPermissionsAsync();
+    const net = await Network.getNetworkStateAsync().catch(() => null);
+    let saver = false;
+    try {
+      saver = await Battery.isLowPowerModeEnabledAsync();
+    } catch {
+      /* unknown */
+    }
+    await api.put('/v1/me/device-state', {
+      location_perm: perm === 'granted' ? 'always' : perm === 'foreground-only' ? 'while_using' : perm,
+      notifications: notif.status === 'granted',
+      battery_saver: saver,
+      network: net?.type ? String(net.type).toLowerCase() : '',
+      app_version: String(Constants.expoConfig?.version ?? ''),
+      os: `${Platform.OS} ${Device.osVersion ?? ''}`.trim(),
+      model: Device.modelName ?? '',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      locale: Intl.DateTimeFormat().resolvedOptions().locale,
+    });
+  } catch {
+    /* offline: the next foreground tries again */
   }
 }

@@ -11,13 +11,15 @@ const BG_PUSH_TASK = 'within-silent-push';
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const d = pushData(n);
-    const urgent = d.type === 'sos' || d.type === 'crash' || d.type === 'crash_check';
+    const urgent = d.type === 'sos' || d.type === 'crash' || d.type === 'crash_check' || d.type === 'overdue';
     return { shouldShowBanner: urgent, shouldShowList: urgent, shouldPlaySound: urgent, shouldSetBadge: false };
   },
 });
 
+export type PushData = { type?: string; user_id?: string; circle_id?: string; room_id?: string; meetup_id?: string; event_id?: string };
+
 /** Custom keys arrive in different places for APNs, FCM and local notifications. */
-export function pushData(raw: unknown): { type?: string; user_id?: string; circle_id?: string; room_id?: string } {
+export function pushData(raw: unknown): PushData {
   const seen = new Set<unknown>();
   const find = (v: any, depth: number): any => {
     if (typeof v === 'string' && v.startsWith('{')) {
@@ -40,11 +42,40 @@ export function pushData(raw: unknown): { type?: string; user_id?: string; circl
 }
 
 /** Where tapping a notification should go. */
-export function routeFor(d: ReturnType<typeof pushData>): string | null {
+export function routeFor(d: PushData): string | null {
+  switch (d.type) {
+    case 'crash_check':
+      return '/sos?mode=crash';
+    case 'friend_request':
+    case 'friend_accepted':
+    case 'post_like':
+    case 'post_comment':
+    case 'story_react':
+    case 'broadcast':
+    case 'limit':
+    case 'join_approved':
+    case 'role':
+    case 'removed':
+      return '/notifications';
+    case 'join_request':
+      return d.circle_id ? `/circle/${d.circle_id}` : '/notifications';
+    case 'meetup':
+    case 'meetup_arrive':
+      return d.circle_id ? `/meetup?circle=${d.circle_id}` : '/';
+    case 'reminder':
+    case 'gathering':
+    case 'pet_care':
+    case 'list':
+    case 'circle_update':
+      return d.circle_id ? `/circle/${d.circle_id}` : '/';
+    case 'digest':
+    case 'drive_report':
+      return '/driving';
+    case 'checkin_request':
+      return '/safety?do=checkin';
+  }
   if (d.room_id) return `/chat/${d.room_id}`;
-  if (d.type === 'crash_check') return '/sos?mode=crash';
   if (d.user_id) return `/member/${d.user_id}`;
-  if (d.type?.startsWith('friend') || d.type?.startsWith('post')) return '/notifications';
   return d.type ? '/' : null;
 }
 
@@ -57,25 +88,87 @@ TaskManager.defineTask(BG_PUSH_TASK, async ({ data }) => {
   if (p) await sendPoints([p]).catch(() => {});
 });
 
+const CHANNELS: [string, string, string, Notifications.AndroidImportance][] = [
+  ['safety', 'Safety alerts', 'SOS, crashes, check-ins and overdue journeys', Notifications.AndroidImportance.MAX],
+  ['battery', 'Battery', 'Low battery warnings', Notifications.AndroidImportance.HIGH],
+  ['places', 'Places and meetups', 'Arrivals, departures and meetups', Notifications.AndroidImportance.HIGH],
+  ['driving', 'Driving', 'Drives and fast driving', Notifications.AndroidImportance.DEFAULT],
+  ['messages', 'Messages', 'Chat messages and reactions', Notifications.AndroidImportance.HIGH],
+  ['social', 'Friends and feed', 'Requests, likes and comments', Notifications.AndroidImportance.LOW],
+  ['circle', 'Circle activity', 'People joining, journeys, events and lists', Notifications.AndroidImportance.DEFAULT],
+  ['reminders', 'Reminders', 'Upcoming events', Notifications.AndroidImportance.DEFAULT],
+  ['digest', 'Weekly digest', 'Your week with Within', Notifications.AndroidImportance.LOW],
+  ['announcements', 'News and tips', 'Product news', Notifications.AndroidImportance.LOW],
+  ['general', 'Within', 'Everything else', Notifications.AndroidImportance.DEFAULT],
+];
+
+/** Action buttons shown on notifications (iOS categories). */
+async function registerCategories() {
+  const act = (identifier: string, buttonTitle: string, o: Partial<Notifications.NotificationAction['options']> = {}, textInput?: { submitButtonTitle: string; placeholder: string }) =>
+    ({ identifier, buttonTitle, options: { opensAppToForeground: false, ...o }, ...(textInput ? { textInput } : {}) }) as Notifications.NotificationAction;
+  await Promise.all([
+    Notifications.setNotificationCategoryAsync('message', [act('reply', 'Reply', {}, { submitButtonTitle: 'Send', placeholder: 'Message' }), act('open', 'Open', { opensAppToForeground: true })]),
+    Notifications.setNotificationCategoryAsync('sos', [act('open', 'See where', { opensAppToForeground: true })]),
+    Notifications.setNotificationCategoryAsync('checkin_request', [act('imok', "I'm OK"), act('open', 'Open', { opensAppToForeground: true })]),
+    Notifications.setNotificationCategoryAsync('friend_request', [act('accept', 'Accept'), act('open', 'View', { opensAppToForeground: true })]),
+    Notifications.setNotificationCategoryAsync('join_request', [act('approve', 'Let in'), act('decline', 'Decline', { isDestructive: true })]),
+  ]).catch(() => {});
+}
+
+/** Runs the button the person tapped on a notification, without opening the app. Returns true when handled. */
+export async function handleNotificationAction(r: Notifications.NotificationResponse): Promise<boolean> {
+  const d = pushData(r.notification);
+  const id = r.actionIdentifier;
+  try {
+    if (id === 'reply' && d.room_id && r.userText?.trim()) {
+      await api.post(`/v1/rooms/${d.room_id}/messages`, { client_id: `n${Date.now()}`, body: r.userText.trim(), kind: 'text' });
+      return true;
+    }
+    if (id === 'imok' && d.circle_id) {
+      const p = await currentPoint();
+      await api.post(`/v1/circles/${d.circle_id}/checkin`, { message: "I'm safe", ...(p ? { lat: p.lat, lng: p.lng } : {}) });
+      return true;
+    }
+    if (id === 'accept' && d.user_id) {
+      await api.post(`/v1/friends/${d.user_id}/accept`);
+      return true;
+    }
+    if ((id === 'approve' || id === 'decline') && d.circle_id && d.user_id) {
+      await api.post(`/v1/circles/${d.circle_id}/requests/${d.user_id}`, { approve: id === 'approve' });
+      return true;
+    }
+  } catch {
+    /* the person can still open the app and do it there */
+  }
+  return false;
+}
+
 let token: string | null = null;
 
 /** Registers this phone's native push token (APNs on iOS, FCM on Android) with the server. */
 export async function registerForPush(): Promise<'ok' | 'denied' | 'unsupported'> {
   if (!Device.isDevice) return 'unsupported'; // simulators have no push token
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', { name: 'Within', importance: Notifications.AndroidImportance.HIGH, lightColor: '#a63d60' });
+    await Promise.all(CHANNELS.map(([id, name, description, importance]) => Notifications.setNotificationChannelAsync(id, { name, description, importance, lightColor: '#a63d60' })));
   }
   let perm = await Notifications.getPermissionsAsync();
-  if (perm.status !== 'granted') perm = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } });
+  if (perm.status !== 'granted') perm = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true, allowProvisional: false } });
   if (perm.status !== 'granted') return 'denied';
+  await registerCategories();
   await Notifications.registerTaskAsync(BG_PUSH_TASK).catch(() => {});
   token = String((await Notifications.getDevicePushTokenAsync()).data);
   await api.put('/v1/me/device', { platform: Platform.OS === 'ios' ? 'ios' : 'android', push_token: token });
   return 'ok';
 }
 
+/** The icon badge follows what is unread on the server. */
+export async function syncBadge(n: number) {
+  await Notifications.setBadgeCountAsync(Math.max(0, n)).catch(() => {});
+}
+
 /** Called before sign-out so this phone stops receiving the family's alerts. */
 export async function unregisterPush() {
   if (token) await api.del('/v1/me/device', { push_token: token }).catch(() => {});
   token = null;
+  await syncBadge(0);
 }

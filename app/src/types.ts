@@ -112,6 +112,7 @@ export type Message = {
   created_at: string;
   expires_at: string | null;
   reactions: { user_id: string; emoji: string }[];
+  edited_at?: string | null;
 };
 
 export type Post = {

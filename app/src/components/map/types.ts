@@ -31,5 +31,8 @@ export type CircleMapProps = {
   onPressMap?(p: LatLng): void;
   /** static preview inside a card */
   preview?: boolean;
+  traffic?: boolean;
+  buildings?: boolean;
+  pois?: boolean;
   bottomInset?: number;
 };

@@ -7,12 +7,15 @@ type UiState = {
   unread: number; // unread in-app notifications
   mapType: MapType;
   showPlaces: boolean;
+  traffic: boolean;
+  buildings: boolean;
+  pois: boolean;
+  setMapDetail(k: 'showPlaces' | 'traffic' | 'buildings' | 'pois', v: boolean): void;
   setActiveRoom(id: string | null): void;
   setCircle(id: string | null): void;
   setUnread(n: number): void;
   bumpUnread(): void;
   setMapType(m: MapType): void;
-  setShowPlaces(v: boolean): void;
 };
 
 export const useUi = create<UiState>((set) => ({
@@ -21,10 +24,13 @@ export const useUi = create<UiState>((set) => ({
   unread: 0,
   mapType: 'auto',
   showPlaces: true,
+  traffic: false,
+  buildings: true,
+  pois: true,
+  setMapDetail: (k, v) => set({ [k]: v }),
   setActiveRoom: (activeRoom) => set({ activeRoom }),
   setCircle: (circleId) => set({ circleId }),
   setUnread: (unread) => set({ unread }),
   bumpUnread: () => set((s) => ({ unread: s.unread + 1 })),
   setMapType: (mapType) => set({ mapType }),
-  setShowPlaces: (showPlaces) => set({ showPlaces }),
 }));
