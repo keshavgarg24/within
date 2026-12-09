@@ -40,12 +40,12 @@ func (s *Server) safetyEvent(kind, verb string, critical bool) handlerFunc {
 			data["lat"], data["lng"] = in.Lat, in.Lng
 		}
 		if !critical { // a check-in must not give away what a bubble is hiding
-			var bubbled bool
-			if err := s.DB.QueryRow(r.Context(), `SELECT bubble_until IS NOT NULL AND bubble_until > now() FROM circle_members
-				WHERE circle_id=$1 AND user_id=$2`, cid, me).Scan(&bubbled); err != nil {
+			var hidden bool
+			if err := s.DB.QueryRow(r.Context(), `SELECT NOT sharing OR (bubble_until IS NOT NULL AND bubble_until > now()) FROM circle_members
+				WHERE circle_id=$1 AND user_id=$2`, cid, me).Scan(&hidden); err != nil {
 				return err
 			}
-			if bubbled {
+			if hidden {
 				delete(data, "lat")
 				delete(data, "lng")
 			}

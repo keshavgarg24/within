@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"within/server/internal/api"
 
 	"github.com/google/uuid"
 )
@@ -790,4 +791,119 @@ func TestPetsAndEventsCanOnlyBeRemovedByTheirCreatorOrAnAdmin(t *testing.T) {
 		t.Fatalf("a member deleted someone else's pet: %d", got)
 	}
 	a.mustCall("DELETE", "/v1/pets/"+pet.ID, nil, 204, nil)
+}
+
+// Review fix: a Siri token (or an account pending deletion) must not open the live-location socket.
+func TestSiriTokenCannotOpenTheLiveSocket(t *testing.T) {
+	e := newEnv(t)
+	a, _, _ := family(t, e)
+	var tok struct{ Token string }
+	a.mustCall("POST", "/v1/me/siri-token", nil, 200, &tok)
+	req, _ := http.NewRequest("GET", e.ts.URL+"/v1/ws", nil)
+	req.Header.Set("Authorization", "Bearer "+tok.Token)
+	req.Header.Set("Connection", "Upgrade")
+	req.Header.Set("Upgrade", "websocket")
+	req.Header.Set("Sec-WebSocket-Version", "13")
+	req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 403 {
+		t.Fatalf("siri token on the socket: %v %v", err, resp)
+	}
+	a.mustCall("DELETE", "/v1/me", map[string]string{"password": "password123"}, 202, nil)
+	req.Header.Set("Authorization", "Bearer "+a.access)
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 403 {
+		t.Fatalf("pending account on the socket: %v %v", err, resp)
+	}
+}
+
+// Review fix: a deletion started by an admin cannot be undone by the person.
+func TestAdminDeletionCannotBeRestoredByThePerson(t *testing.T) {
+	e := newEnv(t)
+	boss, u := e.register("adminx"), e.register("victim")
+	e.makeAdmin(boss)
+	boss.mustCall("POST", "/v1/admin/users/"+u.id.String()+"/delete", map[string]any{"immediate": false}, 204, nil)
+	e.mustPublic("POST", "/v1/auth/login", map[string]any{"email": "victim@example.com", "password": "password123"}, 200)
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	e.call("POST", "/v1/auth/login", "", map[string]any{"email": "victim@example.com", "password": "password123"}, &tok)
+	if c := e.call("POST", "/v1/me/restore", tok.AccessToken, nil, nil); c != 403 {
+		t.Fatalf("the person undid an admin deletion: %d", c)
+	}
+	boss.mustCall("POST", "/v1/admin/users/"+u.id.String()+"/restore", nil, 204, nil)
+	if c := e.call("POST", "/v1/me/restore", tok.AccessToken, nil, nil); c != 200 {
+		t.Fatalf("after the admin restored it: %d", c)
+	}
+}
+
+// Review fix: restoring an account must not switch discoverability back on if the person had turned it off.
+func TestRestoreKeepsTheDiscoverableChoice(t *testing.T) {
+	e := newEnv(t)
+	a := e.register("hidden1")
+	a.mustCall("PATCH", "/v1/me", map[string]any{"discoverable": false}, 200, nil)
+	a.mustCall("DELETE", "/v1/me", map[string]string{"password": "password123"}, 202, nil)
+	a.mustCall("POST", "/v1/me/restore", nil, 200, nil)
+	var me struct {
+		Discoverable bool `json:"discoverable"`
+	}
+	a.mustCall("GET", "/v1/me", nil, 200, &me)
+	if me.Discoverable {
+		t.Fatal("restore made a hidden profile discoverable")
+	}
+}
+
+// Review fix: a check-in carries coordinates only for circles where the person is actually sharing.
+func TestCheckInDoesNotRevealAPausedPosition(t *testing.T) {
+	e := newEnv(t)
+	a, b, cid := family(t, e)
+	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(28.6, 77.2, time.Now())}}, 200, nil)
+	a.mustCall("PUT", "/v1/circles/"+cid+"/sharing", map[string]any{"sharing": false}, 204, nil)
+	a.mustCall("POST", "/v1/circles/"+cid+"/checkin", map[string]any{"lat": 28.6, "lng": 77.2, "message": "ok"}, 204, nil)
+	var tok struct{ Token string }
+	a.mustCall("POST", "/v1/me/siri-token", nil, 200, &tok)
+	e.call("POST", "/v1/siri/checkin", tok.Token, map[string]any{}, nil)
+	var events []struct {
+		Kind string         `json:"kind"`
+		Data map[string]any `json:"data"`
+	}
+	b.mustCall("GET", "/v1/circles/"+cid+"/events", nil, 200, &events)
+	n := 0
+	for _, ev := range events {
+		if ev.Kind == "checkin" {
+			n++
+			if ev.Data["lat"] != nil || ev.Data["lng"] != nil {
+				t.Fatalf("a paused person's check-in leaked coordinates: %v", ev.Data)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no check-in events to inspect")
+	}
+}
+
+// Review fix: linking a Google account needs the account's password, and the owner is emailed.
+func TestLinkingGoogleNeedsThePassword(t *testing.T) {
+	e := newEnv(t)
+	fg := newFakeGoogle(t)
+	g := api.NewGoogle([]string{"client-ios"})
+	g.JWKSURL = fg.ts.URL
+	e.srv.Google = g
+	a := e.register("linker")
+	tok := fg.token(t, fg.key, fg.claims("someone-else@gmail.com"))
+	if c := a.call("POST", "/v1/me/google", map[string]any{"id_token": tok}, nil); c != 403 {
+		t.Fatalf("linked without the password: %d", c)
+	}
+	if c := a.call("POST", "/v1/me/google", map[string]any{"id_token": tok, "password": "wrong-pass1"}, nil); c != 403 {
+		t.Fatalf("linked with a wrong password: %d", c)
+	}
+	var me struct {
+		GoogleLinked bool `json:"google_linked"`
+	}
+	a.mustCall("POST", "/v1/me/google", map[string]any{"id_token": tok, "password": "password123"}, 200, &me)
+	if !me.GoogleLinked {
+		t.Fatal("not linked")
+	}
+	if !e.sentTo("linker@example.com", "Google account was linked") {
+		t.Fatal("the owner was not told")
+	}
 }

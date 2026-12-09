@@ -214,11 +214,12 @@ func (s *Server) adminUserAction(action string) handlerFunc {
 				if err := s.PurgeUser(ctx, id); err != nil {
 					return err
 				}
-			} else if _, err := s.scheduleDeletion(ctx, id, uuid.Nil); err != nil {
+			} else if _, err := s.scheduleDeletion(ctx, id, uuid.Nil, true); err != nil {
 				return err
 			}
 		case "restore":
-			s.DB.Exec(ctx, `UPDATE users SET deletion_requested_at=NULL, deletion_due_at=NULL, discoverable=true WHERE id=$1`, id)
+			s.DB.Exec(ctx, `UPDATE users SET deletion_requested_at=NULL, deletion_due_at=NULL, deletion_by_admin=false,
+				discoverable=COALESCE(discoverable_before_deletion, discoverable), discoverable_before_deletion=NULL WHERE id=$1`, id)
 			s.forgetUserSessions(ctx, id)
 		case "revoke-sessions":
 			s.DB.Exec(ctx, `UPDATE sessions SET revoked=true WHERE user_id=$1 AND NOT revoked`, id)

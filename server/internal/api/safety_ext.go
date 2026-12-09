@@ -15,9 +15,9 @@ import (
 func (s *Server) postCheckIn(r *http.Request, cid, me uuid.UUID) {
 	ctx := r.Context()
 	data := map[string]any{"message": "I'm safe"}
-	var bubbled bool
-	s.DB.QueryRow(ctx, `SELECT bubble_until IS NOT NULL AND bubble_until > now() FROM circle_members WHERE circle_id=$1 AND user_id=$2`, cid, me).Scan(&bubbled)
-	if lat, lng, ok, _ := s.visiblePosition(ctx, me, me); ok && !bubbled {
+	var shows bool
+	s.DB.QueryRow(ctx, `SELECT sharing AND (bubble_until IS NULL OR bubble_until <= now()) FROM circle_members WHERE circle_id=$1 AND user_id=$2`, cid, me).Scan(&shows)
+	if lat, lng, ok, _ := s.visiblePosition(ctx, me, me); ok && shows {
 		data["lat"], data["lng"] = lat, lng
 	}
 	who := s.displayName(ctx, me)

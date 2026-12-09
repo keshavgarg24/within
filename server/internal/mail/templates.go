@@ -62,6 +62,11 @@ var specs = map[string]spec{
 		Heading: "Your email address changed",
 		Body:    []string{"The email on your Within account was changed to {{.NewEmail}}.", "If this was not you, reset your password right away and contact us."},
 	},
+	"google_linked": {
+		Subject: "A Google account was linked to Within", Preheader: "A security notice for your account.",
+		Heading: "Google account linked",
+		Body:    []string{"The Google account {{.GoogleEmail}} was linked to your Within account, so it can now be used to sign in.", "If this was not you, unlink it in Settings, change your password and sign out other devices."},
+	},
 	"password_changed": {
 		Subject: "Your Within password was changed", Preheader: "A security notice for your account.",
 		Heading: "Your password changed",

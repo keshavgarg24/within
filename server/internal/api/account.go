@@ -340,23 +340,36 @@ func (s *Server) linkGoogle(w http.ResponseWriter, r *http.Request) error {
 		return &httpErr{503, "google sign-in is not configured"}
 	}
 	var in struct {
-		IDToken string `json:"id_token"`
+		IDToken  string `json:"id_token"`
+		Password string `json:"password"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return err
+	}
+	me := userID(r)
+	if !s.allow("glink:"+me.String(), 5, time.Hour) {
+		return tooMany()
+	}
+	// A stolen session must not be able to attach someone else's Google account as a permanent way back in.
+	var hash string
+	if err := s.DB.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1`, me).Scan(&hash); err != nil {
+		return err
+	}
+	if hash == "!" || !auth.CheckPassword(in.Password, hash) {
+		return &httpErr{403, "enter your password to link a Google account"}
 	}
 	gc, err := s.Google.Verify(r.Context(), in.IDToken)
 	if err != nil {
 		return &httpErr{401, err.Error()}
 	}
-	me := userID(r)
 	if _, err := s.DB.Exec(r.Context(), `UPDATE users SET google_sub=$2 WHERE id=$1`, me, gc.Sub); err != nil {
 		if pe, ok := err.(*pgconn.PgError); ok && pe.Code == "23505" {
 			return conflict("that Google account is already linked to another Within account")
 		}
 		return err
 	}
-	s.audit(r, &me, "google_linked", nil)
+	s.audit(r, &me, "google_linked", map[string]any{"google_email": gc.Email})
+	s.sendMailToUser(r.Context(), me, "google_linked", mailAccount, map[string]any{"GoogleEmail": gc.Email})
 	return s.me(w, r)
 }
 
@@ -413,7 +426,7 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) error {
 	if err := s.confirmIdentity(r.Context(), me, in.Password, in.IDToken); err != nil {
 		return err
 	}
-	due, err := s.scheduleDeletion(r.Context(), me, sessionID(r))
+	due, err := s.scheduleDeletion(r.Context(), me, sessionID(r), false)
 	if err != nil {
 		return err
 	}
@@ -424,11 +437,13 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) error {
 
 // scheduleDeletion hides the account right away and sets the hard-delete date seven days out.
 // keep is the session that may still restore the account (uuid.Nil keeps none).
-func (s *Server) scheduleDeletion(ctx context.Context, uid, keep uuid.UUID) (time.Time, error) {
+func (s *Server) scheduleDeletion(ctx context.Context, uid, keep uuid.UUID, byAdmin bool) (time.Time, error) {
 	var due time.Time
 	err := s.DB.QueryRow(ctx, `UPDATE users SET deletion_requested_at=COALESCE(deletion_requested_at,now()),
-		deletion_due_at=COALESCE(deletion_due_at, now()+$2::interval), discoverable=false WHERE id=$1 RETURNING deletion_due_at`,
-		uid, fmt.Sprintf("%d seconds", int(deletionGrace.Seconds()))).Scan(&due)
+		deletion_due_at=COALESCE(deletion_due_at, now()+$2::interval),
+		discoverable_before_deletion=CASE WHEN deletion_due_at IS NULL THEN discoverable ELSE discoverable_before_deletion END,
+		deletion_by_admin = deletion_by_admin OR $3, discoverable=false WHERE id=$1 RETURNING deletion_due_at`,
+		uid, fmt.Sprintf("%d seconds", int(deletionGrace.Seconds())), byAdmin).Scan(&due)
 	if err != nil {
 		return due, err
 	}
@@ -457,7 +472,13 @@ func (s *Server) scheduleDeletion(ctx context.Context, uid, keep uuid.UUID) (tim
 
 func (s *Server) restoreMe(w http.ResponseWriter, r *http.Request) error {
 	me := userID(r)
-	tag, err := s.DB.Exec(r.Context(), `UPDATE users SET deletion_requested_at=NULL, deletion_due_at=NULL, discoverable=true WHERE id=$1 AND deletion_due_at IS NOT NULL`, me)
+	var byAdmin bool
+	s.DB.QueryRow(r.Context(), `SELECT deletion_by_admin FROM users WHERE id=$1`, me).Scan(&byAdmin)
+	if byAdmin {
+		return &httpErr{403, "this deletion was started by the Within team: contact support to restore the account"}
+	}
+	tag, err := s.DB.Exec(r.Context(), `UPDATE users SET deletion_requested_at=NULL, deletion_due_at=NULL,
+		discoverable=COALESCE(discoverable_before_deletion, discoverable), discoverable_before_deletion=NULL WHERE id=$1 AND deletion_due_at IS NOT NULL`, me)
 	if err != nil {
 		return err
 	}

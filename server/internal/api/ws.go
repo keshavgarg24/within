@@ -25,6 +25,10 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", 401)
 		return
 	}
+	if ctx.Value(keyScope) != "full" || ctx.Value(keyPending) == true {
+		http.Error(w, "forbidden", 403) // a Siri token or an account pending deletion gets no live feed
+		return
+	}
 	uid := ctx.Value(keyUser).(uuid.UUID)
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
