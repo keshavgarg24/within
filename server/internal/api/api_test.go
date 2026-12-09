@@ -23,6 +23,7 @@ import (
 	"within/server/internal/api"
 	"within/server/internal/db"
 	"within/server/internal/hub"
+	"within/server/internal/mail"
 	"within/server/internal/media"
 	"within/server/internal/push"
 )
@@ -62,6 +63,7 @@ type env struct {
 	srv  *api.Server
 	ts   *httptest.Server
 	push *captureSender
+	mail *mail.Fake
 }
 
 func newEnv(t *testing.T) *env {
@@ -98,11 +100,13 @@ func newEnv(t *testing.T) *env {
 	cs := &captureSender{}
 	secret := []byte("0123456789abcdef0123456789abcdef")
 	srv := api.New(pool, rdb, secret, hub.New(), &push.Router{IOS: cs}, media.Fake{})
+	fm := &mail.Fake{}
+	srv.Mail, srv.MailInterval = fm, 0
 	bg, stop := context.WithCancel(ctx)
 	srv.Start(bg)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() { ts.Close(); stop(); rdb.Close(); pool.Close() })
-	return &env{t: t, srv: srv, ts: ts, push: cs, db: pool, rdb: rdb}
+	return &env{t: t, srv: srv, ts: ts, push: cs, db: pool, rdb: rdb, mail: fm}
 }
 
 type user struct {
@@ -455,8 +459,15 @@ func TestLeaveTransfersAdminAndDeleteAccountKeepsCircle(t *testing.T) {
 	if c := a.call("DELETE", "/v1/me", map[string]string{"password": "wrong"}, nil); c != 403 {
 		t.Fatalf("delete with wrong password: %d", c)
 	}
-	if c := a.call("DELETE", "/v1/me", map[string]string{"password": "password123"}, nil); c != 204 {
-		t.Fatalf("delete: %d", c)
+	if c := a.call("DELETE", "/v1/me", map[string]string{"password": "password123"}, nil); c != 202 {
+		t.Fatalf("delete should be scheduled: %d", c)
+	}
+	// the account stays for seven days; once that is over the purge hands the circle over
+	if _, err := e.db.Exec(context.Background(), `UPDATE users SET deletion_due_at=now()-interval '1 minute' WHERE id=$1`, a.id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.srv.PurgeUser(context.Background(), a.id); err != nil {
+		t.Fatal(err)
 	}
 	var cs []struct{ ID, Role string }
 	b.call("GET", "/v1/circles", nil, &cs)

@@ -62,6 +62,52 @@ func cleanPoints(pts []pointDTO, now time.Time) []pointDTO {
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].TS.Before(out[j].TS) })
+	// A phone never needs more than one fix a second; denser input is noise that only costs storage.
+	thin := out[:0]
+	for _, p := range out {
+		if n := len(thin); n > 0 && p.TS.Sub(thin[n-1].TS) < 900*time.Millisecond {
+			continue
+		}
+		thin = append(thin, p)
+	}
+	return thin
+}
+
+const (
+	maxPlausibleSpeed = 90.0 // m/s (324 km/h): faster between two fixes means one of them is wrong
+	maxStoredAccuracy = 250.0
+)
+
+type prevFix struct {
+	TS       time.Time
+	Lat, Lng float64
+}
+
+// filterPoints drops fixes that cannot be right (a GPS jump, a very poor fix) and fills in a missing speed from
+// the distance travelled, so drives are recognised even when the phone did not report one.
+func filterPoints(prev *prevFix, pts []pointDTO) []pointDTO {
+	out := make([]pointDTO, 0, len(pts))
+	last := prev
+	for _, p := range pts {
+		if p.Accuracy > maxStoredAccuracy && last != nil {
+			continue
+		}
+		if last != nil {
+			if dt := p.TS.Sub(last.TS).Seconds(); dt > 0 {
+				d := geo.Haversine(last.Lat, last.Lng, p.Lat, p.Lng)
+				if d/dt > maxPlausibleSpeed && d > 100 {
+					continue
+				}
+				if p.Speed <= 0 && dt >= 1 && dt <= 120 && d > 25 {
+					p.Speed = float32(math.Min(d/dt, 80))
+				}
+			}
+		}
+		out = append(out, p)
+		if last == nil || p.TS.After(last.TS) {
+			last = &prevFix{p.TS, p.Lat, p.Lng}
+		}
+	}
 	return out
 }
 
@@ -74,6 +120,14 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	}
 	pts := cleanPoints(raw, time.Now())
 	if len(pts) == 0 {
+		return 0, nil
+	}
+	var prev *prevFix
+	var pf prevFix
+	if s.DB.QueryRow(ctx, `SELECT ts,lat,lng FROM last_location WHERE user_id=$1`, uid).Scan(&pf.TS, &pf.Lat, &pf.Lng) == nil {
+		prev = &pf
+	}
+	if pts = filterPoints(prev, pts); len(pts) == 0 {
 		return 0, nil
 	}
 	last := pts[len(pts)-1]
@@ -136,6 +190,22 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 
 	s.deliver(mates, &frame{T: "loc", U: &uid, D: last}, nil, false)
 	s.advanceJourney(ctx, uid, last)
+	// A batch can hold a whole stretch of a drive: follow every new fix in order, not just the latest.
+	newer := pts
+	if prev != nil {
+		newer = nil
+		for _, p := range pts {
+			if p.TS.After(prev.TS) {
+				newer = append(newer, p)
+			}
+		}
+	}
+	if len(newer) > 200 {
+		newer = newer[len(newer)-200:]
+	}
+	for _, p := range newer {
+		s.trackDrive(ctx, uid, p)
+	}
 
 	if err := s.evalGeofences(ctx, uid, last); err != nil {
 		return 0, err
@@ -153,7 +223,7 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 // broadcastToSharingCircles announces an event in every circle where uid is sharing.
 func (s *Server) broadcastToSharingCircles(ctx context.Context, uid uuid.UUID, kind string, data map[string]any,
 	note func(name, circle string) *push.Notification) {
-	rows, err := s.DB.Query(ctx, `SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing`, uid)
+	rows, err := s.DB.Query(ctx, `SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing AND (bubble_until IS NULL OR bubble_until <= now())`, uid)
 	if err != nil {
 		return
 	}
@@ -172,6 +242,7 @@ func (s *Server) broadcastToSharingCircles(ctx context.Context, uid uuid.UUID, k
 }
 
 type gfPlace struct {
+	Meet   bool      `json:"m"` // a meetup point rather than a saved place: only arrivals matter
 	ID     uuid.UUID `json:"id"`
 	Circle uuid.UUID `json:"c"`
 	Name   string    `json:"n"`
@@ -186,9 +257,14 @@ func (s *Server) geofencePlaces(ctx context.Context, uid uuid.UUID) ([]gfPlace, 
 	if s.cacheGet("gf:"+uid.String(), &out) {
 		return out, nil
 	}
-	rows, err := s.DB.Query(ctx, `SELECT pl.id, pl.circle_id, pl.name, pl.lat, pl.lng, pl.radius
+	rows, err := s.DB.Query(ctx, `SELECT pl.id, pl.circle_id, pl.name, pl.lat, pl.lng, pl.radius, false
 		FROM places pl JOIN circle_members cm ON cm.circle_id=pl.circle_id AND cm.user_id=$1 AND cm.sharing
-		AND (cm.bubble_until IS NULL OR cm.bubble_until <= now())`, uid)
+		AND (cm.bubble_until IS NULL OR cm.bubble_until <= now())
+		UNION ALL
+		SELECT m.id, m.circle_id, m.name, m.lat, m.lng, 120::real, true
+		FROM meetups m JOIN circle_members cm ON cm.circle_id=m.circle_id AND cm.user_id=$1 AND cm.sharing
+		AND (cm.bubble_until IS NULL OR cm.bubble_until <= now())
+		WHERE m.ended_at IS NULL AND m.expires_at > now()`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +273,7 @@ func (s *Server) geofencePlaces(ctx context.Context, uid uuid.UUID) ([]gfPlace, 
 	for rows.Next() {
 		var x gfPlace
 		var rad float32
-		if err := rows.Scan(&x.ID, &x.Circle, &x.Name, &x.Lat, &x.Lng, &rad); err != nil {
+		if err := rows.Scan(&x.ID, &x.Circle, &x.Name, &x.Lat, &x.Lng, &rad, &x.Meet); err != nil {
 			return nil, err
 		}
 		x.Radius = float64(rad)
@@ -235,8 +311,8 @@ func (s *Server) evalGeofences(ctx context.Context, uid uuid.UUID, p pointDTO) e
 	who := ""
 	for i, x := range places {
 		d := geo.Haversine(p.Lat, p.Lng, x.Lat, x.Lng)
-		known := prev[i] != nil
-		wasInside := known && prev[i] == "1"
+		known := prev[i] != nil || x.Meet // a new meetup starts as "not there yet", so a first sighting inside counts as arriving
+		wasInside := prev[i] != nil && prev[i] == "1"
 		var now bool
 		if wasInside {
 			now = d <= x.Radius+math.Max(float64(p.Accuracy), x.Radius*0.2)
@@ -258,6 +334,12 @@ func (s *Server) evalGeofences(ctx context.Context, uid uuid.UUID, p pointDTO) e
 		}
 		if who == "" {
 			who = s.displayName(ctx, uid)
+		}
+		if x.Meet {
+			if now {
+				s.meetupArrival(ctx, uid, x, who)
+			}
+			continue
 		}
 		kind, verb := "leave", "left"
 		if now {

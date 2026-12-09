@@ -104,20 +104,38 @@ func (s *Server) createPet(w http.ResponseWriter, r *http.Request) error {
 	}
 	var n int
 	s.DB.QueryRow(r.Context(), `SELECT count(*) FROM pets WHERE circle_id=$1`, cid).Scan(&n)
-	if n >= 20 {
-		return bad("pet limit reached")
+	owner, _ := s.circleOwner(r, cid)
+	if lim := s.limitFor(r.Context(), owner, "pets"); n >= lim {
+		return limitError("pets", lim)
 	}
 	in.ID, in.CircleID, in.Care = uuid.New(), cid, []petCareDTO{}
-	if _, err := s.DB.Exec(r.Context(), `INSERT INTO pets(id,circle_id,name,species) VALUES($1,$2,$3,$4)`, in.ID, cid, in.Name, in.Species); err != nil {
+	if _, err := s.DB.Exec(r.Context(), `INSERT INTO pets(id,circle_id,name,species,created_by) VALUES($1,$2,$3,$4,$5)`, in.ID, cid, in.Name, in.Species, userID(r)); err != nil {
 		return err
 	}
 	writeJSON(w, 201, in)
 	return nil
 }
 
-func (s *Server) deletePet(w http.ResponseWriter, r *http.Request) error {
-	id, _, err := s.ownedRow(r, "petid", `SELECT circle_id FROM pets WHERE id=$1`)
+// mayRemove allows the creator of a row, or an admin of its circle (rows without a creator: admins only).
+func (s *Server) mayRemove(r *http.Request, cid uuid.UUID, creator *uuid.UUID) error {
+	role, err := s.memberRole(r.Context(), cid, userID(r))
 	if err != nil {
+		return notFound()
+	}
+	if role != "admin" && (creator == nil || *creator != userID(r)) {
+		return forbidden()
+	}
+	return nil
+}
+
+func (s *Server) deletePet(w http.ResponseWriter, r *http.Request) error {
+	id, cid, err := s.ownedRow(r, "petid", `SELECT circle_id FROM pets WHERE id=$1`)
+	if err != nil {
+		return err
+	}
+	var by *uuid.UUID
+	s.DB.QueryRow(r.Context(), `SELECT created_by FROM pets WHERE id=$1`, id).Scan(&by)
+	if err := s.mayRemove(r, cid, by); err != nil {
 		return err
 	}
 	if _, err := s.DB.Exec(r.Context(), `DELETE FROM pets WHERE id=$1`, id); err != nil {
@@ -231,8 +249,13 @@ func (s *Server) createGathering(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) deleteGathering(w http.ResponseWriter, r *http.Request) error {
-	id, _, err := s.ownedRow(r, "gid", `SELECT circle_id FROM gatherings WHERE id=$1`)
+	id, cid, err := s.ownedRow(r, "gid", `SELECT circle_id FROM gatherings WHERE id=$1`)
 	if err != nil {
+		return err
+	}
+	var by *uuid.UUID
+	s.DB.QueryRow(r.Context(), `SELECT created_by FROM gatherings WHERE id=$1`, id).Scan(&by)
+	if err := s.mayRemove(r, cid, by); err != nil {
 		return err
 	}
 	if _, err := s.DB.Exec(r.Context(), `DELETE FROM gatherings WHERE id=$1`, id); err != nil {

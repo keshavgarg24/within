@@ -122,7 +122,7 @@ func TestMembersCarryPlaceAndSince(t *testing.T) {
 		t.Fatalf("member %+v", m)
 	}
 	// moving far away starts a new stay
-	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(28.65, 77.2, time.Now().Add(time.Minute))}}, 200, nil)
+	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(28.62, 77.2, time.Now().Add(time.Minute))}}, 200, nil)
 	m = member(t, a, cid, a.id)
 	if m.Place != nil || m.Since.Sub(first) < 30*time.Second {
 		t.Fatalf("after moving %+v", m)
@@ -193,7 +193,7 @@ func TestJourneyEndsOnArrival(t *testing.T) {
 	e := newEnv(t)
 	a, b, cid := family(t, e)
 	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(28.6, 77.2, time.Now().Add(-time.Minute))}}, 200, nil)
-	a.mustCall("POST", "/v1/circles/"+cid+"/journeys", map[string]any{"name": "Office", "lat": 28.65, "lng": 77.2, "eta_seconds": 900}, 201, nil)
+	a.mustCall("POST", "/v1/circles/"+cid+"/journeys", map[string]any{"name": "Office", "lat": 28.62, "lng": 77.2, "eta_seconds": 900}, 201, nil)
 	var js []map[string]any
 	b.mustCall("GET", "/v1/circles/"+cid+"/journeys", nil, 200, &js)
 	if len(js) != 1 {
@@ -202,7 +202,7 @@ func TestJourneyEndsOnArrival(t *testing.T) {
 	if c := b.call("DELETE", "/v1/journeys/"+js[0]["id"].(string), nil, nil); c != 404 {
 		t.Fatalf("someone else ended the journey: %d", c)
 	}
-	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(28.65, 77.2, time.Now())}}, 200, nil)
+	a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(28.62, 77.2, time.Now())}}, 200, nil)
 	eventually(t, "arrival push", func() bool { return e.push.has("arrived at Office") })
 	js = nil
 	b.mustCall("GET", "/v1/circles/"+cid+"/journeys", nil, 200, &js)

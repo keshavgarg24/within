@@ -681,7 +681,7 @@ func TestHistoryHidesPausedAndPreJoinPoints(t *testing.T) {
 
 	base := time.Now().Add(-10 * time.Minute)
 	post := func(i int, lat float64) {
-		a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(lat, 77.6, base.Add(time.Duration(i)*time.Second))}}, 200, nil)
+		a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(lat, 77.6, base.Add(time.Duration(i)*10*time.Second))}}, 200, nil)
 	}
 	post(0, 12.001) // shared with c, but BEFORE b joins
 	time.Sleep(30 * time.Millisecond)
@@ -759,7 +759,7 @@ func TestHistoryIsPerCircle(t *testing.T) {
 
 	base := time.Now().Add(-5 * time.Minute)
 	post := func(i int, lat float64) {
-		a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(lat, 77.6, base.Add(time.Duration(i)*time.Second))}}, 200, nil)
+		a.mustCall("POST", "/v1/location", map[string]any{"points": []any{point(lat, 77.6, base.Add(time.Duration(i)*10*time.Second))}}, 200, nil)
 	}
 	a.mustCall("PUT", "/v1/circles/"+cy+"/sharing", map[string]any{"sharing": false}, 204, nil)
 	post(1, 13.001) // shared with X only

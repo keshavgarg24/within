@@ -10,14 +10,14 @@ import (
 )
 
 type placeDTO struct {
-	ID        uuid.UUID `json:"id"`
-	CircleID  uuid.UUID `json:"circle_id"`
-	Name      string    `json:"name"`
-	Lat       float64   `json:"lat"`
-	Lng       float64   `json:"lng"`
-	Radius    float32   `json:"radius"`
-	CreatedBy uuid.UUID `json:"created_by"`
-	Icon      string    `json:"icon"`
+	ID        uuid.UUID  `json:"id"`
+	CircleID  uuid.UUID  `json:"circle_id"`
+	Name      string     `json:"name"`
+	Lat       float64    `json:"lat"`
+	Lng       float64    `json:"lng"`
+	Radius    float32    `json:"radius"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+	Icon      string     `json:"icon"`
 }
 
 var placeIcons = map[string]bool{"pin": true, "home": true, "work": true, "school": true, "gym": true, "shop": true, "park": true, "food": true}
@@ -44,8 +44,12 @@ func (s *Server) createPlace(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.memberRole(r.Context(), cid, userID(r)); err != nil {
+	role, err := s.memberRole(r.Context(), cid, userID(r))
+	if err != nil {
 		return err
+	}
+	if !s.mayEditPlaces(r, cid, role) {
+		return &httpErr{403, "only admins can add places in this circle"}
 	}
 	var p placeDTO
 	if err := decode(w, r, &p); err != nil {
@@ -56,10 +60,12 @@ func (s *Server) createPlace(w http.ResponseWriter, r *http.Request) error {
 	}
 	var n int
 	s.DB.QueryRow(r.Context(), `SELECT count(*) FROM places WHERE circle_id=$1`, cid).Scan(&n)
-	if n >= 100 {
-		return bad("place limit reached")
+	owner, _ := s.circleOwner(r, cid)
+	if lim := s.limitFor(r.Context(), owner, "places"); n >= lim {
+		return limitError("places", lim)
 	}
-	p.ID, p.CircleID, p.CreatedBy = uuid.New(), cid, userID(r)
+	me := userID(r)
+	p.ID, p.CircleID, p.CreatedBy = uuid.New(), cid, &me
 	if _, err := s.DB.Exec(r.Context(), `INSERT INTO places(id,circle_id,name,lat,lng,radius,created_by,icon) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
 		p.ID, cid, p.Name, p.Lat, p.Lng, p.Radius, p.CreatedBy, p.Icon); err != nil {
 		return err
@@ -126,7 +132,7 @@ func (s *Server) placeAccess(r *http.Request) (placeDTO, error) {
 	if err != nil {
 		return p, notFound() // do not reveal places in circles the caller is not in
 	}
-	if role != "admin" && p.CreatedBy != userID(r) {
+	if role != "admin" && (!s.mayEditPlaces(r, p.CircleID, role) || p.CreatedBy == nil || *p.CreatedBy != userID(r)) {
 		return p, forbidden()
 	}
 	return p, nil

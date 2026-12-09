@@ -111,7 +111,13 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request) error {
 		now = to
 	}
 	out := []segmentDTO{}
-	for _, seg := range geo.Timeline(samples(pts), now, speedLimit(r)) {
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	segs, err := geo.Timeline(ctx, samples(pts), now, speedLimit(r))
+	if err != nil {
+		return &httpErr{503, "timeline is too large right now, try a shorter range"}
+	}
+	for _, seg := range segs {
 		d := segmentDTO{Segment: seg}
 		if seg.Type == "stay" {
 			d.Place = placeAt(places, seg.Lat, seg.Lng)
@@ -170,9 +176,13 @@ func (s *Server) driving(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	me := userID(r)
-	if _, err := s.memberRole(r.Context(), cid, me); err != nil {
+	role, err := s.memberRole(r.Context(), cid, me)
+	if err != nil {
 		return err
 	}
+	var visibleTo string
+	s.DB.QueryRow(r.Context(), `SELECT reports_visible_to FROM circles WHERE id=$1`, cid).Scan(&visibleTo)
+	onlyMe := visibleTo == "admins" && role != "admin"
 	if !s.allow("driving:"+me.String(), 60, time.Minute) {
 		return tooMany()
 	}
@@ -182,7 +192,7 @@ func (s *Server) driving(w http.ResponseWriter, r *http.Request) error {
 	}
 	end := start.AddDate(0, 0, 7)
 	prev := start.AddDate(0, 0, -7)
-	rows, err := s.DB.Query(r.Context(), `SELECT user_id FROM circle_members WHERE circle_id=$1 AND (sharing OR user_id=$2) ORDER BY joined_at`, cid, me)
+	rows, err := s.DB.Query(r.Context(), `SELECT user_id FROM circle_members WHERE circle_id=$1 AND (sharing OR user_id=$2) AND (NOT $3 OR user_id=$2) ORDER BY joined_at`, cid, me, onlyMe)
 	if err != nil {
 		return err
 	}
@@ -203,7 +213,12 @@ func (s *Server) driving(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		segs := geo.Timeline(samples(pts), time.Now(), limit)
+		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		segs, err := geo.Timeline(ctx, samples(pts), time.Now(), limit)
+		cancel()
+		if err != nil {
+			return &httpErr{503, "report is too large right now, try again later"}
+		}
 		out = append(out, memberDriving{UserID: u, Week: statsFor(segs, start, end), Previous: statsFor(segs, prev, start)})
 	}
 	writeJSON(w, 200, out)

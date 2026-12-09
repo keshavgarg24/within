@@ -17,10 +17,13 @@ var (
 		Name: "within_http_request_seconds", Help: "HTTP request latency",
 		Buckets: []float64{.002, .005, .01, .025, .05, .1, .25, .5, 1, 2.5},
 	}, []string{"method", "route", "status"})
-	mWSConns    = prometheus.NewGauge(prometheus.GaugeOpts{Name: "within_ws_connections", Help: "Open WebSocket connections"})
-	mPoints     = prometheus.NewCounter(prometheus.CounterOpts{Name: "within_location_points_total", Help: "Location points accepted"})
-	mBusDropped = prometheus.NewCounter(prometheus.CounterOpts{Name: "within_bus_dropped_total", Help: "Cross-instance frames dropped because Redis was slow"})
-	mPush       = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "within_push_total", Help: "Push notifications attempted"}, []string{"platform"})
+	mWSConns     = prometheus.NewGauge(prometheus.GaugeOpts{Name: "within_ws_connections", Help: "Open WebSocket connections"})
+	mPoints      = prometheus.NewCounter(prometheus.CounterOpts{Name: "within_location_points_total", Help: "Location points accepted"})
+	mPushDropped = prometheus.NewCounter(prometheus.CounterOpts{Name: "within_push_dropped_total", Help: "Pushes dropped because the queue was full"})
+	mMail        = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "within_mail_total", Help: "Emails processed"}, []string{"status"})
+	mJobs        = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "within_job_runs_total", Help: "Background job runs"}, []string{"job", "ok"})
+	mBusDropped  = prometheus.NewCounter(prometheus.CounterOpts{Name: "within_bus_dropped_total", Help: "Cross-instance frames dropped because Redis was slow"})
+	mPush        = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "within_push_total", Help: "Push notifications attempted"}, []string{"platform"})
 )
 
 var (
@@ -30,7 +33,9 @@ var (
 		Buckets: []float64{.001, .002, .005, .01, .025, .05, .1, .25, .5, 1, 2.5}})
 )
 
-func init() { prometheus.MustRegister(mReqs, mWSConns, mPoints, mPush, mIngest, mSend, mBusDropped) }
+func init() {
+	prometheus.MustRegister(mReqs, mWSConns, mPoints, mPush, mIngest, mSend, mBusDropped, mPushDropped, mMail, mJobs)
+}
 
 // RegisterPoolMetrics exposes database pool saturation (the first thing to check when latency rises).
 func (s *Server) RegisterPoolMetrics() {

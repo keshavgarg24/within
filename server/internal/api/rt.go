@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,16 +48,16 @@ func (s *Server) allow(key string, max int, per time.Duration) bool {
 
 // ---- session cache (shared, so revocation is immediate on every instance) ----
 
-func (s *Server) sessionKnownGood(sid uuid.UUID) bool {
-	ctx, cancel := rctx()
-	defer cancel()
-	return s.Redis.Exists(ctx, "sess:"+sid.String()).Val() == 1
+func (s *Server) sessionState(sid uuid.UUID) (authState, bool) {
+	var st authState
+	if !s.cacheGet("sess:"+sid.String(), &st) {
+		return st, false
+	}
+	return st, true
 }
 
-func (s *Server) markSessionGood(sid uuid.UUID) {
-	ctx, cancel := rctx()
-	defer cancel()
-	s.Redis.Set(ctx, "sess:"+sid.String(), 1, sessTTL)
+func (s *Server) storeSessionState(sid uuid.UUID, st authState) {
+	s.cacheSet("sess:"+sid.String(), st, sessTTL)
 }
 
 func (s *Server) forgetSession(sid uuid.UUID) {
@@ -181,7 +182,16 @@ func (s *Server) Start(ctx context.Context) {
 	go s.subscribe(ctx, ready)
 	go s.publishLoop(ctx)
 	<-ready
-	go s.Janitor(ctx)
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go s.pushWorker(ctx, &wg)
+	}
+	go s.mailLoop(ctx)
+	go s.Scheduler(ctx)
+	for _, e := range s.AdminEmails {
+		s.maybeGrantAdmin(ctx, e)
+	}
 }
 
 func (s *Server) subscribe(ctx context.Context, ready chan struct{}) {
@@ -303,3 +313,7 @@ func (s *Server) matesGen(u uuid.UUID) (gen string, ok bool) {
 	}
 	return v, true
 }
+
+func redisZ(score float64, member string) redis.Z { return redis.Z{Score: score, Member: member} }
+
+func redisRange(min, max string) *redis.ZRangeBy { return &redis.ZRangeBy{Min: min, Max: max} }

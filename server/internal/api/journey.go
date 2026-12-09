@@ -51,10 +51,12 @@ func (s *Server) startJourney(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var in struct {
-		Name       string  `json:"name"`
-		Lat        float64 `json:"lat"`
-		Lng        float64 `json:"lng"`
-		EtaSeconds int     `json:"eta_seconds"`
+		Name            string  `json:"name"`
+		Lat             float64 `json:"lat"`
+		Lng             float64 `json:"lng"`
+		EtaSeconds      int     `json:"eta_seconds"`
+		Kind            string  `json:"kind"`             // journey (default) or safe_walk
+		DeadlineMinutes int     `json:"deadline_minutes"` // safe_walk: alert the circle if you have not arrived by then
 	}
 	if err := decode(w, r, &in); err != nil {
 		return err
@@ -91,6 +93,20 @@ func (s *Server) startJourney(w http.ResponseWriter, r *http.Request) error {
 		j.ID, me, cid, name, j.Lat, j.Lng, j.TotalM, j.EtaAt, j.StartedAt); err != nil {
 		return err
 	}
+	var deadline *time.Time
+	kind := "journey"
+	if in.Kind == "safe_walk" {
+		kind = "safe_walk"
+		mins := in.DeadlineMinutes
+		if mins < 5 || mins > 360 {
+			mins = max(15, in.EtaSeconds/60*3/2+10)
+		}
+		d := j.StartedAt.Add(time.Duration(mins) * time.Minute)
+		deadline = &d
+	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE journeys SET kind=$2, deadline_at=$3 WHERE id=$1`, j.ID, kind, deadline); err != nil {
+		return err
+	}
 	rc, cancel := rctx()
 	s.Redis.Set(rc, "jr:"+me.String(), 1, journeyTTL)
 	cancel()
@@ -114,8 +130,11 @@ func (s *Server) listJourneys(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT `+journeyCols+` FROM journeys
-		WHERE circle_id=$1 AND ended_at IS NULL AND started_at > now() - interval '12 hours'`, cid)
+	// A journey is as private as the person's location: hidden while they pause sharing or sit in a bubble.
+	rows, err := s.DB.Query(r.Context(), `SELECT `+journeyCols+` FROM journeys j
+		WHERE j.circle_id=$1 AND j.ended_at IS NULL AND j.started_at > now() - interval '12 hours'
+		  AND (j.user_id=$2 OR EXISTS (SELECT 1 FROM circle_members cm WHERE cm.circle_id=j.circle_id AND cm.user_id=j.user_id
+		       AND cm.sharing AND (cm.bubble_until IS NULL OR cm.bubble_until <= now())))`, cid, userID(r))
 	if err != nil {
 		return err
 	}

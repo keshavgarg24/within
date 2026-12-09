@@ -181,5 +181,9 @@ func (s *Server) presence(ctx context.Context, uid uuid.UUID, online bool) {
 	if err != nil {
 		return
 	}
+	var show bool
+	if s.DB.QueryRow(ctx, `SELECT COALESCE((SELECT show_online FROM user_settings WHERE user_id=$1), true)`, uid).Scan(&show); !show {
+		return
+	}
 	s.deliver(mates, &frame{T: "presence", U: &uid, D: map[string]any{"online": online, "at": time.Now().UTC()}}, nil, false)
 }

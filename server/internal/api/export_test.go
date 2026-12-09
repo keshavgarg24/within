@@ -10,3 +10,8 @@ import (
 func (s *Server) SharingMatesForTest(ctx context.Context, u uuid.UUID) ([]uuid.UUID, error) {
 	return s.sharingMates(ctx, u)
 }
+
+// ForgetUserSessionsForTest drops cached session state after a test changes a role directly in the database.
+func (s *Server) ForgetUserSessionsForTest(ctx context.Context, u uuid.UUID) {
+	s.forgetUserSessions(ctx, u)
+}

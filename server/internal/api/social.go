@@ -17,9 +17,10 @@ import (
 
 // connectedSQL is true when two users share a circle or are accepted friends. Arguments are SQL expressions.
 func connectedSQL(me, other string) string {
-	return fmt.Sprintf(`(EXISTS(SELECT 1 FROM circle_members ca JOIN circle_members cb ON ca.circle_id=cb.circle_id
+	return fmt.Sprintf(`((EXISTS(SELECT 1 FROM circle_members ca JOIN circle_members cb ON ca.circle_id=cb.circle_id
 		WHERE ca.user_id=%[1]s AND cb.user_id=%[2]s)
-		OR EXISTS(SELECT 1 FROM friendships f WHERE f.user_a=LEAST(%[1]s,%[2]s) AND f.user_b=GREATEST(%[1]s,%[2]s) AND f.status='accepted'))`, me, other)
+		OR EXISTS(SELECT 1 FROM friendships f WHERE f.user_a=LEAST(%[1]s,%[2]s) AND f.user_b=GREATEST(%[1]s,%[2]s) AND f.status='accepted'))
+		AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=%[1]s AND b.blocked_id=%[2]s) OR (b.blocker_id=%[2]s AND b.blocked_id=%[1]s)))`, me, other)
 }
 
 func (s *Server) connected(ctx context.Context, a, b uuid.UUID) (bool, error) {
@@ -48,7 +49,7 @@ func (s *Server) notifyUser(ctx context.Context, uid uuid.UUID, kind string, dat
 	b, _ := json.Marshal(data)
 	var id int64
 	var at time.Time
-	if err := s.DB.QueryRow(ctx, `INSERT INTO notifications(user_id,kind,data) VALUES($1,$2,$3) RETURNING id,created_at`, uid, kind, b).Scan(&id, &at); err != nil {
+	if err := s.DB.QueryRow(ctx, `INSERT INTO notifications(user_id,kind,data,category) VALUES($1,$2,$3,$4) RETURNING id,created_at`, uid, kind, b, typeCategory[kind]).Scan(&id, &at); err != nil {
 		return
 	}
 	s.deliver([]uuid.UUID{uid}, &frame{T: "notif", D: map[string]any{"id": id, "kind": kind, "data": data, "created_at": at}}, n, false)
@@ -118,6 +119,9 @@ func (s *Server) searchUsers(w http.ResponseWriter, r *http.Request) error {
 	q = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
 	rows, err := s.DB.Query(r.Context(), `SELECT id,username,display_name,avatar_key FROM users
 		WHERE discoverable AND id<>$1 AND (username LIKE $2 || '%' OR lower(display_name) LIKE $2 || '%')
+		  AND deletion_due_at IS NULL AND suspended_at IS NULL
+		  AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=users.id) OR (b.blocker_id=users.id AND b.blocked_id=$1))
+		  AND COALESCE((SELECT friend_requests FROM user_settings us WHERE us.user_id=users.id),'everyone') <> 'nobody'
 		ORDER BY username LIMIT 20`, userID(r), q)
 	if err != nil {
 		return err
@@ -158,10 +162,16 @@ func (s *Server) requestFriend(w http.ResponseWriter, r *http.Request) error {
 	if err != nil || target == me {
 		return notFound()
 	}
-	if !discoverable {
-		if ok, _ := s.connected(r.Context(), me, target); !ok {
-			return notFound()
-		}
+	var policy string
+	var blocked bool
+	s.DB.QueryRow(r.Context(), `SELECT COALESCE((SELECT friend_requests FROM user_settings WHERE user_id=$2),'everyone'),
+		EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1))`, me, target).Scan(&policy, &blocked)
+	if blocked || policy == "nobody" {
+		return notFound()
+	}
+	shared, _ := s.sharesCircle(r.Context(), me, target)
+	if (!discoverable || policy == "circles") && !shared {
+		return notFound()
 	}
 	a, b := orderPair(me, target)
 	var status string

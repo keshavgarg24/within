@@ -1,6 +1,10 @@
 package geo
 
-import "time"
+import (
+	"context"
+	"math"
+	"time"
+)
 
 // Sample is one fix used to build a day timeline.
 type Sample struct {
@@ -53,10 +57,30 @@ const (
 // DefaultSpeedLimit is the speeding threshold in m/s (80 km/h): free data has no per-road limits.
 const DefaultSpeedLimit = 80.0 / 3.6
 
-// Timeline splits time-ordered samples into stays and movements.
-func Timeline(in []Sample, now time.Time, speedLimit float64) []Segment {
+const (
+	maxScan   = 1500  // a stay candidate never looks further ahead than this many fixes
+	maxPoints = 40000 // denser input is thinned: nobody needs more to draw a day
+)
+
+// thin keeps at most maxPoints samples, always keeping the first, the last and fast-moving ones.
+func thin(in []Sample) []Sample {
+	if len(in) <= maxPoints {
+		return in
+	}
+	stride := len(in)/maxPoints + 1
+	out := make([]Sample, 0, maxPoints+len(in)/stride)
+	for i, p := range in {
+		if i%stride == 0 || i == len(in)-1 || p.Speed >= driveMaxSpeed {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Timeline splits time-ordered samples into stays and movements. It gives up with ctx.Err() when ctx ends.
+func Timeline(ctx context.Context, in []Sample, now time.Time, speedLimit float64) ([]Segment, error) {
 	pts := make([]Sample, 0, len(in))
-	for _, p := range in {
+	for _, p := range thin(in) {
 		if p.Accuracy <= maxFixAccuracy {
 			pts = append(pts, p)
 		}
@@ -79,8 +103,18 @@ func Timeline(in []Sample, now time.Time, speedLimit float64) []Segment {
 	}
 	n := len(pts)
 	for i := 0; i < n; {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		j := i + 1
-		for j < n && Haversine(pts[i].Lat, pts[i].Lng, pts[j].Lat, pts[j].Lng) <= stayRadius {
+		// Over 150 m a flat-earth distance is exact enough, and far cheaper than trigonometry per fix.
+		kLat := 111320.0
+		kLng := kLat * math.Cos(pts[i].Lat*math.Pi/180)
+		for j < n && j-i < maxScan {
+			dx, dy := (pts[j].Lng-pts[i].Lng)*kLng, (pts[j].Lat-pts[i].Lat)*kLat
+			if dx*dx+dy*dy > stayRadius*stayRadius {
+				break
+			}
 			j++
 		}
 		end := pts[j-1].TS
@@ -126,7 +160,7 @@ func Timeline(in []Sample, now time.Time, speedLimit float64) []Segment {
 	if n > 0 && moveFrom < n-1 && (len(out) == 0 || !out[len(out)-1].Ongoing) {
 		flushMove(n - 1)
 	}
-	return out
+	return out, ctx.Err()
 }
 
 func movement(p []Sample, limit float64) (Segment, bool) {

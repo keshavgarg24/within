@@ -48,18 +48,37 @@ func (f *FCM) Send(ctx context.Context, token string, n Notification) error {
 		data[k] = v
 	}
 	msg := map[string]any{"token": token, "data": data}
-	android := map[string]any{"priority": "high"}
+	android := map[string]any{"priority": "high", "ttl": fmt.Sprintf("%ds", int(n.ttl().Seconds()))}
 	if n.Silent {
 		// Data-only: the app wakes and reports location without showing anything.
 		data["silent"] = "1"
 	} else {
-		// Data-only too, so the app builds the notification and can style it; title/body ride in data.
+		// A notification message is shown by the system even when the app is not running.
 		data["title"], data["body"] = n.Title, n.Body
-		if n.Thread != "" {
-			data["thread"] = n.Thread
+		note := map[string]any{
+			"channel_id": n.channel(), "color": "#a63d60", "icon": "notification_icon",
+			"visibility": "private", "default_vibrate_timings": true,
 		}
-		if n.Critical {
-			data["critical"] = "1"
+		if n.Sound != "none" {
+			note["sound"] = "default"
+		}
+		if n.Thread != "" {
+			note["tag"] = n.Thread
+		}
+		if n.level() == LevelTimeSensitive {
+			note["notification_priority"] = "PRIORITY_MAX"
+		} else if n.level() == LevelPassive {
+			note["notification_priority"] = "PRIORITY_LOW"
+			android["priority"] = "normal"
+		}
+		android["notification"] = note
+		title := n.Title
+		if n.Subtitle != "" {
+			title += " · " + n.Subtitle
+		}
+		msg["notification"] = map[string]string{"title": title, "body": n.Body}
+		if n.Collapse != "" {
+			android["collapse_key"] = n.Collapse
 		}
 	}
 	msg["android"] = android
@@ -75,7 +94,7 @@ func (f *FCM) Send(ctx context.Context, token string, n Notification) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := f.Client.Do(req)
 	if err != nil {
-		return err
+		return transient{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
@@ -92,5 +111,9 @@ func (f *FCM) Send(ctx context.Context, token string, n Notification) error {
 	if resp.StatusCode == http.StatusNotFound || e.Error.Status == "UNREGISTERED" || e.Error.Status == "INVALID_ARGUMENT" {
 		return ErrBadToken
 	}
-	return fmt.Errorf("fcm: status %d: %s", resp.StatusCode, e.Error.Status)
+	err = fmt.Errorf("fcm: status %d: %s", resp.StatusCode, e.Error.Status)
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+		return transient{err}
+	}
+	return err
 }

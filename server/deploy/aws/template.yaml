@@ -45,8 +45,11 @@ Resources:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
-                Action: ['s3:GetObject', 's3:PutObject']
+                Action: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject']
                 Resource: !Sub '${MediaBucket.Arn}/*'
+              - Effect: Allow
+                Action: ['ses:SendEmail', 'ses:SendRawEmail']
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
               - Effect: Allow
                 Action: ['s3:ListBucket']
                 Resource: !GetAtt MediaBucket.Arn

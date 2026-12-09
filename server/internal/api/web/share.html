@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Live location · within</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  *{box-sizing:border-box}html,body{height:100%;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f4f2f5;color:#1d1b22}
+  #map{position:absolute;inset:0}
+  .card{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:1000;background:#fff;border-radius:22px;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:460px;margin:0 auto}
+  .brand{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;z-index:1000;background:#a63d60;color:#fff;border-radius:999px;padding:8px 16px;font-weight:800;letter-spacing:-.3px}
+  h1{font-size:20px;margin:0 0 4px}.sub{color:#6c6a74;font-size:14px;margin:0}
+  .row{display:flex;gap:14px;margin-top:10px;font-size:14px;color:#1d1b22}.pill{background:#f4f2f5;border-radius:999px;padding:4px 10px}
+  .dot{width:18px;height:18px;border-radius:50%;background:#a63d60;border:3px solid #fff;box-shadow:0 0 0 6px rgba(166,61,96,.25)}
+  .gone{display:grid;place-items:center;height:100%;text-align:center;padding:24px}
+</style>
+</head>
+<body>
+<div class="brand">within</div>
+<div id="map"></div>
+<div class="card" id="card"><h1 id="name">Loading…</h1><p class="sub" id="sub"></p><div class="row" id="row"></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  var token = location.pathname.split('/').pop();
+  var map = L.map('map',{zoomControl:false,attributionControl:true}).setView([20.6,78.9],4);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  var marker=null, trail=null, first=true;
+  function ago(t){var s=Math.max(0,(Date.now()-new Date(t))/1000);if(s<45)return'just now';if(s<3600)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
+  function end(msg){document.body.innerHTML='<div class="gone"><div><h1>'+msg+'</h1><p class="sub">The link has ended or was turned off.</p></div></div>'}
+  function tick(){
+    fetch('/public/share/'+token,{cache:'no-store'}).then(function(r){
+      if(r.status===404||r.status===410){end('This link is no longer active');return null}
+      if(!r.ok)return null; return r.json()}).then(function(d){
+      if(!d)return;
+      document.getElementById('name').textContent=d.name+(d.moving?' is on the move':'');
+      document.getElementById('sub').textContent=d.location?('Updated '+ago(d.location.ts)):'Waiting for a location…';
+      var row=document.getElementById('row');row.innerHTML='';
+      function pill(t){var e=document.createElement('span');e.className='pill';e.textContent=t;row.appendChild(e)}
+      if(d.location){ if(d.location.speed_kmh>2)pill(Math.round(d.location.speed_kmh)+' km/h'); if(d.battery>=0)pill('Battery '+d.battery+'%'); }
+      pill('Ends '+new Date(d.expires_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
+      if(!d.location)return;
+      var ll=[d.location.lat,d.location.lng];
+      if(!marker){marker=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="dot"></div>',iconSize:[18,18]})}).addTo(map)}else{marker.setLatLng(ll)}
+      if(d.trail&&d.trail.length>1){var pts=d.trail.map(function(p){return[p[0],p[1]]});if(!trail){trail=L.polyline(pts,{color:'#a63d60',weight:4,opacity:.8}).addTo(map)}else{trail.setLatLngs(pts)}}
+      if(first){map.setView(ll,15);first=false}else{map.panTo(ll,{animate:true})}
+    }).catch(function(){});
+  }
+  tick();setInterval(tick,8000);
+})();
+</script>
+</body>
+</html>

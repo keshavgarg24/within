@@ -96,3 +96,14 @@ func (h *Hub) Send(u uuid.UUID, frame []byte) {
 		}
 	}
 }
+
+// Connections returns how many sockets are open on this instance.
+func (h *Hub) Connections() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	n := 0
+	for _, set := range h.byUser {
+		n += len(set)
+	}
+	return n
+}

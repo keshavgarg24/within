@@ -1,25 +1,31 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
-
-	"within/server/internal/auth"
 )
 
 func (s *Server) loadUser(r *http.Request, id uuid.UUID, withEmail bool) (userDTO, error) {
 	var u userDTO
 	var disc bool
+	var verified, hasPw, google bool
+	var due *time.Time
+	var created time.Time
 	err := s.DB.QueryRow(r.Context(),
-		`SELECT id,email,username,display_name,bio,status,avatar_key,discoverable,phone FROM users WHERE id=$1`, id).
-		Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.Bio, &u.Status, &u.AvatarKey, &disc, &u.Phone)
+		`SELECT id,email,username,display_name,bio,status,avatar_key,discoverable,phone,status_emoji,timezone,
+		   email_verified,password_hash <> '!',google_sub IS NOT NULL,is_admin,deletion_due_at,created_at
+		 FROM users WHERE id=$1`, id).
+		Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.Bio, &u.Status, &u.AvatarKey, &disc, &u.Phone, &u.StatusEmoji, &u.Timezone,
+			&verified, &hasPw, &google, &u.IsAdmin, &due, &created)
 	if withEmail {
-		u.Discoverable = &disc
+		u.Discoverable, u.EmailVerified, u.HasPassword, u.GoogleLinked, u.DeletionDueAt, u.CreatedAt = &disc, &verified, &hasPw, &google, due, &created
 	} else {
-		u.Email, u.Phone = "", ""
+		u.Email, u.Phone, u.Timezone, u.IsAdmin = "", "", "", false
 	}
 	return u, err
 }
@@ -43,6 +49,10 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) error {
 		AvatarKey    *string `json:"avatar_key"`
 		Discoverable *bool   `json:"discoverable"`
 		Phone        *string `json:"phone"`
+		Username     *string `json:"username"`
+		Timezone     *string `json:"timezone"`
+		StatusEmoji  *string `json:"status_emoji"`
+		StatusMins   *int    `json:"status_minutes"` // how long the status lasts; 0 or missing = until changed
 	}
 	if err := decode(w, r, &in); err != nil {
 		return err
@@ -66,6 +76,30 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) error {
 	if in.AvatarKey != nil && *in.AvatarKey != "" && !(ownsKey(me, *in.AvatarKey) && strings.HasPrefix(*in.AvatarKey, "avatar/")) {
 		return bad("avatar_key must be one of your uploads")
 	}
+	if in.Username != nil {
+		u := strings.ToLower(strings.TrimSpace(*in.Username))
+		if !usernameRe.MatchString(u) {
+			return bad("username must be 3-24 chars: a-z, 0-9, _ or .")
+		}
+		if !s.allow("uname:"+me.String(), 2, 30*24*time.Hour) {
+			return &httpErr{429, "you can change your username twice a month"}
+		}
+		in.Username = &u
+	}
+	if in.Timezone != nil {
+		if _, err := time.LoadLocation(*in.Timezone); err != nil {
+			return bad("unknown timezone")
+		}
+	}
+	if in.StatusEmoji != nil {
+		e := clip(*in.StatusEmoji, 8)
+		in.StatusEmoji = &e
+	}
+	var until *time.Time
+	if in.StatusMins != nil && *in.StatusMins > 0 && *in.StatusMins <= 7*24*60 {
+		t := time.Now().Add(time.Duration(*in.StatusMins) * time.Minute)
+		until = &t
+	}
 	if in.Phone != nil {
 		v := strings.TrimSpace(*in.Phone)
 		if v != "" && !phonePattern.MatchString(v) {
@@ -76,9 +110,14 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) error {
 	_, err := s.DB.Exec(r.Context(), `UPDATE users SET
 		display_name = COALESCE($2, display_name), bio = COALESCE($3, bio), status = COALESCE($4, status),
 		avatar_key = CASE WHEN $5::text IS NULL THEN avatar_key WHEN $5 = '' THEN NULL ELSE $5 END,
-		discoverable = COALESCE($6, discoverable), phone = COALESCE($7, phone)
-		WHERE id=$1`, me, in.DisplayName, in.Bio, in.Status, in.AvatarKey, in.Discoverable, in.Phone)
+		discoverable = COALESCE($6, discoverable), phone = COALESCE($7, phone), username = COALESCE($8, username),
+		timezone = COALESCE($9, timezone), status_emoji = COALESCE($10, status_emoji),
+		status_until = CASE WHEN $4::text IS NULL AND $10::text IS NULL THEN status_until ELSE $11 END
+		WHERE id=$1`, me, in.DisplayName, in.Bio, in.Status, in.AvatarKey, in.Discoverable, in.Phone, in.Username, in.Timezone, in.StatusEmoji, until)
 	if err != nil {
+		if isUnique(err) {
+			return conflict("username is taken")
+		}
 		return err
 	}
 	s.cacheDel("name:" + me.String())
@@ -107,9 +146,9 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) sharesCircle(r *http.Request, a, b uuid.UUID) (bool, error) {
+func (s *Server) sharesCircle(ctx context.Context, a, b uuid.UUID) (bool, error) {
 	var ok bool
-	err := s.DB.QueryRow(r.Context(),
+	err := s.DB.QueryRow(ctx,
 		`SELECT EXISTS(SELECT 1 FROM circle_members x JOIN circle_members y ON x.circle_id=y.circle_id WHERE x.user_id=$1 AND y.user_id=$2)`,
 		a, b).Scan(&ok)
 	return ok, err
@@ -146,47 +185,6 @@ func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.DB.Exec(r.Context(), `DELETE FROM devices WHERE push_token=$1 AND user_id=$2`, in.PushToken, userID(r))
 	s.DB.Exec(r.Context(), `DELETE FROM activity_tokens WHERE user_id=$1`, userID(r))
-	w.WriteHeader(204)
-	return nil
-}
-
-// deleteMe permanently deletes the account and all data (cascades).
-func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		Password string `json:"password"`
-	}
-	if err := decode(w, r, &in); err != nil {
-		return err
-	}
-	var hash string
-	if err := s.DB.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1`, userID(r)).Scan(&hash); err != nil {
-		return err
-	}
-	if !auth.CheckPassword(in.Password, hash) {
-		return &httpErr{403, "password is incorrect"}
-	}
-	// Hand circles over to remaining members first, so deleting the owner does not destroy shared circles.
-	rows, err := s.DB.Query(r.Context(), `SELECT circle_id FROM circle_members WHERE user_id=$1`, userID(r))
-	if err != nil {
-		return err
-	}
-	var circles []uuid.UUID
-	for rows.Next() {
-		var c uuid.UUID
-		if rows.Scan(&c) == nil {
-			circles = append(circles, c)
-		}
-	}
-	rows.Close()
-	for _, c := range circles {
-		if err := s.leaveCircle(r.Context(), c, userID(r)); err != nil {
-			return err
-		}
-	}
-	if _, err := s.DB.Exec(r.Context(), `DELETE FROM users WHERE id=$1`, userID(r)); err != nil {
-		return err
-	}
-	s.forgetSession(sessionID(r))
 	w.WriteHeader(204)
 	return nil
 }

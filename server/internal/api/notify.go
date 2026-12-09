@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,41 +33,9 @@ func (s *Server) deliver(users []uuid.UUID, f *frame, n *push.Notification, alwa
 			s.publish(users, b)
 		}
 	}
-	if n == nil || s.Push == nil {
-		return
+	if n != nil {
+		s.enqueuePush(users, *n, always)
 	}
-	targets := users
-	if !always {
-		fg := s.foregroundMap(users)
-		targets = nil
-		for _, u := range users {
-			if !fg[u] {
-				targets = append(targets, u)
-			}
-		}
-	}
-	if len(targets) == 0 {
-		return
-	}
-	s.bg.Add(1)
-	go func() {
-		defer s.bg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		rows, err := s.DB.Query(ctx, `SELECT platform, push_token FROM devices WHERE user_id = ANY($1::uuid[])`, ids(targets))
-		if err != nil {
-			return
-		}
-		var devs []push.Device
-		for rows.Next() {
-			var d push.Device
-			if rows.Scan(&d.Platform, &d.Token) == nil {
-				devs = append(devs, d)
-			}
-		}
-		rows.Close()
-		s.Push.Send(ctx, devs, *n)
-	}()
 }
 
 // circleMates returns the other members of circle (excluding `except`).
@@ -184,4 +154,17 @@ func (s *Server) announcePlace(ctx context.Context, circle, actor uuid.UUID, kin
 	}
 	rows.Close()
 	s.deliver(s.alerting(mates, muted), nil, n, false)
+}
+
+// pushNotice is the push payload type, named for readability at call sites.
+type pushNotice = push.Notification
+
+// pushNote builds the common case: a title, a body, a thread and the data the app uses to route a tap.
+func pushNote(title, body, thread string, data map[string]string) *push.Notification {
+	return &push.Notification{Title: title, Body: body, Thread: thread, Data: data}
+}
+
+func isUnique(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505"
 }

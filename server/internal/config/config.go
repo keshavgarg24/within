@@ -24,6 +24,13 @@ type Config struct {
 	S3Bucket string
 	S3Region string
 
+	PublicURL     string   // https address people reach the server at (links in emails and share pages)
+	AdminEmails   []string // become administrators once their email address is verified
+	MailFrom      string   // sender for SES, e.g. "Within <noreply.within@gmail.com>"; empty turns email off
+	MailRegion    string
+	MailConfigSet string
+	MailPerSecond float64 // sending rate (SES sandbox allows 1)
+
 	RedisURL        string
 	OriginSecret    string // shared with CloudFront; requests without it are refused
 	TrustProxy      bool   // behind exactly one proxy (CloudFront)
@@ -35,20 +42,33 @@ type Config struct {
 // Load reads configuration; DATABASE_URL and JWT_SECRET are required.
 func Load() (Config, error) {
 	c := Config{
-		Addr:         env("ADDR", ":8080"),
-		DSN:          os.Getenv("DATABASE_URL"),
-		JWTSecret:    []byte(os.Getenv("JWT_SECRET")),
-		APNsKeyPath:  os.Getenv("APNS_KEY_PATH"),
-		APNsKeyID:    os.Getenv("APNS_KEY_ID"),
-		APNsTeamID:   os.Getenv("APNS_TEAM_ID"),
-		APNsTopic:    os.Getenv("APNS_TOPIC"),
-		APNsProd:     strings.EqualFold(os.Getenv("APNS_ENV"), "production"),
-		FCMCredsPath: os.Getenv("FCM_CREDENTIALS"),
-		S3Bucket:     os.Getenv("S3_BUCKET"),
-		S3Region:     env("S3_REGION", "ap-southeast-2"),
-		RedisURL:     env("REDIS_URL", "redis://127.0.0.1:6379/0"),
-		OriginSecret: os.Getenv("ORIGIN_SECRET"),
-		TrustProxy:   os.Getenv("TRUST_PROXY") == "1",
+		Addr:          env("ADDR", ":8080"),
+		DSN:           os.Getenv("DATABASE_URL"),
+		JWTSecret:     []byte(os.Getenv("JWT_SECRET")),
+		APNsKeyPath:   os.Getenv("APNS_KEY_PATH"),
+		APNsKeyID:     os.Getenv("APNS_KEY_ID"),
+		APNsTeamID:    os.Getenv("APNS_TEAM_ID"),
+		APNsTopic:     os.Getenv("APNS_TOPIC"),
+		APNsProd:      strings.EqualFold(os.Getenv("APNS_ENV"), "production"),
+		FCMCredsPath:  os.Getenv("FCM_CREDENTIALS"),
+		S3Bucket:      os.Getenv("S3_BUCKET"),
+		S3Region:      env("S3_REGION", "ap-southeast-2"),
+		RedisURL:      env("REDIS_URL", "redis://127.0.0.1:6379/0"),
+		OriginSecret:  os.Getenv("ORIGIN_SECRET"),
+		TrustProxy:    os.Getenv("TRUST_PROXY") == "1",
+		PublicURL:     strings.TrimRight(env("PUBLIC_URL", "http://localhost:8080"), "/"),
+		MailFrom:      os.Getenv("MAIL_FROM"),
+		MailRegion:    env("MAIL_REGION", env("S3_REGION", "ap-southeast-2")),
+		MailConfigSet: os.Getenv("MAIL_CONFIG_SET"),
+		MailPerSecond: 1,
+	}
+	if v, err := strconv.ParseFloat(os.Getenv("MAIL_PER_SECOND"), 64); err == nil && v > 0 {
+		c.MailPerSecond = v
+	}
+	for _, e := range strings.Split(os.Getenv("ADMIN_EMAILS"), ",") {
+		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+			c.AdminEmails = append(c.AdminEmails, e)
+		}
 	}
 	for _, id := range strings.Split(os.Getenv("GOOGLE_CLIENT_IDS"), ",") {
 		if id = strings.TrimSpace(id); id != "" {

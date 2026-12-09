@@ -33,6 +33,16 @@ type userDTO struct {
 	AvatarKey    *string   `json:"avatar_key"`
 	Discoverable *bool     `json:"discoverable,omitempty"`
 	Phone        string    `json:"phone,omitempty"` // only to yourself and your circle members
+
+	// Only returned to the account owner.
+	EmailVerified *bool      `json:"email_verified,omitempty"`
+	HasPassword   *bool      `json:"has_password,omitempty"`
+	GoogleLinked  *bool      `json:"google_linked,omitempty"`
+	IsAdmin       bool       `json:"is_admin,omitempty"`
+	DeletionDueAt *time.Time `json:"deletion_due_at,omitempty"`
+	StatusEmoji   string     `json:"status_emoji"`
+	Timezone      string     `json:"timezone,omitempty"`
+	CreatedAt     *time.Time `json:"created_at,omitempty"`
 }
 
 type authResp struct {
@@ -55,12 +65,14 @@ func (s *Server) clientIP(r *http.Request) string {
 	return h
 }
 
-func (s *Server) newSession(ctx context.Context, u userDTO, device string) (authResp, error) {
+func (s *Server) newSession(r *http.Request, u userDTO, device string) (authResp, error) {
+	ctx := r.Context()
 	sid := uuid.New()
 	refresh, hash := auth.NewRefresh(sid)
 	if _, err := s.DB.Exec(ctx,
-		`INSERT INTO sessions(id,user_id,refresh_hash,device_name,expires_at) VALUES($1,$2,$3,$4,$5)`,
-		sid, u.ID, hash, clip(device, 80), time.Now().Add(refreshTTL)); err != nil {
+		`INSERT INTO sessions(id,user_id,refresh_hash,device_name,expires_at,ip,platform,app_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		sid, u.ID, hash, clip(device, 80), time.Now().Add(refreshTTL), s.clientIP(r),
+		clip(r.Header.Get("X-Platform"), 16), clip(r.Header.Get("X-App-Version"), 24)); err != nil {
 		return authResp{}, err
 	}
 	access, err := s.Tokens.Access(u.ID, sid, accessTTL)
@@ -132,13 +144,48 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	resp, err := s.newSession(r.Context(), u, in.DeviceName)
+	resp, err := s.newSession(r, u, in.DeviceName)
 	if err != nil {
 		return err
 	}
 	s.audit(r, &u.ID, "register", nil)
+	s.welcome(r.Context(), u)
+	s.maybeGrantAdmin(r.Context(), u.Email)
 	writeJSON(w, 201, resp)
 	return nil
+}
+
+// selfOrZero returns the full account view for a freshly signed-in user (verification, deletion state, ...).
+func (s *Server) selfOrZero(r *http.Request, id uuid.UUID, fallback userDTO) userDTO {
+	if u, err := s.loadUser(r, id, true); err == nil {
+		return u
+	}
+	return fallback
+}
+
+// welcome queues the welcome email and the email-verification code for a new account.
+func (s *Server) welcome(ctx context.Context, u userDTO) {
+	s.sendMailToUser(ctx, u.ID, "welcome", mailAccount, nil)
+	if code, err := s.issueCode(ctx, &u.ID, u.Email, "verify", ""); err == nil {
+		s.sendMailToUser(ctx, u.ID, "verify", mailAccount, map[string]any{"Code": code})
+	}
+	// follow-ups: tips after two days, a verification reminder after three
+	s.sendMail(ctx, &u.ID, u.Email, "tips", mailTips, map[string]any{"Name": u.DisplayName}, 48*time.Hour)
+}
+
+// alertNewDevice emails the owner when a password sign-in comes from a device never used before.
+func (s *Server) alertNewDevice(r *http.Request, u userDTO, device string) {
+	device = clip(device, 80)
+	platform := clip(r.Header.Get("X-Platform"), 16)
+	var known, hasAny bool
+	s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE user_id=$1 AND device_name=$2 AND platform=$3),
+		EXISTS(SELECT 1 FROM sessions WHERE user_id=$1)`, u.ID, device, platform).Scan(&known, &hasAny)
+	if hasAny && !known {
+		if device == "" {
+			device = "a new device"
+		}
+		s.sendMailToUser(r.Context(), u.ID, "new_login", mailAccount, map[string]any{"Device": device, "When": time.Now().UTC().Format("2 Jan 2006, 15:04 UTC")})
+	}
 }
 
 // dummyHash lets login spend the same time whether or not the email exists.
@@ -159,9 +206,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	var u userDTO
 	var hash string
+	var suspended bool
+	var reason string
 	err := s.DB.QueryRow(r.Context(),
-		`SELECT id,email,username,display_name,bio,status,avatar_key,password_hash FROM users WHERE email=$1`, email).
-		Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.Bio, &u.Status, &u.AvatarKey, &hash)
+		`SELECT id,email,username,display_name,bio,status,avatar_key,password_hash,suspended_at IS NOT NULL,suspended_reason FROM users WHERE email=$1`, email).
+		Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.Bio, &u.Status, &u.AvatarKey, &hash, &suspended, &reason)
 	if err != nil {
 		auth.CheckPassword(in.Password, dummyHash)
 		return &httpErr{401, "invalid email or password"}
@@ -170,10 +219,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		s.audit(r, &u.ID, "login_failed", nil)
 		return &httpErr{401, "invalid email or password"}
 	}
-	resp, err := s.newSession(r.Context(), u, in.DeviceName)
+	if suspended {
+		return &httpErr{403, "account_suspended"}
+	}
+	s.alertNewDevice(r, u, in.DeviceName)
+	resp, err := s.newSession(r, u, in.DeviceName)
 	if err != nil {
 		return err
 	}
+	resp.User = s.selfOrZero(r, u.ID, resp.User)
 	writeJSON(w, 200, resp)
 	return nil
 }
@@ -338,6 +392,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	}
 	uid := userID(r)
 	s.audit(r, &uid, "password_changed", nil)
+	s.sendMailToUser(r.Context(), uid, "password_changed", mailAccount, nil)
 	w.WriteHeader(204)
 	return nil
 }

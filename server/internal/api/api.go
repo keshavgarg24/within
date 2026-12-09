@@ -20,7 +20,9 @@ import (
 
 	"within/server/internal/auth"
 	"within/server/internal/hub"
+	"within/server/internal/mail"
 	"within/server/internal/media"
+	"within/server/internal/places"
 	"within/server/internal/push"
 )
 
@@ -31,7 +33,14 @@ type Server struct {
 	Hub    *hub.Hub
 	Push   *push.Router
 	Media  media.Presigner
-	Google *Google // nil disables Google sign-in
+	Google *Google     // nil disables Google sign-in
+	Mail   mail.Sender // nil: emails are recorded as skipped
+	Places *places.Client
+
+	// PublicURL is the address people reach the server at (links in emails and share pages).
+	PublicURL string
+	// AdminEmails get admin rights once their email address is verified.
+	AdminEmails []string
 
 	// Inst identifies this process on the Redis bus so it ignores its own broadcasts.
 	Inst string
@@ -44,15 +53,19 @@ type Server struct {
 	RegLimitPerHour int
 	// RetentionDays bounds how long raw location history is kept (default 400).
 	RetentionDays int
+	// MailInterval spaces outgoing emails (SES sandbox allows one per second).
+	MailInterval time.Duration
 
-	pubq chan []byte
+	pubq  chan []byte
+	pushq chan pushJob
 	// matesBypass: users whose sharing cache must not be used because an invalidation failed (user id -> until).
 	matesBypass sync.Map
 	bg          sync.WaitGroup
 }
 
 func New(db *pgxpool.Pool, rdb *redis.Client, secret []byte, h *hub.Hub, p *push.Router, m media.Presigner) *Server {
-	s := &Server{DB: db, Redis: rdb, Tokens: auth.Tokens{Secret: secret}, Hub: h, Push: p, Media: m, Inst: uuid.NewString(), pubq: make(chan []byte, 8192)}
+	s := &Server{DB: db, Redis: rdb, Tokens: auth.Tokens{Secret: secret}, Hub: h, Push: p, Media: m, Inst: uuid.NewString(), pubq: make(chan []byte, 8192), pushq: make(chan pushJob, 4096),
+		PublicURL: "http://localhost:8080", Places: places.NewClient(nil)}
 	if p != nil {
 		p.OnBadToken = func(tok string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -109,6 +122,14 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	return nil
 }
 
+// decodeOptional reads a JSON body if there is one; an empty body is fine.
+func decodeOptional(r *http.Request, v any) error {
+	if r.Body == nil || r.ContentLength == 0 {
+		return nil
+	}
+	return json.NewDecoder(r.Body).Decode(v)
+}
+
 func (s *Server) wrap(f handlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -133,8 +154,67 @@ func (s *Server) wrap(f handlerFunc) http.HandlerFunc {
 	}
 }
 
-// authed requires a valid access token whose session has not been revoked.
+// authState is what the server knows about a session beyond "it exists".
+type authState struct {
+	Scope   string `json:"s"`
+	Pending bool   `json:"d"` // account is scheduled for deletion
+	Admin   bool   `json:"a"`
+}
+
+const (
+	keyScope ctxKey = iota + 10
+	keyPending
+	keyAdmin
+)
+
+func scopeOf(r *http.Request) string { v, _ := r.Context().Value(keyScope).(string); return v }
+func pendingOf(r *http.Request) bool { v, _ := r.Context().Value(keyPending).(bool); return v }
+func isAdmin(r *http.Request) bool   { v, _ := r.Context().Value(keyAdmin).(bool); return v }
+
+// authed requires a full-scope session. Accounts scheduled for deletion get 423 until they restore.
 func (s *Server) authed(f handlerFunc) http.HandlerFunc {
+	return s.guard(func(w http.ResponseWriter, r *http.Request) error {
+		if scopeOf(r) != "full" {
+			return forbidden()
+		}
+		if pendingOf(r) {
+			return &httpErr{423, "account_pending_deletion"}
+		}
+		return f(w, r)
+	})
+}
+
+// authedPending is authed for the few routes a pending-deletion account may still use (read itself, restore, sign out).
+func (s *Server) authedPending(f handlerFunc) http.HandlerFunc {
+	return s.guard(func(w http.ResponseWriter, r *http.Request) error {
+		if scopeOf(r) != "full" {
+			return forbidden()
+		}
+		return f(w, r)
+	})
+}
+
+// siriAuthed also accepts the narrow token Siri uses.
+func (s *Server) siriAuthed(f handlerFunc) http.HandlerFunc {
+	return s.guard(func(w http.ResponseWriter, r *http.Request) error {
+		if pendingOf(r) {
+			return &httpErr{423, "account_pending_deletion"}
+		}
+		return f(w, r)
+	})
+}
+
+// admin requires an administrator on a full-scope session.
+func (s *Server) admin(f handlerFunc) http.HandlerFunc {
+	return s.authed(func(w http.ResponseWriter, r *http.Request) error {
+		if !isAdmin(r) {
+			return forbidden()
+		}
+		return f(w, r)
+	})
+}
+
+func (s *Server) guard(f handlerFunc) http.HandlerFunc {
 	return s.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		ctx, err := s.authenticate(r)
 		if err != nil {
@@ -153,18 +233,60 @@ func (s *Server) authenticate(r *http.Request) (context.Context, error) {
 	if err != nil {
 		return nil, unauthorized()
 	}
-	if !s.sessionKnownGood(sid) {
-		var ok bool
+	st, ok := s.sessionState(sid)
+	if !ok {
+		var live, suspended bool
 		err := s.DB.QueryRow(r.Context(),
-			`SELECT NOT revoked AND expires_at > now() FROM sessions WHERE id=$1 AND user_id=$2`, sid, uid).Scan(&ok)
-		if err != nil || !ok {
+			`SELECT NOT s.revoked AND s.expires_at > now(), s.scope, u.deletion_due_at IS NOT NULL, u.suspended_at IS NOT NULL, u.is_admin
+			 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2`, sid, uid).
+			Scan(&live, &st.Scope, &st.Pending, &suspended, &st.Admin)
+		if err != nil || !live {
 			s.forgetSession(sid)
 			return nil, unauthorized()
 		}
-		s.markSessionGood(sid)
+		if suspended {
+			return nil, &httpErr{403, "account_suspended"}
+		}
+		s.storeSessionState(sid, st)
 	}
+	s.touch(uid)
 	ctx := context.WithValue(r.Context(), keyUser, uid)
-	return context.WithValue(ctx, keySession, sid), nil
+	ctx = context.WithValue(ctx, keySession, sid)
+	ctx = context.WithValue(ctx, keyScope, st.Scope)
+	ctx = context.WithValue(ctx, keyPending, st.Pending)
+	return context.WithValue(ctx, keyAdmin, st.Admin), nil
+}
+
+// touch records activity at most every five minutes per person.
+func (s *Server) touch(uid uuid.UUID) {
+	rc, cancel := rctx()
+	defer cancel()
+	if ok, _ := s.Redis.SetNX(rc, "seen:"+uid.String(), 1, 5*time.Minute).Result(); ok {
+		s.bg.Add(1)
+		go func() {
+			defer s.bg.Done()
+			ctx, c := context.WithTimeout(context.Background(), 5*time.Second)
+			defer c()
+			s.DB.Exec(ctx, `UPDATE users SET last_seen_at=now() WHERE id=$1`, uid)
+		}()
+	}
+}
+
+// forgetUserSessions drops every cached session of a person (after a suspension, deletion request or role change).
+func (s *Server) forgetUserSessions(ctx context.Context, uid uuid.UUID) {
+	rows, err := s.DB.Query(ctx, `SELECT id FROM sessions WHERE user_id=$1`, uid)
+	if err != nil {
+		return
+	}
+	var keys []string
+	for rows.Next() {
+		var id uuid.UUID
+		if rows.Scan(&id) == nil {
+			keys = append(keys, "sess:"+id.String())
+		}
+	}
+	rows.Close()
+	s.cacheDel(keys...)
 }
 
 func secure(next http.Handler) http.Handler {
@@ -177,7 +299,11 @@ func secure(next http.Handler) http.Handler {
 }
 
 func logRequest(id string, r *http.Request, code int, d time.Duration) {
-	slog.Info("req", "id", id, "m", r.Method, "p", r.URL.Path, "s", code, "ms", d.Milliseconds())
+	path := r.URL.Path
+	if strings.Contains(r.Pattern, "{token}") { // never write a live-location link token to the logs
+		path = r.Pattern
+	}
+	slog.Info("req", "id", id, "m", r.Method, "p", path, "s", code, "ms", d.Milliseconds())
 }
 
 func ids(u []uuid.UUID) []string {
@@ -213,6 +339,12 @@ func (s *Server) cleanup(ctx context.Context) {
 		`DELETE FROM stories WHERE expires_at < now() - interval '1 day'`,
 		`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`,
 		`DELETE FROM notifications WHERE created_at < now() - interval '90 days'`,
+		`DELETE FROM push_log WHERE created_at < now() - interval '30 days'`,
+		`DELETE FROM email_codes WHERE created_at < now() - interval '2 days'`,
+		`DELETE FROM sent_markers WHERE sent_at < now() - interval '120 days'`,
+		`DELETE FROM email_outbox WHERE created_at < now() - interval '90 days' AND status <> 'queued'`,
+		`DELETE FROM share_links WHERE expires_at < now() - interval '7 days'`,
+		`DELETE FROM meetups WHERE expires_at < now() - interval '30 days'`,
 		`DELETE FROM gatherings WHERE starts_at < now() - interval '90 days'`,
 		`DELETE FROM journeys WHERE started_at < now() - interval '30 days'`,
 		`DELETE FROM activity_tokens WHERE updated_at < now() - interval '30 days'`,

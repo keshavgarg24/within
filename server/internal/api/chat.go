@@ -79,6 +79,15 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 	if !meta.has(uid) {
 		return m, forbidden()
 	}
+	if meta.Kind == "dm" {
+		for _, o := range meta.Members {
+			if o != uid {
+				if b, _ := s.blockedBetween(ctx, uid, o); b {
+					return m, forbidden()
+				}
+			}
+		}
+	}
 	if in.Kind == "" {
 		in.Kind = "text"
 	}
@@ -163,7 +172,8 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 	if r := []rune(body); len(r) > 140 {
 		body = string(r[:140]) + "…"
 	}
-	s.deliver(others, nil, &push.Notification{Title: title, Body: body, Thread: "room:" + in.RoomID.String(),
+	others = s.unmuted(ctx, in.RoomID, others)
+	s.deliver(others, nil, &push.Notification{Title: title, Body: body, Thread: "room:" + in.RoomID.String(), Collapse: "",
 		Data: map[string]string{"type": "msg", "room_id": in.RoomID.String(), "message_id": strconv.FormatInt(m.ID, 10)}}, false)
 	return m, nil
 }
@@ -235,13 +245,16 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) error {
 }
 
 type roomDTO struct {
-	ID       uuid.UUID  `json:"id"`
-	Kind     string     `json:"kind"`
-	Name     string     `json:"name"`
-	CircleID *uuid.UUID `json:"circle_id"`
-	Members  []string   `json:"members"`
-	Unread   int        `json:"unread"`
-	LastMsg  *struct {
+	ID         uuid.UUID  `json:"id"`
+	Kind       string     `json:"kind"`
+	Name       string     `json:"name"`
+	CircleID   *uuid.UUID `json:"circle_id"`
+	Members    []string   `json:"members"`
+	Unread     int        `json:"unread"`
+	Pinned     bool       `json:"pinned"`
+	MutedUntil *time.Time `json:"muted_until"`
+	AvatarKey  *string    `json:"avatar_key"`
+	LastMsg    *struct {
 		ID        int64     `json:"id"`
 		SenderID  uuid.UUID `json:"sender_id"`
 		Body      string    `json:"body"`
@@ -255,11 +268,11 @@ func (s *Server) listRooms(w http.ResponseWriter, r *http.Request) error {
 	rows, err := s.DB.Query(r.Context(), `SELECT r.id,r.kind,r.name,r.circle_id,
 		(SELECT array_agg(user_id::text) FROM room_members x WHERE x.room_id=r.id),
 		(SELECT count(*) FROM messages m WHERE m.room_id=r.id AND m.id>rm.last_read_id AND m.sender_id<>$1 AND (m.expires_at IS NULL OR m.expires_at>now())),
-		lm.id,lm.sender_id,lm.body,lm.kind,lm.created_at
+		lm.id,lm.sender_id,lm.body,lm.kind,lm.created_at, rm.pinned, rm.muted_until, r.avatar_key
 		FROM room_members rm JOIN rooms r ON r.id=rm.room_id
 		LEFT JOIN LATERAL (SELECT id,sender_id,body,kind,created_at FROM messages
 			WHERE room_id=r.id AND (expires_at IS NULL OR expires_at>now()) ORDER BY id DESC LIMIT 1) lm ON true
-		WHERE rm.user_id=$1 ORDER BY COALESCE(lm.created_at, r.created_at) DESC`, me)
+		WHERE rm.user_id=$1 ORDER BY rm.pinned DESC, COALESCE(lm.created_at, r.created_at) DESC`, me)
 	if err != nil {
 		return err
 	}
@@ -271,7 +284,7 @@ func (s *Server) listRooms(w http.ResponseWriter, r *http.Request) error {
 		var lsender *uuid.UUID
 		var lbody, lkind *string
 		var lat *time.Time
-		if err := rows.Scan(&d.ID, &d.Kind, &d.Name, &d.CircleID, &d.Members, &d.Unread, &lid, &lsender, &lbody, &lkind, &lat); err != nil {
+		if err := rows.Scan(&d.ID, &d.Kind, &d.Name, &d.CircleID, &d.Members, &d.Unread, &lid, &lsender, &lbody, &lkind, &lat, &d.Pinned, &d.MutedUntil, &d.AvatarKey); err != nil {
 			return err
 		}
 		if lid != nil {
@@ -353,11 +366,15 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback(r.Context())
-	if _, err := tx.Exec(r.Context(), `INSERT INTO rooms(id,kind,name) VALUES($1,$2,$3)`, room, in.Kind, in.Name); err != nil {
+	if _, err := tx.Exec(r.Context(), `INSERT INTO rooms(id,kind,name,created_by) VALUES($1,$2,$3,$4)`, room, in.Kind, in.Name, me); err != nil {
 		return err
 	}
 	for _, u := range append([]uuid.UUID{me}, others...) {
-		if _, err := tx.Exec(r.Context(), `INSERT INTO room_members(room_id,user_id) VALUES($1,$2)`, room, u); err != nil {
+		role := "member"
+		if u == me {
+			role = "admin"
+		}
+		if _, err := tx.Exec(r.Context(), `INSERT INTO room_members(room_id,user_id,role) VALUES($1,$2,$3)`, room, u, role); err != nil {
 			return err
 		}
 	}
@@ -387,6 +404,11 @@ func (s *Server) markRead(w http.ResponseWriter, r *http.Request) error {
 	}
 	if tag.RowsAffected() == 0 {
 		return forbidden()
+	}
+	var receipts bool
+	if s.DB.QueryRow(r.Context(), `SELECT COALESCE((SELECT read_receipts FROM user_settings WHERE user_id=$1), true)`, me).Scan(&receipts); !receipts {
+		w.WriteHeader(204)
+		return nil
 	}
 	members, _ := s.roomMembers(r.Context(), room)
 	s.deliver(members, &frame{T: "read", U: &me, D: map[string]any{"room_id": room, "message_id": in.MessageID}}, nil, false)

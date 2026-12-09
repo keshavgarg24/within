@@ -32,7 +32,7 @@ for s in "DB_PASSWORD 16" "REDIS_PASSWORD 16" "JWT_SECRET 32" "ORIGIN_SECRET 24"
 done
 [ -n "${APNS_KEY_FILE:-}" ] && [ -f "$APNS_KEY_FILE" ] && put APNS_KEY SecureString "file://$APNS_KEY_FILE" overwrite
 [ -n "${FCM_JSON_FILE:-}" ] && [ -f "$FCM_JSON_FILE" ] && put FCM_JSON SecureString "file://$FCM_JSON_FILE" overwrite
-for k in APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC APNS_ENV GOOGLE_CLIENT_IDS; do
+for k in APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC APNS_ENV GOOGLE_CLIENT_IDS ADMIN_EMAILS MAIL_FROM MAIL_REGION MAIL_PER_SECOND; do
   v="${!k:-}"; [ -n "$v" ] && put "$k" String "$v" overwrite
 done
 # The REG limit stays at its safe default (10/hour/IP) unless you explicitly raise it for a load test.
@@ -58,5 +58,8 @@ aws cloudformation deploy --stack-name "$STACK" --template-file template.yaml \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides VpcId="$VPC" SubnetId="$SUBNET" AvailabilityZone="$AZ" CloudFrontPrefixListId="$PL" \
     OriginSecret="$ORIGIN_SECRET" ParamPrefix="$PFX"
+# Links in emails and the public share page need the address people reach the server at.
+URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+[ -n "$URL" ] && put PUBLIC_URL String "$URL" overwrite
 echo "== release"
 exec ./release.sh

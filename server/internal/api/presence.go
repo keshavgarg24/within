@@ -116,6 +116,9 @@ func (s *Server) setBubble(w http.ResponseWriter, r *http.Request) error {
 	if tag.RowsAffected() == 0 {
 		return forbidden()
 	}
+	if in.Minutes > 0 { // a journey cannot continue while the position is hidden
+		s.DB.Exec(r.Context(), `UPDATE journeys SET ended_at=now() WHERE circle_id=$1 AND user_id=$2 AND ended_at IS NULL`, cid, me)
+	}
 	s.invalidateCircle(r.Context(), cid, me)
 	mates, _ := s.circleMates(r.Context(), cid, me)
 	s.deliver(mates, &frame{T: "sharing", U: &me, D: map[string]any{"circle_id": cid}}, nil, false)

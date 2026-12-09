@@ -236,7 +236,7 @@ func (s *Server) googleAuth(w http.ResponseWriter, r *http.Request) error {
 	for _, id := range revoked {
 		s.forgetSession(id)
 	}
-	resp, err := s.newSession(r.Context(), u, in.DeviceName)
+	resp, err := s.newSession(r, u, in.DeviceName)
 	if err != nil {
 		return err
 	}

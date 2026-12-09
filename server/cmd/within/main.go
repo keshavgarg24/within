@@ -17,6 +17,7 @@ import (
 	"within/server/internal/config"
 	"within/server/internal/db"
 	"within/server/internal/hub"
+	"within/server/internal/mail"
 	"within/server/internal/media"
 	"within/server/internal/push"
 )
@@ -88,6 +89,21 @@ func run() error {
 	}
 
 	srv := api.New(pool, rdb, cfg.JWTSecret, hub.New(), router, presigner)
+	srv.PublicURL, srv.AdminEmails = cfg.PublicURL, cfg.AdminEmails
+	srv.MailInterval = time.Duration(float64(time.Second) / cfg.MailPerSecond)
+	if cfg.MailFrom != "" {
+		ses, err := mail.NewSES(ctx, cfg.MailRegion, cfg.MailFrom, cfg.MailConfigSet)
+		if err != nil {
+			return err
+		}
+		srv.Mail = ses
+		slog.Info("email enabled", "from", cfg.MailFrom, "region", cfg.MailRegion)
+	} else {
+		slog.Warn("MAIL_FROM not set: emails are queued but not sent")
+	}
+	if len(cfg.AdminEmails) == 0 {
+		slog.Warn("ADMIN_EMAILS not set: nobody can open the admin console")
+	}
 	srv.OriginSecret, srv.TrustProxy, srv.RetentionDays, srv.RegLimitPerHour = cfg.OriginSecret, cfg.TrustProxy, cfg.RetentionDays, cfg.RegLimitPerHour
 	if len(cfg.GoogleClientIDs) > 0 {
 		srv.Google = api.NewGoogle(cfg.GoogleClientIDs)

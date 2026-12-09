@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -87,14 +88,38 @@ func (a *APNs) Send(ctx context.Context, deviceToken string, n Notification) err
 		aps["content-available"] = 1
 		pushType, priority = "background", "5"
 	} else {
-		aps["alert"] = map[string]string{"title": n.Title, "body": n.Body}
-		aps["sound"] = "default"
+		alert := map[string]string{"title": n.Title, "body": n.Body}
+		if n.Subtitle != "" {
+			alert["subtitle"] = n.Subtitle
+		}
+		aps["alert"] = alert
 		aps["mutable-content"] = 1
+		if n.Sound != "none" {
+			if n.Sound == "" {
+				aps["sound"] = "default"
+			} else {
+				aps["sound"] = n.Sound
+			}
+		}
 		if n.Thread != "" {
 			aps["thread-id"] = n.Thread
 		}
-		if n.Critical {
-			aps["interruption-level"] = "time-sensitive"
+		if n.Category != "" {
+			aps["category"] = n.Category
+		}
+		if n.Badge != nil {
+			aps["badge"] = *n.Badge
+		}
+		lvl := n.level()
+		aps["interruption-level"] = lvl
+		switch lvl {
+		case LevelTimeSensitive:
+			aps["relevance-score"] = 1.0
+		case LevelPassive:
+			aps["relevance-score"] = 0.2
+			priority = "5"
+		default:
+			aps["relevance-score"] = 0.6
 		}
 	}
 	payload := map[string]any{"aps": aps}
@@ -110,6 +135,11 @@ func (a *APNs) Send(ctx context.Context, deviceToken string, n Notification) err
 	h := map[string]string{"apns-topic": a.Topic, "apns-push-type": pushType, "apns-priority": priority}
 	if n.Silent {
 		h["apns-expiration"] = "0"
+	} else {
+		h["apns-expiration"] = strconv.FormatInt(time.Now().Add(n.ttl()).Unix(), 10)
+	}
+	if n.Collapse != "" {
+		h["apns-collapse-id"] = n.Collapse
 	}
 	return a.post(ctx, deviceToken, body, h)
 }
@@ -143,7 +173,7 @@ func (a *APNs) post(ctx context.Context, deviceToken string, body []byte, header
 	}
 	resp, err := a.Client.Do(req)
 	if err != nil {
-		return err
+		return transient{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
@@ -157,5 +187,9 @@ func (a *APNs) post(ctx context.Context, deviceToken string, body []byte, header
 	if resp.StatusCode == http.StatusGone || e.Reason == "BadDeviceToken" || e.Reason == "Unregistered" || e.Reason == "DeviceTokenNotForTopic" {
 		return ErrBadToken
 	}
-	return fmt.Errorf("apns: status %d reason %q", resp.StatusCode, e.Reason)
+	err = fmt.Errorf("apns: status %d reason %q", resp.StatusCode, e.Reason)
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+		return transient{err}
+	}
+	return err
 }

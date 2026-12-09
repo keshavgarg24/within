@@ -1,6 +1,7 @@
 package geo
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -18,7 +19,7 @@ func TestTimelineStayDriveStay(t *testing.T) {
 		pts = append(pts, at(t0, 900+i*5, float64(i)*75, 15))
 	}
 	pts = append(pts, at(t0, 1900, 3000, 0))
-	got := Timeline(pts, t0.Add(2*time.Hour), DefaultSpeedLimit)
+	got, _ := Timeline(context.Background(), pts, t0.Add(2*time.Hour), DefaultSpeedLimit)
 	if len(got) != 3 || got[0].Type != "stay" || got[1].Type != "drive" || got[2].Type != "stay" || !got[2].Ongoing {
 		t.Fatalf("segments = %+v", got)
 	}
@@ -39,7 +40,7 @@ func TestTimelineEvents(t *testing.T) {
 		p.PhoneUse = i == 1 || i == 2
 		pts = append(pts, p)
 	}
-	got := Timeline(pts, t0.Add(time.Minute), DefaultSpeedLimit)
+	got, _ := Timeline(context.Background(), pts, t0.Add(time.Minute), DefaultSpeedLimit)
 	if len(got) != 1 {
 		t.Fatalf("segments = %+v", got)
 	}
@@ -56,8 +57,23 @@ func TestTimelineIgnoresBadFixes(t *testing.T) {
 	t0 := time.Date(2026, 12, 7, 8, 0, 0, 0, time.UTC)
 	bad := at(t0, 600, 5000, 30)
 	bad.Accuracy = 900
-	got := Timeline([]Sample{at(t0, 0, 0, 0), bad, at(t0, 1200, 5, 0)}, t0.Add(30*time.Minute), DefaultSpeedLimit)
+	got, _ := Timeline(context.Background(), []Sample{at(t0, 0, 0, 0), bad, at(t0, 1200, 5, 0)}, t0.Add(30*time.Minute), DefaultSpeedLimit)
 	if len(got) != 1 || got[0].Type != "stay" {
 		t.Fatalf("segments = %+v", got)
+	}
+}
+
+// Dense, slowly drifting input must not make stay detection quadratic.
+func TestTimelineDenseInputIsBounded(t *testing.T) {
+	t0 := time.Date(2026, 12, 7, 8, 0, 0, 0, time.UTC)
+	pts := make([]Sample, 0, 100000)
+	for i := 0; i < 100000; i++ {
+		pts = append(pts, Sample{TS: t0.Add(time.Duration(i) * 5 * time.Millisecond), Lat: 28.6 + float64(i)*1e-8, Lng: 77.2, Accuracy: 5})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	if _, err := Timeline(ctx, pts, t0.Add(time.Hour), DefaultSpeedLimit); err != nil {
+		t.Fatalf("timed out after %v: %v", time.Since(start), err)
 	}
 }

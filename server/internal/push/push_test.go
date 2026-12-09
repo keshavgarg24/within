@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -92,3 +93,61 @@ func TestRouterDropsBadTokenAndContinues(t *testing.T) {
 type senderFunc func(tok string) error
 
 func (f senderFunc) Send(_ context.Context, tok string, _ Notification) error { return f(tok) }
+
+func TestAPNsRichPayloadAndHeaders(t *testing.T) {
+	var body map[string]any
+	var h http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h = r.Header.Clone()
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &body)
+	}))
+	defer srv.Close()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	a := &APNs{Key: key, KeyID: "K", TeamID: "T", Topic: "t", BaseURL: srv.URL, Client: srv.Client()}
+	badge := 3
+	if err := a.Send(context.Background(), "tok", Notification{Title: "Mum", Subtitle: "Home", Body: "Arrived", Category: "place", Level: LevelPassive,
+		Sound: "none", Collapse: "place:1", Badge: &badge, Thread: "place:1"}); err != nil {
+		t.Fatal(err)
+	}
+	aps := body["aps"].(map[string]any)
+	if aps["category"] != "place" || aps["interruption-level"] != "passive" || aps["badge"] != float64(3) || aps["thread-id"] != "place:1" || aps["sound"] != nil {
+		t.Fatalf("aps = %v", aps)
+	}
+	if aps["alert"].(map[string]any)["subtitle"] != "Home" || h.Get("apns-collapse-id") != "place:1" || h.Get("apns-expiration") == "" {
+		t.Fatalf("alert/headers wrong: %v %v", aps["alert"], h)
+	}
+}
+
+func TestFCMNotificationCarriesChannelAndPriority(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &got)
+	}))
+	defer srv.Close()
+	f := &FCM{ProjectID: "p", BaseURL: srv.URL, Client: srv.Client()}
+	if err := f.Send(context.Background(), "tok", Notification{Title: "SOS", Body: "Help", Critical: true, Category: "safety", Thread: "sos:1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := got["message"].(map[string]any)
+	note := m["android"].(map[string]any)["notification"].(map[string]any)
+	if note["channel_id"] != "safety" || note["notification_priority"] != "PRIORITY_MAX" || note["tag"] != "sos:1" || m["notification"].(map[string]any)["title"] != "SOS" {
+		t.Fatalf("fcm = %v", m)
+	}
+}
+
+func TestRouterReportsResultsAndRetriesTransient(t *testing.T) {
+	calls := 0
+	r := &Router{IOS: senderFunc(func(tok string) error {
+		calls++
+		if calls < 2 {
+			return transient{errors.New("503")}
+		}
+		return nil
+	})}
+	res := r.Send(context.Background(), []Device{{"ios", "a"}, {"android", "b"}}, Notification{})
+	if calls != 2 || res[0].Err != nil || !errors.Is(res[1].Err, ErrNoSender) {
+		t.Fatalf("calls=%d res=%+v", calls, res)
+	}
+}

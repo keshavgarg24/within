@@ -12,45 +12,6 @@ import (
 
 // ---- circle settings ----
 
-func (s *Server) patchCircle(w http.ResponseWriter, r *http.Request) error {
-	cid, err := pathUUID(r, "id")
-	if err != nil {
-		return err
-	}
-	role, err := s.memberRole(r.Context(), cid, userID(r))
-	if err != nil {
-		return err
-	}
-	if role != "admin" {
-		return forbidden()
-	}
-	var in struct {
-		Name *string `json:"name"`
-		Kind *string `json:"kind"`
-	}
-	if err := decode(w, r, &in); err != nil {
-		return err
-	}
-	if in.Name != nil {
-		n := clip(*in.Name, 60)
-		if n == "" {
-			return bad("name cannot be empty")
-		}
-		in.Name = &n
-	}
-	if in.Kind != nil && *in.Kind != "family" && *in.Kind != "friends" && *in.Kind != "other" {
-		return bad("kind must be family, friends or other")
-	}
-	if _, err := s.DB.Exec(r.Context(), `UPDATE circles SET name=COALESCE($2,name), kind=COALESCE($3,kind) WHERE id=$1`, cid, in.Name, in.Kind); err != nil {
-		return err
-	}
-	if in.Name != nil {
-		s.DB.Exec(r.Context(), `UPDATE rooms SET name=$2 WHERE circle_id=$1 AND kind='circle'`, cid, *in.Name)
-	}
-	w.WriteHeader(204)
-	return nil
-}
-
 // setLabel sets a member's role label in the circle ("Mom", "Dad", "Kid"): the member themself or an admin.
 func (s *Server) setLabel(w http.ResponseWriter, r *http.Request) error {
 	cid, err := pathUUID(r, "id")
