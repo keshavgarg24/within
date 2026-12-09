@@ -32,6 +32,7 @@ type userDTO struct {
 	Status       string    `json:"status"`
 	AvatarKey    *string   `json:"avatar_key"`
 	Discoverable *bool     `json:"discoverable,omitempty"`
+	Phone        string    `json:"phone,omitempty"` // only to yourself and your circle members
 }
 
 type authResp struct {

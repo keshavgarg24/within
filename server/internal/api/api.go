@@ -58,6 +58,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client, secret []byte, h *hub.Hub, p *push
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			s.DB.Exec(ctx, `DELETE FROM devices WHERE push_token=$1`, tok)
+			s.DB.Exec(ctx, `DELETE FROM activity_tokens WHERE token=$1`, tok)
 		}
 	}
 	return s
@@ -212,6 +213,9 @@ func (s *Server) cleanup(ctx context.Context) {
 		`DELETE FROM stories WHERE expires_at < now() - interval '1 day'`,
 		`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`,
 		`DELETE FROM notifications WHERE created_at < now() - interval '90 days'`,
+		`DELETE FROM gatherings WHERE starts_at < now() - interval '90 days'`,
+		`DELETE FROM journeys WHERE started_at < now() - interval '30 days'`,
+		`DELETE FROM activity_tokens WHERE updated_at < now() - interval '30 days'`,
 		`DELETE FROM audit_log WHERE created_at < now() - interval '365 days'`,
 		fmt.Sprintf(`DELETE FROM locations WHERE ts < now() - interval '%d days'`, retention),
 	} {

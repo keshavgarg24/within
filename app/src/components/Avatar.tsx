@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { mediaUrl } from '@/lib/api';
 import { BRAND } from '@/theme';
 
-const hues = ['#a63d60', '#7a4fa3', '#2f7fa8', '#2e8f6b', '#b9772b', '#b24a3a'];
+const hues = ['#00A3A3', '#7a4fa3', '#2f7fa8', '#2e8f6b', '#b9772b', '#b24a3a'];
 const colorFor = (s: string) => hues[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length] ?? BRAND;
 
 /** Signed, cached image link for a media key (profile pictures, posts, stories, chat media). */
@@ -21,7 +21,7 @@ export function useMediaUrl(key: string | null | undefined) {
   return url;
 }
 
-export function Avatar({ name, avatarKey, size = 44, ring }: { name: string; avatarKey?: string | null; size?: number; ring?: string }) {
+export function Avatar({ name, avatarKey, size = 44, ring, square, onImage }: { name: string; avatarKey?: string | null; size?: number; ring?: string; square?: boolean; onImage?(): void }) {
   const url = useMediaUrl(avatarKey);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?';
   return (
@@ -29,7 +29,7 @@ export function Avatar({ name, avatarKey, size = 44, ring }: { name: string; ava
       style={{
         width: size,
         height: size,
-        borderRadius: size / 2,
+        borderRadius: square ? size * 0.28 : size / 2,
         backgroundColor: colorFor(name),
         alignItems: 'center',
         justifyContent: 'center',
@@ -39,7 +39,7 @@ export function Avatar({ name, avatarKey, size = 44, ring }: { name: string; ava
       }}
     >
       {url ? (
-        <Image source={{ uri: url }} style={{ width: size, height: size }} contentFit="cover" transition={150} />
+        <Image source={{ uri: url }} style={{ width: size, height: size }} contentFit="cover" transition={150} onLoad={onImage} />
       ) : (
         <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.38 }} allowFontScaling={false}>
           {initials}

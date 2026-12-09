@@ -10,7 +10,7 @@ import { api, uploadMedia } from '@/lib/api';
 import { ago } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { useToasts } from '@/store/toasts';
-import { radius, space, TAB_BAR_SPACE, type, useTheme } from '@/theme';
+import { radius, space, TAB_BAR_SPACE, type, useTheme, BRAND } from '@/theme';
 import type { Post, StoryGroup } from '@/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '@/components/Screen';
@@ -58,8 +58,8 @@ export default function Feed() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: 14, paddingBottom: space.sm }}>
             <Pressable onPress={mine ? () => router.push(`/story?uid=${me.id}`) : addStory} onLongPress={addStory} style={{ alignItems: 'center', gap: 6, width: 68 }}>
               <View>
-                <Avatar name={me.display_name} avatarKey={me.avatar_key} size={62} ring={mine ? t.primary : undefined} />
-                <View style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: t.primary, borderWidth: 2, borderColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
+                <Avatar name={me.display_name} avatarKey={me.avatar_key} size={62} ring={mine ? t.accent : undefined} />
+                <View style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: BRAND, borderWidth: 2, borderColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
                   <Ionicons name="add" size={16} color="#fff" />
                 </View>
               </View>
@@ -67,13 +67,13 @@ export default function Feed() {
             </Pressable>
             {others.map((g) => (
               <Pressable key={g.user.id} onPress={() => router.push(`/story?uid=${g.user.id}`)} style={{ alignItems: 'center', gap: 6, width: 68 }}>
-                <Avatar name={g.user.display_name} avatarKey={g.user.avatar_key} size={62} ring={g.has_unseen ? t.primary : t.border} />
+                <Avatar name={g.user.display_name} avatarKey={g.user.avatar_key} size={62} ring={g.has_unseen ? t.accent : t.border} />
                 <Text numberOfLines={1} style={[type.tiny, { color: t.textDim }]}>{g.user.display_name.split(' ')[0]}</Text>
               </Pressable>
             ))}
           </ScrollView>
         }
-        ListEmptyComponent={posts.loading ? null : <Empty icon="images" title="Nothing here yet" body="Share a photo with your people to start the feed." />}
+        ListEmptyComponent={posts.loading ? undefined : <Empty icon="images" title="Nothing here yet" body="Share a photo with your people to start the feed." />}
         renderItem={({ item: p }) => (
           <View style={{ marginHorizontal: space.lg, backgroundColor: t.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, overflow: 'hidden' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}>

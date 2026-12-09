@@ -12,7 +12,7 @@ import { realtime } from '@/lib/realtime';
 import { useAuth } from '@/store/auth';
 import { usePeople } from '@/store/people';
 import { useUi } from '@/store/ui';
-import { radius, space, type, useTheme } from '@/theme';
+import { radius, space, type, useTheme, BRAND } from '@/theme';
 import type { Message, Room } from '@/types';
 
 export default function ChatRoom() {
@@ -139,7 +139,7 @@ export default function ChatRoom() {
                   <Text style={[type.tiny, { color: t.textDim }]}>{people.name(m.sender_id)}</Text>
                 </View>
               ) : null}
-              <View style={{ backgroundColor: mine ? t.primary : t.surface, borderRadius: 20, borderBottomRightRadius: mine ? 6 : 20, borderBottomLeftRadius: mine ? 20 : 6, borderWidth: mine ? 0 : 1, borderColor: t.border, overflow: 'hidden', opacity: m.id < 0 ? 0.6 : 1 }}>
+              <View style={{ backgroundColor: mine ? BRAND : t.surface, borderRadius: 20, borderBottomRightRadius: mine ? 6 : 20, borderBottomLeftRadius: mine ? 20 : 6, borderWidth: mine ? 0 : 1, borderColor: t.border, overflow: 'hidden', opacity: m.id < 0 ? 0.6 : 1 }}>
                 {m.media_key && (m.kind === 'image' || m.kind === 'snap') ? <RemoteImage imageKey={m.media_key} ratio={0.8} style={{ width: 220 }} /> : null}
                 {m.body ? <Text style={{ color: mine ? '#fff' : t.text, fontSize: 16, paddingHorizontal: 14, paddingVertical: 9 }}>{m.body}</Text> : null}
               </View>
@@ -160,7 +160,7 @@ export default function ChatRoom() {
           multiline
           style={{ flex: 1, maxHeight: 120, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, backgroundColor: t.bg, color: t.text, fontSize: 16, borderWidth: 1, borderColor: t.border }}
         />
-        <Pressable onPress={sendText} disabled={!text.trim()} accessibilityLabel="Send" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.45 }}>
+        <Pressable onPress={sendText} disabled={!text.trim()} accessibilityLabel="Send" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: BRAND, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.45 }}>
           <Ionicons name="arrow-up" size={22} color="#fff" />
         </Pressable>
       </View>

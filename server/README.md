@@ -48,3 +48,19 @@ See `deploy/aws/README.md`. `deploy/aws/deploy.sh` creates everything and ships 
 - Refresh tokens rotate; replaying an old one revokes that session.
 - A password account whose email is later proven by Google is taken over by the Google user (password disabled, sessions revoked), which defeats pre-registration attacks.
 - Postgres runs with `synchronous_commit=off`: an OS crash can lose the last ~200 ms of writes, never corrupt data.
+
+## v2 endpoints
+| Endpoint | Purpose |
+|---|---|
+| `GET /v1/users/{id}/timeline?from&to` | stays, drives and walks with events and route |
+| `GET /v1/circles/{id}/driving?start` | weekly driving report, with the previous week |
+| `POST /v1/users/{id}/watch` | ask a phone for frequent fixes while you look at it |
+| `PUT /v1/users/{id}/alerts` | arrive/leave pushes about one person, on or off |
+| `PUT /v1/circles/{id}/bubble` | share only an area for up to 6 hours |
+| `POST/GET /v1/circles/{id}/journeys`, `DELETE /v1/journeys/{id}` | follow-my-journey |
+| `PUT /v1/me/activity-token` | ActivityKit tokens for Live Activities |
+| `GET/POST /v1/circles/{id}/pets`, `POST /v1/pets/{id}/care`, `DELETE /v1/pets/{id}` | pet care log |
+| `GET/POST /v1/circles/{id}/gatherings`, `DELETE /v1/gatherings/{id}` | circle events |
+
+`PATCH /v1/me` also accepts `phone`, which only circle members receive. `POST /v1/location` returns `watched`.
+

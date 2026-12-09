@@ -3,3 +3,4 @@
 server/deploy/.env
 server/deploy/aws/config.env
 server/deploy/secrets/
+CONTEXT.md

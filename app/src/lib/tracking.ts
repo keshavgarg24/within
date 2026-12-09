@@ -1,22 +1,94 @@
 import * as Battery from 'expo-battery';
+import { File, Paths } from 'expo-file-system';
 import * as Location from 'expo-location';
+import { Accelerometer, Gyroscope } from 'expo-sensors';
 import * as TaskManager from 'expo-task-manager';
+import { AppState } from 'react-native';
 import { api } from './api';
+import { crashSuspected } from './crash';
 import { realtime } from './realtime';
 import type { Point } from '@/types';
 
 export const LOCATION_TASK = 'within-background-location';
 
-async function toPoint(l: Location.LocationObject): Promise<Point> {
-  let battery = -1;
-  let charging = false;
-  try {
-    battery = Math.round((await Battery.getBatteryLevelAsync()) * 100);
-    const st = await Battery.getBatteryStateAsync();
-    charging = st === Battery.BatteryState.CHARGING || st === Battery.BatteryState.FULL;
-  } catch {
-    /* unknown */
+type Mode = 'idle' | 'driving' | 'watched';
+let mode: Mode = 'idle';
+let watchedUntil = 0;
+let lastMovingAt = 0;
+let handledPhone = 0;
+let lastSpeed = 0;
+let sensors: { remove(): void }[] = [];
+
+const OPTIONS: Record<Mode, Location.LocationTaskOptions> = {
+  // battery friendly while still; precise and frequent when it matters
+  idle: { accuracy: Location.Accuracy.Balanced, distanceInterval: 20, timeInterval: 15_000 },
+  driving: { accuracy: Location.Accuracy.High, distanceInterval: 8, timeInterval: 2_000 },
+  watched: { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 3, timeInterval: 1_500 },
+};
+
+const options = (m: Mode): Location.LocationTaskOptions => ({
+  ...OPTIONS[m],
+  pausesUpdatesAutomatically: false,
+  showsBackgroundLocationIndicator: false,
+  activityType: m === 'driving' ? Location.ActivityType.AutomotiveNavigation : Location.ActivityType.Other,
+  foregroundService: {
+    notificationTitle: 'Within is sharing your location',
+    notificationBody: 'Your circles can see you are safe.',
+    notificationColor: '#a63d60',
+  },
+});
+
+/** While driving, watch for a crash-sized impact and for the phone being handled. */
+function setSensors(on: boolean) {
+  sensors.forEach((s) => s.remove());
+  sensors = [];
+  if (!on) return;
+  Accelerometer.setUpdateInterval(100);
+  Gyroscope.setUpdateInterval(200);
+  sensors = [
+    Accelerometer.addListener(({ x, y, z }) => {
+      if (Math.hypot(x, y, z) > 4 && lastSpeed > 6) crashSuspected(lastSpeed);
+    }),
+    Gyroscope.addListener(({ x, y, z }) => {
+      if (Math.hypot(x, y, z) > 2) handledPhone = Date.now();
+    }),
+  ];
+}
+
+async function setMode(next: Mode) {
+  if (next === mode) return;
+  mode = next;
+  setSensors(Date.now() - lastMovingAt < 3 * 60_000); // a drive includes its stops
+  if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, options(next)).catch(() => {});
   }
+}
+
+function adapt(speed: number) {
+  const now = Date.now();
+  lastSpeed = speed;
+  if (speed > 6) lastMovingAt = now;
+  const driving = now - lastMovingAt < 3 * 60_000;
+  setMode(now < watchedUntil ? 'watched' : driving ? 'driving' : 'idle').catch(() => {});
+}
+
+/** Someone in my circle is looking at me: report precisely for a short while. */
+export function watchFor(seconds: number) {
+  watchedUntil = Date.now() + seconds * 1000;
+  setMode('watched').catch(() => {});
+}
+
+async function battery() {
+  try {
+    const level = Math.round((await Battery.getBatteryLevelAsync()) * 100);
+    const st = await Battery.getBatteryStateAsync();
+    return { battery: level, charging: st === Battery.BatteryState.CHARGING || st === Battery.BatteryState.FULL };
+  } catch {
+    return { battery: -1, charging: false };
+  }
+}
+
+export async function toPoint(l: Location.LocationObject): Promise<Point> {
   const speed = Math.max(0, l.coords.speed ?? 0);
   return {
     ts: new Date(l.timestamp).toISOString(),
@@ -25,29 +97,82 @@ async function toPoint(l: Location.LocationObject): Promise<Point> {
     accuracy: l.coords.accuracy ?? 0,
     speed,
     heading: Math.max(0, l.coords.heading ?? 0),
-    battery,
-    charging,
-    activity: speed > 5 ? 'driving' : speed > 0.7 ? 'walking' : 'still',
+    ...(await battery()),
+    activity: speed > 6 ? 'driving' : speed > 0.7 ? 'walking' : 'still',
+    phone_use: speed > 6 && Date.now() - handledPhone < 5_000,
   };
 }
 
-/** Sends points over the live socket when it is open, otherwise over REST (also used from the background task). */
-export async function sendPoints(points: Point[]) {
-  if (points.length === 0) return;
-  if (realtime.send('loc', { points })) return;
-  await api.post('/v1/location', { points });
+// Points that could not be sent (tunnels, no signal) wait on disk and go out with the next batch.
+const queueFile = () => new File(Paths.document, 'location-queue.json');
+const MAX_QUEUE = 2000;
+
+async function readQueue(): Promise<Point[]> {
+  try {
+    const f = queueFile();
+    return f.exists ? (JSON.parse(await f.text()) as Point[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeQueue(points: Point[]) {
+  try {
+    const f = queueFile();
+    if (points.length === 0) {
+      if (f.exists) f.delete();
+      return;
+    }
+    if (!f.exists) f.create();
+    await f.write(JSON.stringify(points.slice(-MAX_QUEUE)));
+  } catch {
+    /* best effort */
+  }
+}
+
+let sending: Promise<void> = Promise.resolve();
+
+/** Live socket while the app is on screen (iOS suspends sockets in the background), otherwise REST with a queue. */
+export function sendPoints(points: Point[]): Promise<void> {
+  sending = sending.then(async () => {
+    if (points.length === 0) return;
+    const queued = await readQueue();
+    if (queued.length === 0 && AppState.currentState === 'active' && realtime.send('loc', { points })) return;
+    const all = [...queued, ...points];
+    try {
+      for (let i = 0; i < all.length; i += 500) {
+        const r = await api.post<{ watched: boolean }>('/v1/location', { points: all.slice(i, i + 500) });
+        if (r.watched) watchFor(45);
+      }
+      await writeQueue([]);
+    } catch {
+      await writeQueue(all);
+    }
+  });
+  return sending;
+}
+
+const listeners = new Set<(p: Point) => void>();
+/** My own fixes, for drawing myself on the map without waiting for the server. */
+export const onOwnPoint = (f: (p: Point) => void) => {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+};
+
+async function handle(locations: Location.LocationObject[]) {
+  const points = await Promise.all(locations.map(toPoint));
+  const last = points[points.length - 1];
+  if (!last) return;
+  adapt(last.speed);
+  listeners.forEach((f) => f(last));
+  await sendPoints(points);
 }
 
 // Runs even when the app is closed or backgrounded (iOS relaunches it for significant movement).
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   if (error) return;
   const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] };
-  if (!locations?.length) return;
-  try {
-    await sendPoints(await Promise.all(locations.map(toPoint)));
-  } catch {
-    /* the next batch will retry; points are small */
-  }
+  if (locations?.length) await handle(locations).catch(() => {});
 });
 
 export type TrackingState = 'granted' | 'foreground-only' | 'denied' | 'undetermined';
@@ -68,36 +193,35 @@ export async function requestTracking(): Promise<TrackingState> {
   return bg.status === 'granted' ? 'granted' : 'foreground-only';
 }
 
+let foreground: Location.LocationSubscription | null = null;
+
 export async function startTracking() {
   const state = await trackingPermission();
-  if (state !== 'granted') return state;
-  if (!(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK))) {
-    await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-      accuracy: Location.Accuracy.Balanced,
-      distanceInterval: 20, // metres
-      timeInterval: 15_000,
-      deferredUpdatesInterval: 15_000,
-      pausesUpdatesAutomatically: false,
-      showsBackgroundLocationIndicator: true,
-      activityType: Location.ActivityType.Other,
-      foregroundService: {
-        notificationTitle: 'Within is sharing your location',
-        notificationBody: 'Your circles can see you are safe.',
-        notificationColor: '#a63d60',
-      },
-    });
+  if (state === 'granted') {
+    foreground?.remove();
+    foreground = null;
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, options(mode));
+  } else if (state === 'foreground-only' && !foreground) {
+    foreground = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.High, timeInterval: 4000, distanceInterval: 8 },
+      (l) => void handle([l]).catch(() => {}),
+    );
   }
   return state;
 }
 
 export async function stopTracking() {
+  foreground?.remove();
+  foreground = null;
+  setSensors(false);
   if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  await writeQueue([]);
 }
 
-/** A single fresh reading, used to centre the map and to drop "this place" pins. */
+/** A single fresh reading, used to centre the map, answer "where are you?" and drop pins. */
 export async function currentPoint(): Promise<Point | null> {
   try {
-    const l = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const l = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
     return await toPoint(l);
   } catch {
     return null;

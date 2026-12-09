@@ -64,7 +64,7 @@ export function IconButton({ icon, onPress, label }: { icon: keyof typeof Ionico
   const t = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityLabel={label} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: t.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-      <Ionicons name={icon} size={22} color={t.accent} />
+      <Ionicons name={icon} size={22} color={t.text} />
     </Pressable>
   );
 }

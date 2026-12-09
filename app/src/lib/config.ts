@@ -3,10 +3,23 @@ import Constants from 'expo-constants';
 export const API_URL: string = (Constants.expoConfig?.extra?.apiUrl as string) ?? 'https://d1o85dde8qymgc.cloudfront.net';
 export const WS_URL = API_URL.replace(/^http/, 'ws') + '/v1/ws';
 
-// Free vector basemaps (OpenStreetMap data). Light and dark follow the phone setting.
+// Android basemaps (iOS uses Apple Maps). Light and dark follow the phone setting.
 export const MAP_STYLE = {
-  light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+  light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+};
+
+export const SATELLITE_STYLE = {
+  version: 8 as const,
+  sources: {
+    imagery: {
+      type: 'raster' as const,
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      attribution: 'Esri, Maxar, Earthstar Geographics',
+    },
+  },
+  layers: [{ id: 'imagery', type: 'raster' as const, source: 'imagery' }],
 };
 
 // Set once the Google OAuth client IDs exist (server GOOGLE_CLIENT_IDS must contain the same IDs).

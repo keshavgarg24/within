@@ -17,6 +17,7 @@ export default function EditProfile() {
   const [name, setName] = useState(me.display_name);
   const [bio, setBio] = useState(me.bio);
   const [status, setStatus] = useState(me.status);
+  const [phone, setPhone] = useState(me.phone ?? '');
   const [discoverable, setDiscoverable] = useState(me.discoverable ?? true);
   const [avatarKey, setAvatarKey] = useState<string | null>(me.avatar_key);
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export default function EditProfile() {
     setBusy(true);
     setErr(null);
     try {
-      await api.patch('/v1/me', { display_name: name, bio, status, discoverable, avatar_key: avatarKey ?? '' });
+      await api.patch('/v1/me', { display_name: name, bio, status, phone, discoverable, avatar_key: avatarKey ?? '' });
       await refreshMe();
       router.back();
     } catch (e) {
@@ -54,9 +55,10 @@ export default function EditProfile() {
       </Pressable>
       <TextField label="Name" value={name} onChangeText={setName} />
       <TextField label="Status" value={status} onChangeText={setStatus} placeholder="At school, back at 4" />
+      <TextField label="Phone (only your circles see it)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" placeholder="+91 98765 43210" />
       <TextField label="Bio" value={bio} onChangeText={setBio} multiline style={{ height: 90, paddingTop: 14 }} />
       <Card style={{ padding: 0 }}>
-        <Row icon="search" title="Let people find me" subtitle="Appear in username search" right={<Switch value={discoverable} onValueChange={setDiscoverable} trackColor={{ true: t.primary }} />} />
+        <Row icon="search" title="Let people find me" subtitle="Appear in username search" right={<Switch value={discoverable} onValueChange={setDiscoverable} trackColor={{ true: t.accent }} />} />
       </Card>
       {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
       <View style={{ marginTop: space.md }}>

@@ -39,8 +39,25 @@ func (s *Server) safetyEvent(kind, verb string, critical bool) handlerFunc {
 		if geo.ValidCoord(in.Lat, in.Lng) && (in.Lat != 0 || in.Lng != 0) {
 			data["lat"], data["lng"] = in.Lat, in.Lng
 		}
+		if !critical { // a check-in must not give away what a bubble is hiding
+			var bubbled bool
+			if err := s.DB.QueryRow(r.Context(), `SELECT bubble_until IS NOT NULL AND bubble_until > now() FROM circle_members
+				WHERE circle_id=$1 AND user_id=$2`, cid, me).Scan(&bubbled); err != nil {
+				return err
+			}
+			if bubbled {
+				delete(data, "lat")
+				delete(data, "lng")
+			}
+		}
 		if kind == "crash" {
 			data["speed"], data["confirmed"] = in.Speed, in.Confirmed
+		}
+		if critical { // an emergency pops any bubble so the circle sees the real position
+			if _, err := s.DB.Exec(r.Context(), `UPDATE circle_members SET bubble_until=NULL WHERE circle_id=$1 AND user_id=$2`, cid, me); err != nil {
+				return err
+			}
+			s.invalidateCircle(r.Context(), cid, me)
 		}
 		who := s.displayName(r.Context(), me)
 		body := who + " " + verb
@@ -52,6 +69,11 @@ func (s *Server) safetyEvent(kind, verb string, critical bool) handlerFunc {
 			Data: map[string]string{"type": kind, "user_id": me.String(), "circle_id": cid.String()},
 		}, critical); err != nil {
 			return err
+		}
+		if critical {
+			if mates, err := s.circleMates(r.Context(), cid, me); err == nil {
+				s.startActivities(mates, map[string]any{"kind": kind, "userId": me.String(), "name": who}, body)
+			}
 		}
 		w.WriteHeader(204)
 		return nil

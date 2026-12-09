@@ -1,19 +1,22 @@
-import * as Location from 'expo-location';
+import * as AppIntents from 'expo-app-intents';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
-import { registerForPush } from '@/lib/push';
+import { onCrash } from '@/lib/crash';
+import { since } from '@/lib/format';
+import { pushData, registerForPush, routeFor } from '@/lib/push';
 import { realtime } from '@/lib/realtime';
-import { currentPoint, sendPoints, startTracking, trackingPermission } from '@/lib/tracking';
+import { endActivity, publishPeople, registerActivities, updateWidget } from '@/lib/system';
+import { currentPoint, onOwnPoint, sendPoints, startTracking, watchFor } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
 import { useToasts } from '@/store/toasts';
 import { useUi } from '@/store/ui';
-import type { Point } from '@/types';
+import type { Circle, Member, Point } from '@/types';
 
-const km = (ms: number) => Math.round(ms * 3.6);
-
-/** Everything that runs while signed in: the live socket, in-app banners, push registration and location sharing. */
+/** Everything that runs while signed in: live socket, banners, push, location, widgets and Siri. */
 export function Session() {
   const me = useAuth((s) => s.me);
 
@@ -25,23 +28,34 @@ export function Session() {
 
     off.push(realtime.on('loc', (d: Point, f) => f.u && useLive.getState().setPosition(f.u, d)));
     off.push(realtime.on('presence', (d: { online: boolean }, f) => f.u && useLive.getState().setOnline(f.u, d.online)));
+    off.push(onOwnPoint((p) => useLive.getState().setPosition(me.id, p)));
+    off.push(realtime.on('watch', (d: { seconds: number }) => watchFor(d.seconds)));
 
     off.push(
       realtime.on('event', (d: any, f) => {
-        const who = String(d?.data?.name ?? '');
+        const who = String(d?.data?.name ?? 'Someone');
+        const href = f.u ? `/member/${f.u}` : '/';
         switch (d.kind) {
           case 'arrive':
-            return push({ title: 'Arrived', body: `Someone arrived at ${d.data?.place}`, icon: 'location', href: '/' });
+            return push({ title: who, body: `Arrived at ${d.data?.place}`, icon: 'location', href });
           case 'leave':
-            return push({ title: 'Left a place', body: `Someone left ${d.data?.place}`, icon: 'walk', href: '/' });
+            return push({ title: who, body: `Left ${d.data?.place}`, icon: 'walk', href });
           case 'sos':
-            return push({ title: 'SOS', body: 'A circle member needs help. Open the map.', icon: 'warning', tone: 'danger', href: '/' });
           case 'crash':
-            return push({ title: 'Possible crash', body: 'A circle member may have been in a crash.', icon: 'car', tone: 'danger', href: '/' });
+            return push({ title: d.kind === 'sos' ? `${who} needs help` : `${who} may have crashed`, body: 'Tap to see where they are.', icon: 'warning', tone: 'danger', href });
           case 'checkin':
-            return push({ title: 'Checked in', body: String(d.data?.message || 'A circle member checked in'), icon: 'checkmark-circle' });
+            return push({ title: who, body: String(d.data?.message || 'Checked in'), icon: 'checkmark-circle', href });
           case 'low_battery':
-            return push({ title: 'Low battery', body: `Battery is at ${d.data?.battery}%`, icon: 'battery-dead' });
+            return push({ title: who, body: `Battery is at ${d.data?.battery}%`, icon: 'battery-dead', href });
+          case 'journey_start':
+            return push({ title: who, body: `On the way to ${d.data?.destination}`, icon: 'car', href });
+          case 'journey_end':
+            if (f.u) endActivity(f.u);
+            return d.data?.arrived ? push({ title: who, body: `Arrived at ${d.data?.destination}`, icon: 'flag', href }) : undefined;
+          case 'pet_care':
+            return push({ title: String(d.data?.pet), body: `${who} logged ${d.data?.care}`, icon: 'paw' });
+          case 'gathering':
+            return push({ title: who, body: `New event: ${d.data?.title}`, icon: 'calendar' });
           case 'join':
             return push({ title: 'New member', body: `${who} joined`, icon: 'person-add' });
         }
@@ -79,9 +93,32 @@ export function Session() {
       }),
     );
 
+    // Tapping a notification opens the right screen, also when it launched the app.
+    const open = (r: Notifications.NotificationResponse) => {
+      const href = routeFor(pushData(r.notification));
+      if (href) router.push(href as never);
+    };
+    const tap = Notifications.addNotificationResponseReceivedListener(open);
+    Notifications.getLastNotificationResponseAsync().then((r) => {
+      if (r) {
+        open(r);
+        Notifications.clearLastNotificationResponseAsync();
+      }
+    });
+    off.push(() => tap.remove());
+    off.push(onCrash((visible) => visible && router.push('/sos?mode=crash' as never)));
+    off.push(registerActivities());
+
     registerForPush().catch(() => {});
     api.get<{ unread: number }>('/v1/notifications').then((r) => useUi.getState().setUnread(r.unread)).catch(() => {});
-    trackingPermission().then((s) => { if (s === 'granted') startTracking(); }).catch(() => {});
+    startTracking().catch(() => {});
+    refreshSystem(me.id);
+    const app = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      startTracking().catch(() => {});
+      refreshSystem(me.id);
+    });
+    off.push(() => app.remove());
 
     return () => {
       off.forEach((f) => f());
@@ -89,56 +126,39 @@ export function Session() {
     };
   }, [me?.id]);
 
-  // Faster updates while the app is open (the background task covers the rest).
-  useEffect(() => {
-    if (!me) return;
-    let sub: Location.LocationSubscription | null = null;
-    let cancelled = false;
-    const begin = async () => {
-      const perm = await Location.getForegroundPermissionsAsync();
-      if (perm.status !== 'granted' || sub || cancelled) return;
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 10 }, async (l) => {
-        const p: Point = {
-          ts: new Date(l.timestamp).toISOString(),
-          lat: l.coords.latitude,
-          lng: l.coords.longitude,
-          accuracy: l.coords.accuracy ?? 0,
-          speed: Math.max(0, l.coords.speed ?? 0),
-          heading: Math.max(0, l.coords.heading ?? 0),
-          battery: -1,
-          charging: false,
-          activity: (l.coords.speed ?? 0) > 5 ? 'driving' : (l.coords.speed ?? 0) > 0.7 ? 'walking' : 'still',
-        };
-        useLive.getState().setPosition(me.id, p);
-        const full = await currentPointWithBattery(p);
-        sendPoints([full]).catch(() => {});
-      });
-    };
-    const end = () => {
-      sub?.remove();
-      sub = null;
-    };
-    begin();
-    const s = AppState.addEventListener('change', (st) => (st === 'active' ? begin() : end()));
-    return () => {
-      cancelled = true;
-      end();
-      s.remove();
-    };
-  }, [me?.id]);
+  // Siri ("check in", "SOS", "where is ...")
+  AppIntents.useAppIntents(async (pending) => {
+    for (const intent of pending) {
+      await AppIntents.removePendingInvocationAsync(intent.id);
+      if (!useAuth.getState().me || Date.now() - intent.createdAt > 120_000) continue;
+      if (intent.name === 'checkIn') router.push('/safety?do=checkin' as never);
+      if (intent.name === 'sos') router.push('/sos' as never);
+      if (intent.name === 'journey') router.push('/journey' as never);
+      if (intent.name === 'findPerson') router.push(`/member/${String(intent.params.id)}` as never);
+    }
+  });
 
   return null;
 }
 
-async function currentPointWithBattery(p: Point): Promise<Point> {
+/** Keeps the home screen widget and Siri's list of people current. */
+async function refreshSystem(myId: string) {
   try {
-    const Battery = await import('expo-battery');
-    const level = Math.round((await Battery.getBatteryLevelAsync()) * 100);
-    const st = await Battery.getBatteryStateAsync();
-    return { ...p, battery: level, charging: st === Battery.BatteryState.CHARGING || st === Battery.BatteryState.FULL };
+    const circles = await api.get<Circle[]>('/v1/circles');
+    const circle = circles.find((c) => c.id === useUi.getState().circleId) ?? circles[0];
+    if (!circle) return updateWidget({ circle: '', people: [] });
+    const members = await api.get<Member[]>(`/v1/circles/${circle.id}/members`);
+    const others = members.filter((m) => m.user.id !== myId);
+    updateWidget({
+      circle: circle.name,
+      people: others.map((m) => ({
+        name: m.user.display_name.split(' ')[0]!,
+        where: !m.sharing ? 'Paused' : m.place ? m.place.name : m.since ? since(m.since).replace('Since', 'Out since') : 'Unknown',
+        battery: m.location?.battery ?? -1,
+      })),
+    });
+    publishPeople(others.map((m) => ({ id: m.user.id, title: m.user.display_name })));
   } catch {
-    return p;
+    /* offline: keep what the widget shows */
   }
 }
-
-export { km };

@@ -91,6 +91,24 @@ func (s *Server) routes(m *http.ServeMux) {
 	// media
 	m.HandleFunc("POST "+v+"/media/upload", s.authed(s.mediaUpload))
 	m.HandleFunc("POST "+v+"/media/sign", s.authed(s.mediaSign))
+	// timeline, driving and live behaviour
+	m.HandleFunc("GET "+v+"/users/{id}/timeline", s.authed(s.timeline))
+	m.HandleFunc("GET "+v+"/circles/{id}/driving", s.authed(s.driving))
+	m.HandleFunc("POST "+v+"/users/{id}/watch", s.authed(s.watch))
+	m.HandleFunc("PUT "+v+"/users/{id}/alerts", s.authed(s.setAlerts))
+	m.HandleFunc("PUT "+v+"/circles/{id}/bubble", s.authed(s.setBubble))
+	m.HandleFunc("POST "+v+"/circles/{id}/journeys", s.authed(s.startJourney))
+	m.HandleFunc("GET "+v+"/circles/{id}/journeys", s.authed(s.listJourneys))
+	m.HandleFunc("DELETE "+v+"/journeys/{jid}", s.authed(s.endJourney))
+	m.HandleFunc("PUT "+v+"/me/activity-token", s.authed(s.putActivityToken))
+	// pets and events
+	m.HandleFunc("GET "+v+"/circles/{id}/pets", s.authed(s.listPets))
+	m.HandleFunc("POST "+v+"/circles/{id}/pets", s.authed(s.createPet))
+	m.HandleFunc("DELETE "+v+"/pets/{petid}", s.authed(s.deletePet))
+	m.HandleFunc("POST "+v+"/pets/{petid}/care", s.authed(s.addPetCare))
+	m.HandleFunc("GET "+v+"/circles/{id}/gatherings", s.authed(s.listGatherings))
+	m.HandleFunc("POST "+v+"/circles/{id}/gatherings", s.authed(s.createGathering))
+	m.HandleFunc("DELETE "+v+"/gatherings/{gid}", s.authed(s.deleteGathering))
 	// realtime
 	m.HandleFunc("GET "+v+"/ws", s.ws)
 }

@@ -107,6 +107,28 @@ func (a *APNs) Send(ctx context.Context, deviceToken string, n Notification) err
 	if err != nil {
 		return err
 	}
+	h := map[string]string{"apns-topic": a.Topic, "apns-push-type": pushType, "apns-priority": priority}
+	if n.Silent {
+		h["apns-expiration"] = "0"
+	}
+	return a.post(ctx, deviceToken, body, h)
+}
+
+// SendLive starts, updates or ends a Live Activity.
+func (a *APNs) SendLive(ctx context.Context, token string, act Activity) error {
+	body, err := activityPayload(act, time.Now())
+	if err != nil {
+		return err
+	}
+	priority := "10"
+	if act.Event == "update" {
+		priority = "5" // does not count against the system's update budget
+	}
+	return a.post(ctx, token, body, map[string]string{
+		"apns-topic": a.Topic + ".push-type.liveactivity", "apns-push-type": "liveactivity", "apns-priority": priority})
+}
+
+func (a *APNs) post(ctx context.Context, deviceToken string, body []byte, headers map[string]string) error {
 	jwtTok, err := a.token()
 	if err != nil {
 		return err
@@ -116,11 +138,8 @@ func (a *APNs) Send(ctx context.Context, deviceToken string, n Notification) err
 		return err
 	}
 	req.Header.Set("authorization", "bearer "+jwtTok)
-	req.Header.Set("apns-topic", a.Topic)
-	req.Header.Set("apns-push-type", pushType)
-	req.Header.Set("apns-priority", priority)
-	if n.Silent {
-		req.Header.Set("apns-expiration", "0")
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	resp, err := a.Client.Do(req)
 	if err != nil {

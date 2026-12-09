@@ -98,7 +98,7 @@ func (s *Server) sharingMates(ctx context.Context, u uuid.UUID) ([]uuid.UUID, er
 	}
 	rows, err := s.DB.Query(ctx, `SELECT DISTINCT b.user_id FROM circle_members a
 		JOIN circle_members b ON a.circle_id=b.circle_id
-		WHERE a.user_id=$1 AND a.sharing AND b.user_id<>$1`, u)
+		WHERE a.user_id=$1 AND a.sharing AND (a.bubble_until IS NULL OR a.bubble_until <= now()) AND b.user_id<>$1`, u)
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +145,9 @@ func (s *Server) announce(ctx context.Context, circle, actor uuid.UUID, kind str
 	if data == nil {
 		data = map[string]any{}
 	}
+	if _, ok := data["name"]; !ok {
+		data["name"] = s.displayName(ctx, actor)
+	}
 	id, err := s.addEvent(ctx, circle, actor, kind, data)
 	if err != nil {
 		return err
@@ -156,4 +159,29 @@ func (s *Server) announce(ctx context.Context, circle, actor uuid.UUID, kind str
 	s.deliver(mates, &frame{T: "event", U: &actor, D: map[string]any{
 		"id": id, "circle_id": circle, "kind": kind, "data": data, "created_at": time.Now().UTC()}}, n, always)
 	return nil
+}
+
+// announcePlace is announce for arrivals and departures: everyone sees the event, but people who muted alerts
+// about the actor get no push.
+func (s *Server) announcePlace(ctx context.Context, circle, actor uuid.UUID, kind string, data map[string]any, n *push.Notification) {
+	if err := s.announce(ctx, circle, actor, kind, data, nil, false); err != nil {
+		return
+	}
+	mates, err := s.circleMates(ctx, circle, actor)
+	if err != nil {
+		return
+	}
+	muted := map[uuid.UUID]bool{}
+	rows, err := s.DB.Query(ctx, `SELECT viewer_id FROM alert_mutes WHERE target_id=$1`, actor)
+	if err != nil {
+		return
+	}
+	for rows.Next() {
+		var u uuid.UUID
+		if rows.Scan(&u) == nil {
+			muted[u] = true
+		}
+	}
+	rows.Close()
+	s.deliver(s.alerting(mates, muted), nil, n, false)
 }

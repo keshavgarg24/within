@@ -47,7 +47,7 @@ export default function NewChat() {
           <Pressable
             key={p.id}
             onPress={() => (group ? setPicked(on ? picked.filter((x) => x !== p.id) : [...picked, p.id]) : open([p.id]))}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: on ? t.primarySoft : t.surface, borderWidth: 1, borderColor: on ? t.primary : t.border }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: on ? t.primarySoft : t.surface, borderWidth: 1, borderColor: on ? t.accent : t.border }}
           >
             <Avatar name={p.display_name} avatarKey={p.avatar_key} size={44} />
             <View style={{ flex: 1 }}>

@@ -1,4 +1,5 @@
 import '@/lib/tracking'; // registers the background location task at startup
+import '@/lib/push'; // registers the silent-push task at startup
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -32,15 +33,22 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Protected guard={status === 'signedIn'}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="member/[id]" />
+            <Stack.Screen name="drive" />
             <Stack.Screen name="circle/[id]" />
             <Stack.Screen name="chat/[id]" />
             <Stack.Screen name="post/[id]" />
-            <Stack.Screen name="new-chat" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="compose" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="settings" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="friends" />
-            <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
             <Stack.Screen name="contacts" />
+            <Stack.Screen name="join" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="place" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="journey" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="new-chat" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="compose" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="sos" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
             <Stack.Screen name="story" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           </Stack.Protected>
           <Stack.Protected guard={status === 'signedOut'}>

@@ -17,7 +17,10 @@ type placeDTO struct {
 	Lng       float64   `json:"lng"`
 	Radius    float32   `json:"radius"`
 	CreatedBy uuid.UUID `json:"created_by"`
+	Icon      string    `json:"icon"`
 }
+
+var placeIcons = map[string]bool{"pin": true, "home": true, "work": true, "school": true, "gym": true, "shop": true, "park": true, "food": true}
 
 func validPlace(p *placeDTO) error {
 	p.Name = clip(p.Name, 60)
@@ -29,6 +32,9 @@ func validPlace(p *placeDTO) error {
 	}
 	if p.Radius < 25 || p.Radius > 5000 {
 		return bad("radius must be 25-5000 metres")
+	}
+	if !placeIcons[p.Icon] {
+		p.Icon = "pin"
 	}
 	return nil
 }
@@ -54,8 +60,8 @@ func (s *Server) createPlace(w http.ResponseWriter, r *http.Request) error {
 		return bad("place limit reached")
 	}
 	p.ID, p.CircleID, p.CreatedBy = uuid.New(), cid, userID(r)
-	if _, err := s.DB.Exec(r.Context(), `INSERT INTO places(id,circle_id,name,lat,lng,radius,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		p.ID, cid, p.Name, p.Lat, p.Lng, p.Radius, p.CreatedBy); err != nil {
+	if _, err := s.DB.Exec(r.Context(), `INSERT INTO places(id,circle_id,name,lat,lng,radius,created_by,icon) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		p.ID, cid, p.Name, p.Lat, p.Lng, p.Radius, p.CreatedBy, p.Icon); err != nil {
 		return err
 	}
 	s.placesChanged(r, cid)
@@ -88,7 +94,7 @@ func (s *Server) listPlaces(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.memberRole(r.Context(), cid, userID(r)); err != nil {
 		return err
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT id,circle_id,name,lat,lng,radius,created_by FROM places WHERE circle_id=$1 ORDER BY created_at`, cid)
+	rows, err := s.DB.Query(r.Context(), `SELECT id,circle_id,name,lat,lng,radius,created_by,icon FROM places WHERE circle_id=$1 ORDER BY created_at`, cid)
 	if err != nil {
 		return err
 	}
@@ -96,7 +102,7 @@ func (s *Server) listPlaces(w http.ResponseWriter, r *http.Request) error {
 	out := []placeDTO{}
 	for rows.Next() {
 		var p placeDTO
-		if err := rows.Scan(&p.ID, &p.CircleID, &p.Name, &p.Lat, &p.Lng, &p.Radius, &p.CreatedBy); err != nil {
+		if err := rows.Scan(&p.ID, &p.CircleID, &p.Name, &p.Lat, &p.Lng, &p.Radius, &p.CreatedBy, &p.Icon); err != nil {
 			return err
 		}
 		out = append(out, p)
@@ -138,7 +144,7 @@ func (s *Server) updatePlace(w http.ResponseWriter, r *http.Request) error {
 	if err := validPlace(&in); err != nil {
 		return err
 	}
-	if _, err := s.DB.Exec(r.Context(), `UPDATE places SET name=$2,lat=$3,lng=$4,radius=$5 WHERE id=$1`, p.ID, in.Name, in.Lat, in.Lng, in.Radius); err != nil {
+	if _, err := s.DB.Exec(r.Context(), `UPDATE places SET name=$2,lat=$3,lng=$4,radius=$5,icon=$6 WHERE id=$1`, p.ID, in.Name, in.Lat, in.Lng, in.Radius, in.Icon); err != nil {
 		return err
 	}
 	// Moving or resizing a place invalidates remembered inside/outside state.

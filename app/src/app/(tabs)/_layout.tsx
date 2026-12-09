@@ -1,14 +1,24 @@
-import { Tabs } from 'expo-router';
-import { FloatingTabBar } from '@/components/FloatingTabBar';
+import { NativeTabs } from 'expo-router/native-tabs';
+import { useTheme } from '@/theme';
 
+/** System tab bar: Liquid Glass on iOS 26+, Material on Android. */
 export default function TabsLayout() {
+  const t = useTheme();
+  const tabs = [
+    ['index', 'Circles', 'mappin.circle.fill', 'location_on'],
+    ['driving', 'Driving', 'car.fill', 'directions_car'],
+    ['safety', 'Safety', 'shield.lefthalf.filled', 'shield'],
+    ['chat', 'Chat', 'bubble.left.and.bubble.right.fill', 'chat'],
+    ['feed', 'Feed', 'photo.stack.fill', 'photo_library'],
+  ] as const;
   return (
-    <Tabs tabBar={(props) => <FloatingTabBar {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="index" options={{ title: 'Map' }} />
-      <Tabs.Screen name="family" options={{ title: 'Family' }} />
-      <Tabs.Screen name="chat" options={{ title: 'Chat' }} />
-      <Tabs.Screen name="feed" options={{ title: 'Feed' }} />
-      <Tabs.Screen name="me" options={{ title: 'Me' }} />
-    </Tabs>
+    <NativeTabs tintColor={t.accent} minimizeBehavior="never">
+      {tabs.map(([name, label, sf, md]) => (
+        <NativeTabs.Trigger key={name} name={name} disableAutomaticContentInsets={name === 'index'}>
+          <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={sf} md={md} />
+        </NativeTabs.Trigger>
+      ))}
+    </NativeTabs>
   );
 }

@@ -37,7 +37,7 @@ func (s *Server) postLocation(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]int{"accepted": n})
+	writeJSON(w, 200, map[string]any{"accepted": n, "watched": s.isWatched(userID(r))})
 	return nil
 }
 
@@ -86,11 +86,11 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	b := &pgx.Batch{}
 	for _, p := range pts {
 		// shared_with is computed by the database in the same statement, from the live sharing state: no cache, no race.
-		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity,shared_with)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-			       ARRAY(SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing))
+		b.Queue(`INSERT INTO locations(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity,phone_use,shared_with)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+			       ARRAY(SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing AND (bubble_until IS NULL OR bubble_until <= now())))
 			ON CONFLICT DO NOTHING`,
-			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity)
+			uid, p.TS, p.Lat, p.Lng, p.Accuracy, p.Speed, p.Heading, p.Battery, p.Charging, p.Activity, p.PhoneUse)
 	}
 	var fresh bool
 	var prevTS *time.Time
@@ -98,10 +98,19 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	var prevChg *bool
 	b.Queue(`WITH prev AS (SELECT ts,battery,charging FROM last_location WHERE user_id=$1),
 		up AS (
-		  INSERT INTO last_location(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity)
-		  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		  INSERT INTO last_location(user_id,ts,lat,lng,accuracy,speed,heading,battery,charging,activity,stay_since,stay_lat,stay_lng)
+		  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$2,$3,$4)
 		  ON CONFLICT (user_id) DO UPDATE SET ts=EXCLUDED.ts,lat=EXCLUDED.lat,lng=EXCLUDED.lng,accuracy=EXCLUDED.accuracy,
-		    speed=EXCLUDED.speed,heading=EXCLUDED.heading,battery=EXCLUDED.battery,charging=EXCLUDED.charging,activity=EXCLUDED.activity
+		    speed=EXCLUDED.speed,heading=EXCLUDED.heading,battery=EXCLUDED.battery,charging=EXCLUDED.charging,activity=EXCLUDED.activity,
+		    stay_since=CASE WHEN (last_location.stay_lat IS NULL OR (EXCLUDED.accuracy <= 100 AND
+		        111320 * sqrt(power(EXCLUDED.lat - last_location.stay_lat, 2) +
+		          power((EXCLUDED.lng - last_location.stay_lng) * cos(radians(EXCLUDED.lat)), 2)) > 150)) THEN EXCLUDED.ts ELSE last_location.stay_since END,
+		    stay_lat=CASE WHEN (last_location.stay_lat IS NULL OR (EXCLUDED.accuracy <= 100 AND
+		        111320 * sqrt(power(EXCLUDED.lat - last_location.stay_lat, 2) +
+		          power((EXCLUDED.lng - last_location.stay_lng) * cos(radians(EXCLUDED.lat)), 2)) > 150)) THEN EXCLUDED.lat ELSE last_location.stay_lat END,
+		    stay_lng=CASE WHEN (last_location.stay_lat IS NULL OR (EXCLUDED.accuracy <= 100 AND
+		        111320 * sqrt(power(EXCLUDED.lat - last_location.stay_lat, 2) +
+		          power((EXCLUDED.lng - last_location.stay_lng) * cos(radians(EXCLUDED.lat)), 2)) > 150)) THEN EXCLUDED.lng ELSE last_location.stay_lng END
 		  WHERE last_location.ts < EXCLUDED.ts
 		  RETURNING 1)
 		SELECT (SELECT count(*) FROM up) > 0, (SELECT ts FROM prev), (SELECT battery FROM prev), (SELECT charging FROM prev)`,
@@ -126,6 +135,7 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	}
 
 	s.deliver(mates, &frame{T: "loc", U: &uid, D: last}, nil, false)
+	s.advanceJourney(ctx, uid, last)
 
 	if err := s.evalGeofences(ctx, uid, last); err != nil {
 		return 0, err
@@ -177,7 +187,8 @@ func (s *Server) geofencePlaces(ctx context.Context, uid uuid.UUID) ([]gfPlace, 
 		return out, nil
 	}
 	rows, err := s.DB.Query(ctx, `SELECT pl.id, pl.circle_id, pl.name, pl.lat, pl.lng, pl.radius
-		FROM places pl JOIN circle_members cm ON cm.circle_id=pl.circle_id AND cm.user_id=$1 AND cm.sharing`, uid)
+		FROM places pl JOIN circle_members cm ON cm.circle_id=pl.circle_id AND cm.user_id=$1 AND cm.sharing
+		AND (cm.bubble_until IS NULL OR cm.bubble_until <= now())`, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -252,9 +263,9 @@ func (s *Server) evalGeofences(ctx context.Context, uid uuid.UUID, p pointDTO) e
 		if now {
 			kind, verb = "arrive", "arrived at"
 		}
-		s.announce(ctx, x.Circle, uid, kind, map[string]any{"place_id": x.ID, "place": x.Name},
+		s.announcePlace(ctx, x.Circle, uid, kind, map[string]any{"place_id": x.ID, "place": x.Name},
 			&push.Notification{Title: who, Body: verb + " " + x.Name, Thread: "place:" + x.ID.String(),
-				Data: map[string]string{"type": kind, "user_id": uid.String(), "circle_id": x.Circle.String()}}, false)
+				Data: map[string]string{"type": kind, "user_id": uid.String(), "circle_id": x.Circle.String()}})
 	}
 	return nil
 }
@@ -316,16 +327,20 @@ func (s *Server) loadHistory(r *http.Request) ([]pointDTO, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The user always sees their own full history. Anyone else sees a point only if, in some circle they share with
-	// the target, the point was shared with that circle when stored, and it was stored after BOTH of them had
-	// joined it (so neither a late joiner nor a re-joiner sees earlier points).
-	rows, err := s.DB.Query(r.Context(), `SELECT l.ts,l.lat,l.lng,l.accuracy,l.speed,l.heading,l.battery,l.charging,l.activity FROM locations l
+	return s.historyFor(r.Context(), userID(r), target, from, to, 20000)
+}
+
+// historyFor is the only reader of stored points. The user always sees their own full history. Anyone else sees a
+// point only if, in some circle they share with the target, the point was shared with that circle when stored, and it
+// was stored after BOTH of them had joined it (so neither a late joiner nor a re-joiner sees earlier points).
+func (s *Server) historyFor(ctx context.Context, viewer, target uuid.UUID, from, to time.Time, limit int) ([]pointDTO, error) {
+	rows, err := s.DB.Query(ctx, `SELECT l.ts,l.lat,l.lng,l.accuracy,l.speed,l.heading,l.battery,l.charging,l.activity,l.phone_use FROM locations l
 		WHERE l.user_id=$1 AND l.ts>=$2 AND l.ts<$3
 		  AND ($4::uuid = $1 OR EXISTS (
 		        SELECT 1 FROM circle_members v JOIN circle_members t ON t.circle_id=v.circle_id
 		        WHERE v.user_id=$4 AND t.user_id=$1 AND t.sharing AND t.circle_id = ANY(l.shared_with)
 		          AND l.received_at >= GREATEST(v.joined_at, t.joined_at)))
-		ORDER BY l.ts LIMIT 20000`, target, from, to, userID(r))
+		ORDER BY l.ts LIMIT $5`, target, from, to, viewer, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +348,7 @@ func (s *Server) loadHistory(r *http.Request) ([]pointDTO, error) {
 	out := []pointDTO{}
 	for rows.Next() {
 		var p pointDTO
-		if err := rows.Scan(&p.TS, &p.Lat, &p.Lng, &p.Accuracy, &p.Speed, &p.Heading, &p.Battery, &p.Charging, &p.Activity); err != nil {
+		if err := rows.Scan(&p.TS, &p.Lat, &p.Lng, &p.Accuracy, &p.Speed, &p.Heading, &p.Battery, &p.Charging, &p.Activity, &p.PhoneUse); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

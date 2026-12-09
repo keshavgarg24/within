@@ -38,7 +38,7 @@ export function Toasts() {
               elevation: 10,
             }}
           >
-            <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: x.tone === 'danger' ? '#ffffff30' : t.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: x.tone === 'danger' ? '#ffffff30' : t.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name={(x.icon as IconName) ?? 'notifications'} size={20} color={x.tone === 'danger' ? '#fff' : t.accent} />
             </View>
             <View style={{ flex: 1 }}>

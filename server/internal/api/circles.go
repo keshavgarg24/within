@@ -202,6 +202,7 @@ type pointDTO struct {
 	Battery  int16     `json:"battery"`
 	Charging bool      `json:"charging"`
 	Activity string    `json:"activity"`
+	PhoneUse bool      `json:"phone_use,omitempty"`
 }
 
 type memberDTO struct {
@@ -211,6 +212,16 @@ type memberDTO struct {
 	Sharing  bool      `json:"sharing"`
 	Online   bool      `json:"online"`
 	Location *pointDTO `json:"location"` // null when the member has paused sharing or has no fix yet
+	// Since is when the member arrived where they are now; Place is the saved place they are in.
+	Since       *time.Time `json:"since"`
+	Place       *placeRef  `json:"place"`
+	PlaceAlerts bool       `json:"place_alerts"`
+	Bubble      *bubbleDTO `json:"bubble"`
+}
+
+type bubbleDTO struct {
+	Until  time.Time `json:"until"`
+	Radius float32   `json:"radius"`
 }
 
 func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
@@ -222,9 +233,14 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	rows, err := s.DB.Query(r.Context(), `SELECT u.id,u.username,u.display_name,u.bio,u.status,u.avatar_key, cm.role, cm.label, cm.sharing,
-		l.ts,l.lat,l.lng,l.accuracy,l.speed,l.heading,l.battery,l.charging,l.activity
+		l.ts,l.lat,l.lng,l.accuracy,l.speed,l.heading,l.battery,l.charging,l.activity,
+		CASE WHEN l.stay_since IS NOT NULL THEN
+		  CASE WHEN u.id=$2 THEN l.stay_since ELSE GREATEST(l.stay_since, cm.joined_at, v.joined_at) END END,
+		NOT EXISTS(SELECT 1 FROM alert_mutes am WHERE am.viewer_id=$2 AND am.target_id=u.id),
+		CASE WHEN cm.bubble_until > now() THEN cm.bubble_until END, cm.bubble_lat, cm.bubble_lng, cm.bubble_radius, u.phone
 		FROM circle_members cm JOIN users u ON u.id=cm.user_id LEFT JOIN last_location l ON l.user_id=u.id
-		WHERE cm.circle_id=$1 ORDER BY cm.joined_at`, cid)
+		JOIN circle_members v ON v.circle_id=cm.circle_id AND v.user_id=$2
+		WHERE cm.circle_id=$1 ORDER BY cm.joined_at`, cid, userID(r))
 	if err != nil {
 		return err
 	}
@@ -239,13 +255,26 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 		var bat *int16
 		var chg *bool
 		var act *string
+		var since, bUntil *time.Time
+		var bLat, bLng *float64
+		var bRad *float32
 		if err := rows.Scan(&m.User.ID, &m.User.Username, &m.User.DisplayName, &m.User.Bio, &m.User.Status, &m.User.AvatarKey,
-			&m.Role, &m.Label, &m.Sharing, &ts, &lat, &lng, &acc, &sp, &hd, &bat, &chg, &act); err != nil {
+			&m.Role, &m.Label, &m.Sharing, &ts, &lat, &lng, &acc, &sp, &hd, &bat, &chg, &act,
+			&since, &m.PlaceAlerts, &bUntil, &bLat, &bLng, &bRad, &m.User.Phone); err != nil {
 			return err
 		}
 		if m.Sharing && ts != nil {
 			p = pointDTO{TS: *ts, Lat: *lat, Lng: *lng, Accuracy: *acc, Speed: *sp, Heading: *hd, Battery: *bat, Charging: *chg, Activity: *act}
 			m.Location = &p
+			m.Since = since
+		}
+		if bUntil != nil {
+			m.Bubble = &bubbleDTO{Until: *bUntil, Radius: *bRad}
+			// Others see only the bubble: its centre and size, never the live fix.
+			if m.Location != nil && m.User.ID != userID(r) {
+				m.Location = &pointDTO{TS: p.TS, Lat: *bLat, Lng: *bLng, Accuracy: *bRad, Battery: p.Battery, Charging: p.Charging}
+				m.Since = nil
+			}
 		}
 		out = append(out, m)
 	}
@@ -257,8 +286,15 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 		uids[i] = out[i].User.ID
 	}
 	online := s.onlineMap(uids)
+	places, err := s.visiblePlaces(r.Context(), userID(r), userID(r))
+	if err != nil {
+		return err
+	}
 	for i := range out {
 		out[i].Online = online[out[i].User.ID]
+		if l := out[i].Location; l != nil && (out[i].Bubble == nil || out[i].User.ID == userID(r)) {
+			out[i].Place = placeAt(places, l.Lat, l.Lng)
+		}
 	}
 	writeJSON(w, 200, out)
 	return nil
@@ -346,6 +382,9 @@ func (s *Server) leaveCircle(ctx context.Context, cid, user uuid.UUID) error {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM room_members WHERE user_id=$2 AND room_id IN (SELECT id FROM rooms WHERE circle_id=$1)`, cid, user); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE journeys SET ended_at=now() WHERE circle_id=$1 AND user_id=$2 AND ended_at IS NULL`, cid, user); err != nil {
 		return err
 	}
 	var left, admins int
