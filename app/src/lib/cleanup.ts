@@ -1,0 +1,22 @@
+import { Image } from 'expo-image';
+import { clearMediaCache } from './api';
+import { googleSignOut } from './google';
+import { unregisterPush } from './push';
+import { revokeSiri, updateWidget } from './system';
+import { stopTracking } from './tracking';
+
+/**
+ * Everything that must stop or be forgotten when a person signs out (or the server locks the account):
+ * location tracking, push registration, Siri access, the home screen widget and every cached picture.
+ * Nothing about the person stays on the phone except what iOS needs to show the empty widget.
+ */
+export async function wipeLocalSession() {
+  await stopTracking().catch(() => {});
+  await unregisterPush().catch(() => {});
+  await revokeSiri().catch(() => {});
+  await googleSignOut();
+  updateWidget({ circle: '', people: [] });
+  clearMediaCache();
+  Image.clearMemoryCache().catch(() => {});
+  Image.clearDiskCache().catch(() => {});
+}

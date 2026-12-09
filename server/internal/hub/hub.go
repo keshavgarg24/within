@@ -11,13 +11,15 @@ import (
 // Client is one live connection.
 type Client struct {
 	UserID uuid.UUID
+	SID    uuid.UUID
 	Send   chan []byte
 	fg     atomic.Bool
 	kick   func()
 }
 
-func NewClient(user uuid.UUID, kick func()) *Client {
-	return &Client{UserID: user, Send: make(chan []byte, 128), kick: kick}
+// NewClient makes a connection record. sid is the session that opened it, so revoking that session can close it.
+func NewClient(user, sid uuid.UUID, kick func()) *Client {
+	return &Client{UserID: user, SID: sid, Send: make(chan []byte, 128), kick: kick}
 }
 
 func (c *Client) IsForeground() bool { return c.fg.Load() }
@@ -106,4 +108,34 @@ func (h *Hub) Connections() int {
 		n += len(set)
 	}
 	return n
+}
+
+// KickUser closes every connection of a person (suspension, deletion request, password reset).
+func (h *Hub) KickUser(u uuid.UUID) {
+	h.mu.RLock()
+	var cs []*Client
+	for c := range h.byUser[u] {
+		cs = append(cs, c)
+	}
+	h.mu.RUnlock()
+	for _, c := range cs {
+		c.kick()
+	}
+}
+
+// KickSession closes the connections opened by one session (sign-out or revoking a device).
+func (h *Hub) KickSession(sid uuid.UUID) {
+	h.mu.RLock()
+	var cs []*Client
+	for _, set := range h.byUser {
+		for c := range set {
+			if c.SID == sid {
+				cs = append(cs, c)
+			}
+		}
+	}
+	h.mu.RUnlock()
+	for _, c := range cs {
+		c.kick()
+	}
 }

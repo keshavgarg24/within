@@ -907,3 +907,32 @@ func TestLinkingGoogleNeedsThePassword(t *testing.T) {
 		t.Fatal("the owner was not told")
 	}
 }
+
+// Review fix: an open socket is closed when its session is revoked or the account is locked.
+func TestSocketsCloseWhenTheSessionEnds(t *testing.T) {
+	e := newEnv(t)
+	a, _, _ := family(t, e)
+	boss := e.register("sockboss")
+	e.makeAdmin(boss)
+	closed := func(c interface {
+		Read(ctx context.Context) (int, []byte, error)
+	}) bool { return false }
+	_ = closed
+	ws := e.dialWS(a.access)
+	defer ws.CloseNow()
+	a.mustCall("POST", "/v1/auth/logout", nil, 204, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, _, err := ws.Read(ctx); err == nil || ctx.Err() != nil {
+		t.Fatalf("the socket stayed open after sign-out: %v", err)
+	}
+	b := e.register("sockb")
+	ws2 := e.dialWS(b.access)
+	defer ws2.CloseNow()
+	boss.mustCall("POST", "/v1/admin/users/"+b.id.String()+"/suspend", map[string]any{"reason": "x"}, 204, nil)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel2()
+	if _, _, err := ws2.Read(ctx2); err == nil || ctx2.Err() != nil {
+		t.Fatalf("the socket stayed open after suspension: %v", err)
+	}
+}

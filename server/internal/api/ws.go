@@ -39,7 +39,8 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 
 	cctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := hub.NewClient(uid, cancel)
+	sid := ctx.Value(keySession).(uuid.UUID)
+	c := hub.NewClient(uid, sid, cancel)
 	connID := uuid.NewString()
 	first := s.Hub.Add(c)
 	s.connAlive(uid, connID, false)
@@ -69,6 +70,10 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			case <-t.C:
+				// A socket must not outlive its session: another server may have revoked it, or the account was locked.
+				if !s.sessionIsFull(cctx, sid) {
+					return
+				}
 				s.connAlive(uid, connID, c.IsForeground())
 				pctx, pc := context.WithTimeout(cctx, 10*time.Second)
 				err := conn.Ping(pctx)
@@ -190,4 +195,12 @@ func (s *Server) presence(ctx context.Context, uid uuid.UUID, online bool) {
 		return
 	}
 	s.deliver(mates, &frame{T: "presence", U: &uid, D: map[string]any{"online": online, "at": time.Now().UTC()}}, nil, false)
+}
+
+// sessionIsFull re-checks that a session is still alive, full-scope and belongs to an account in good standing.
+func (s *Server) sessionIsFull(ctx context.Context, sid uuid.UUID) bool {
+	var ok bool
+	err := s.DB.QueryRow(ctx, `SELECT NOT s.revoked AND s.expires_at > now() AND s.scope='full' AND u.deletion_due_at IS NULL AND u.suspended_at IS NULL
+		FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1`, sid).Scan(&ok)
+	return err == nil && ok
 }

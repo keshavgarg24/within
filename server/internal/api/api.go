@@ -274,6 +274,7 @@ func (s *Server) touch(uid uuid.UUID) {
 
 // forgetUserSessions drops every cached session of a person (after a suspension, deletion request or role change).
 func (s *Server) forgetUserSessions(ctx context.Context, uid uuid.UUID) {
+	s.Hub.KickUser(uid)
 	rows, err := s.DB.Query(ctx, `SELECT id FROM sessions WHERE user_id=$1`, uid)
 	if err != nil {
 		return

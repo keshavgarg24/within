@@ -1,6 +1,20 @@
 // Shapes returned by the Within server (see server/README.md).
 export type Person = { id: string; username: string; display_name: string; avatar_key: string | null; status?: string };
-export type Me = Person & { email?: string; phone?: string; bio: string; status: string; discoverable?: boolean };
+export type Me = Person & {
+  email?: string;
+  phone?: string;
+  bio: string;
+  status: string;
+  status_emoji?: string;
+  discoverable?: boolean;
+  email_verified?: boolean;
+  has_password?: boolean;
+  google_linked?: boolean;
+  is_admin?: boolean;
+  deletion_due_at?: string | null;
+  timezone?: string;
+  created_at?: string;
+};
 
 export type Point = {
   ts: string;
@@ -24,6 +38,17 @@ export type Circle = {
   sharing: boolean;
   members: number;
   room_id: string;
+  description: string;
+  emoji: string;
+  owner_id: string;
+  pending_requests?: number;
+  settings: {
+    join_approval: boolean;
+    members_add_places: boolean;
+    reports_visible_to: 'members' | 'admins';
+    speed_alert_kmh: number | null;
+    invite_expires_at?: string;
+  };
 };
 
 export type Member = {
@@ -39,6 +64,21 @@ export type Member = {
   bubble: { until: string; radius: number } | null;
 };
 
+export type Meetup = {
+  id: string;
+  circle_id: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  expires_at: string;
+  created_by: string | null;
+  people?: { user_id: string; arrived: boolean; hidden?: boolean; distance_m: number; eta_s: number; source: string; arrived_at?: string }[];
+};
+export type LimitItem = { kind: 'circles' | 'members' | 'places' | 'pets'; label: string; limit: number; used: number; cap: number; pending: { id: string; requested: number; created_at: string } | null };
+export type ShareLink = { id: string; label: string; show_battery: boolean; expires_at: string; views: number; last_view_at: string | null; url?: string };
+export type PlaceHit = { name: string; subtitle: string; lat: number; lng: number; kind: string; source: 'saved' | 'osm' | 'apple' };
+
 export type PlaceRef = { id: string; name: string; icon: string };
 
 export type Place = { id: string; circle_id: string; name: string; lat: number; lng: number; radius: number; created_by: string; icon: string };
@@ -47,6 +87,9 @@ export type CircleEvent = { id: number; user_id: string; kind: string; data: Rec
 
 export type Room = {
   id: string;
+  pinned?: boolean;
+  muted_until?: string | null;
+  avatar_key?: string | null;
   kind: 'dm' | 'group' | 'circle';
   name: string;
   circle_id: string | null;
@@ -116,3 +159,4 @@ export type MemberDriving = { user_id: string; week: DriveStats; previous: Drive
 export type Pet = { id: string; circle_id: string; name: string; species: string; care: { id: number; user_id: string; kind: string; note: string; created_at: string }[] };
 export type Gathering = { id: string; circle_id: string; title: string; place: string; starts_at: string; created_by: string };
 export type Journey = { id: string; user_id: string; circle_id: string; name: string; lat: number; lng: number; total_m: number; eta_at: string | null; started_at: string };
+export type SessionInfo = { id: string; device_name: string; created_at: string; last_used_at: string; current?: boolean };

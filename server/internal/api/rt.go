@@ -61,6 +61,7 @@ func (s *Server) storeSessionState(sid uuid.UUID, st authState) {
 }
 
 func (s *Server) forgetSession(sid uuid.UUID) {
+	s.Hub.KickSession(sid)
 	ctx, cancel := rctx()
 	defer cancel()
 	s.Redis.Del(ctx, "sess:"+sid.String())
