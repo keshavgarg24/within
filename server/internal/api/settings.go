@@ -41,9 +41,9 @@ var prefCatalog = []prefDTO{
 	{Category: "driving", Title: "Driving", Description: "Drives starting and ending, fast driving, weekly reports.", CanPush: true},
 	{Category: "messages", Title: "Messages", Description: "New messages and reactions.", CanPush: true},
 	{Category: "social", Title: "Friends and feed", Description: "Friend requests, likes, comments and story reactions.", CanPush: true},
-	{Category: "circle", Title: "Circle activity", Description: "People joining, journeys, events, lists and pets.", CanPush: true},
+	{Category: "circle", Title: "Space activity", Description: "People joining, journeys, events, lists and pets.", CanPush: true},
 	{Category: "reminders", Title: "Reminders", Description: "Upcoming events and other reminders.", CanPush: true},
-	{Category: "digest", Title: "Weekly digest", Description: "A summary of your week with your circles.", CanPush: true, CanEmail: true},
+	{Category: "digest", Title: "Weekly digest", Description: "A summary of your week with your spaces.", CanPush: true, CanEmail: true},
 	{Category: "announcements", Title: "News and tips", Description: "Product news and helpful tips.", CanPush: true, CanEmail: true},
 }
 
@@ -265,10 +265,16 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) error {
 		WHERE m.id > rm.last_read_id AND m.sender_id<>$1 AND (m.expires_at IS NULL OR m.expires_at>now())`, me).Scan(&rooms)
 	s.DB.QueryRow(r.Context(), `SELECT count(*) FROM circle_join_requests jr JOIN circle_members cm ON cm.circle_id=jr.circle_id AND cm.user_id=$1 AND cm.role='admin'`, me).Scan(&requests)
 	badge := s.badges(r.Context(), []uuid.UUID{me})[me]
+	flags := s.flagsFor(r.Context(), me, clip(r.Header.Get("X-Platform"), 16), clip(r.Header.Get("X-App-Version"), 24))
+	var season *seasonDTO
+	if flags["festival_themes"] {
+		season = s.activeSeason(r.Context(), time.Now())
+	}
 	writeJSON(w, 200, map[string]any{
 		"me": u, "circles": circles, "settings": s.loadSettings(r, me), "badge": badge,
 		"unread_notifications": unread, "unread_rooms": rooms, "join_requests": requests,
 		"server_time": time.Now().UTC(),
+		"flags":       flags, "season": season, "config": s.appConfig(r.Context()),
 	})
 	return nil
 }

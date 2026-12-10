@@ -106,13 +106,13 @@ func (s *Server) createPost(w http.ResponseWriter, r *http.Request) error {
 		in.CircleID = nil
 	case "circle":
 		if in.CircleID == nil {
-			return bad("circle_id is required for circle posts")
+			return bad("space_id is required for space posts")
 		}
 		if _, err := s.memberRole(r.Context(), *in.CircleID, me); err != nil {
 			return err
 		}
 	default:
-		return bad("visibility must be connections, circle or private")
+		return bad("visibility must be connections, space or private")
 	}
 	if !s.allow("post:"+me.String(), 60, time.Hour) {
 		return tooMany()

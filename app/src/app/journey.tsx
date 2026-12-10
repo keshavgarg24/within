@@ -63,7 +63,7 @@ export default function ShareJourney() {
     <ScreenFrame title="Where to?" modal keyboard>
       <Segmented<'journey' | 'safe_walk'> options={[{ id: 'journey', label: 'Share journey' }, { id: 'safe_walk', label: 'Safe walk' }]} value={mode} onChange={setMode} />
       <Text style={[type.small, { color: t.textDim, marginHorizontal: 4 }]}>
-        {mode === 'journey' ? 'Your circle sees your progress and when you arrive.' : 'Pick how long you need. If you have not arrived by then, your circle is alerted straight away.'}
+        {mode === 'journey' ? 'Your space sees your progress and when you arrive.' : 'Pick how long you need. If you have not arrived by then, your space is alerted straight away.'}
       </Text>
       {dest ? (
         <Card style={{ gap: 6 }}>
@@ -77,7 +77,7 @@ export default function ShareJourney() {
       )}
       {mode === 'safe_walk' && dest ? (
         <>
-          <Text style={[type.small, { color: t.textDim, marginLeft: 4 }]}>Alert my circle if I am not there within</Text>
+          <Text style={[type.small, { color: t.textDim, marginLeft: 4 }]}>Alert my space if I am not there within</Text>
           <Card style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {[15, 30, 45, 60, 90].map((m) => (
               <Chip key={m} label={`${m} min`} selected={deadline === m} onPress={() => setDeadline(m)} />

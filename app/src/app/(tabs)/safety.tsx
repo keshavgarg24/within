@@ -91,7 +91,7 @@ export default function Safety() {
           <SosButton size={76} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={[type.h1, { color: t.text }]}>Emergency</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Tap SOS to start a 10 second countdown. Your circles get your location when it ends.</Text>
+            <Text style={[type.small, { color: t.textDim }]}>Tap SOS to start a 10 second countdown. Your spaces get your location when it ends.</Text>
           </View>
         </Card>
 
@@ -99,7 +99,7 @@ export default function Safety() {
           <Card onPress={checkIn} style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
             <Ionicons name="checkmark-circle" size={30} color={t.success} />
             <Text style={[type.h2, { color: t.text }]}>I'm safe</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Check in with {circle?.name ?? 'your circle'}</Text>
+            <Text style={[type.small, { color: t.textDim }]}>Check in with {circle?.name ?? 'your space'}</Text>
           </Card>
           <Card onPress={() => router.push('/journey')} style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
             <Ionicons name="navigate-circle" size={30} color={t.accent} />
@@ -157,7 +157,7 @@ export default function Safety() {
         <Card style={{ gap: 12 }}>
           <Text style={[type.h2, { color: t.text }]}>Bubble</Text>
           <Text style={[type.small, { color: t.textDim }]}>
-            {mine?.bubble ? `Your circle sees only an area until ${clock(mine.bubble.until)}.` : 'Share only an approximate area for a while. SOS or a crash pops it.'}
+            {mine?.bubble ? `Your space sees only an area until ${clock(mine.bubble.until)}.` : 'Share only an approximate area for a while. SOS or a crash pops it.'}
           </Text>
           {mine?.bubble ? (
             <Button title="Pop my bubble" onPress={() => bubble(0)} />
@@ -186,15 +186,15 @@ export default function Safety() {
 
         <SectionTitle>Driving safety</SectionTitle>
         <Group>
-          <Row icon="car-sport" tint={t.success} title="Crash detection" subtitle="On while you drive. A 30 second countdown alerts your circles." right={<Ionicons name="checkmark-circle" size={28} color={t.success} />} />
-          <Row icon="speedometer" title="Speed alerts" subtitle={circle?.settings.speed_alert_kmh ? `Admins are told above ${circle.settings.speed_alert_kmh} km/h` : 'Circle admins can set one in circle settings'} onPress={circle ? () => router.push(`/circle/${circle.id}`) : undefined} />
+          <Row icon="car-sport" tint={t.success} title="Crash detection" subtitle="On while you drive. A 30 second countdown alerts your spaces." right={<Ionicons name="checkmark-circle" size={28} color={t.success} />} />
+          <Row icon="speedometer" title="Speed alerts" subtitle={circle?.settings.speed_alert_kmh ? `Admins are told above ${circle.settings.speed_alert_kmh} km/h` : 'Space admins can set one in space settings'} onPress={circle ? () => router.push(`/circle/${circle.id}`) : undefined} />
         </Group>
 
         <SectionTitle>Family safety assist</SectionTitle>
         <Group>
           <Row icon="call" title="Emergency contacts" subtitle={`${contacts.data?.length ?? 0} contacts added`} onPress={() => router.push('/contacts')} />
         </Group>
-        {!circle ? <Banner tone="info" title="Create a circle to use safety features" action="Create one" onAction={() => router.push('/join')} /> : null}
+        {!circle ? <Banner tone="info" title="Create a space to use safety features" action="Create one" onAction={() => router.push('/join')} /> : null}
       </ScrollView>
     </View>
   );

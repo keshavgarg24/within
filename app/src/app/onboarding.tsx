@@ -11,10 +11,10 @@ import { useAuth } from '@/store/auth';
 import { type, useTheme } from '@/theme';
 
 const STEPS: { art: ArtKind; title: string; body: string; action: string; skip?: string }[] = [
-  { art: 'circle', title: 'Your people, in one place', body: 'Create a circle for family or friends. Everyone sees where the others are, only with their say-so.', action: 'Continue' },
+  { art: 'circle', title: 'Your people, in one place', body: 'Create a space for family or friends. Everyone sees where the others are, only with their say-so.', action: 'Continue' },
   { art: 'place', title: 'Share your location', body: 'Choose "Always" and "Precise" so arrivals, trips and SOS work even when the app is closed. You can pause any time.', action: 'Allow location', skip: 'Not now' },
   { art: 'inbox', title: 'Stay in the loop', body: 'Get told when someone arrives, checks in or needs help. Emergency alerts always come through.', action: 'Allow notifications', skip: 'Not now' },
-  { art: 'success', title: "You're all set", body: 'Create your first circle or join one with a code.', action: 'Create or join a circle', skip: 'Maybe later' },
+  { art: 'success', title: "You're all set", body: 'Create your first space or join one with a code.', action: 'Create or join a space', skip: 'Maybe later' },
 ];
 
 export default function Onboarding() {

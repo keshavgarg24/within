@@ -30,11 +30,11 @@ const config: ExpoConfig = {
     },
     infoPlist: {
       UIBackgroundModes: ['location', 'remote-notification', 'fetch'],
-      NSLocationWhenInUseUsageDescription: 'Within shows where you are on the map for the people in your circles.',
+      NSLocationWhenInUseUsageDescription: 'Within shows where you are on the map for the people in your spaces.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
-        'Within shares your location with your circles in the background so they can see you are safe, and alerts them when you arrive or leave places.',
+        'Within shares your location with your spaces in the background so they can see you are safe, and alerts them when you arrive or leave places.',
       NSLocationAlwaysUsageDescription:
-        'Within shares your location with your circles in the background so they can see you are safe.',
+        'Within shares your location with your spaces in the background so they can see you are safe.',
       NSMotionUsageDescription: 'Within uses motion data to detect driving and to notice a possible crash.',
       NSCameraUsageDescription: 'Within uses the camera for snaps, stories and profile photos.',
       NSPhotoLibraryUsageDescription: 'Within lets you choose photos for posts, stories and your profile picture.',
@@ -45,7 +45,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: 'com.keshavgarg.within',
+    package: 'com.consumer.within',
     // Firebase config enables push on Android; the build works without it (no push).
     ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BRAND },
@@ -71,6 +71,17 @@ const config: ExpoConfig = {
     ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png' }],
     ['expo-local-authentication', { faceIDPermission: 'Within can ask for Face ID before opening, to keep your family\'s locations private.' }],
     ...googlePlugin,
+    [
+      'expo-alternate-app-icons',
+      ([
+        ['NewYear', 'new_year', '#1a1c52'],
+        ['Republic', 'republic', '#1c7a4a'],
+        ['Holi', 'holi', '#7a3fb8'],
+        ['Independence', 'independence', '#1c7a4a'],
+        ['Diwali', 'diwali', '#6b2410'],
+        ['Christmas', 'christmas', '#1f5a3b'],
+      ] as const).map(([name, file, bg]) => ({ name, ios: `./assets/icons/${file}-icon.png`, android: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: bg } })),
+    ],
     ['expo-image-picker', { photosPermission: false, cameraPermission: false }],
     '@maplibre/maplibre-react-native',
     'expo-app-intents',
@@ -84,7 +95,7 @@ const config: ExpoConfig = {
         widgets: [
           {
             name: 'FamilyWidget',
-            displayName: 'My circle',
+            displayName: 'My space',
             description: 'See where your people are.',
             ios: { supportedFamilies: ['systemSmall', 'systemMedium', 'accessoryRectangular', 'accessoryCircular', 'accessoryInline'] },
           },

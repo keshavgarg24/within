@@ -95,7 +95,7 @@ const CHANNELS: [string, string, string, Notifications.AndroidImportance][] = [
   ['driving', 'Driving', 'Drives and fast driving', Notifications.AndroidImportance.DEFAULT],
   ['messages', 'Messages', 'Chat messages and reactions', Notifications.AndroidImportance.HIGH],
   ['social', 'Friends and feed', 'Requests, likes and comments', Notifications.AndroidImportance.LOW],
-  ['circle', 'Circle activity', 'People joining, journeys, events and lists', Notifications.AndroidImportance.DEFAULT],
+  ['circle', 'Space activity', 'People joining, journeys, events and lists', Notifications.AndroidImportance.DEFAULT],
   ['reminders', 'Reminders', 'Upcoming events', Notifications.AndroidImportance.DEFAULT],
   ['digest', 'Weekly digest', 'Your week with Within', Notifications.AndroidImportance.LOW],
   ['announcements', 'News and tips', 'Product news', Notifications.AndroidImportance.LOW],

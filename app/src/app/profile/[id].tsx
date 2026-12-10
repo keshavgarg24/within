@@ -69,7 +69,7 @@ export default function ProfileScreen() {
           ) : null}
           {p.shared_circles?.length ? (
             <>
-              <SectionTitle>Circles you share</SectionTitle>
+              <SectionTitle>Spaces you share</SectionTitle>
               <Group>{p.shared_circles.map((c) => <Row key={c.id} title={`${c.emoji} ${c.name}`} onPress={() => router.push(`/circle/${c.id}`)} />)}</Group>
             </>
           ) : null}

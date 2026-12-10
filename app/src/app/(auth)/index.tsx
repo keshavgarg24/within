@@ -1,22 +1,39 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiveBackdrop } from '@/components/brand/LiveBackdrop';
-import { LogoMark } from '@/components/brand/LogoMark';
-import { Wordmark } from '@/components/brand/Wordmark';
+import { Emblem } from '@/components/brand/Emblem';
 import { GoogleButton } from '@/components/GoogleButton';
 import { friendly } from '@/lib/api';
 import { googleEnabled, googleIdToken } from '@/lib/google';
 import { useAuth } from '@/store/auth';
+import { useFlag } from '@/store/flags';
+
+const LINES = ['Know they got home.', 'Arrive safe, together.', 'Close, without hovering.', 'Private by design.'];
+
+/** One short line at a time, fading through. Text only. */
+function Tagline() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setI((v) => (v + 1) % LINES.length), 3200);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <Animated.Text key={i} entering={FadeIn.duration(900)} exiting={FadeOut.duration(500)} style={{ color: '#ffffffd9', fontSize: 19, textAlign: 'center', letterSpacing: 0.3, height: 28 }}>
+      {LINES[i]}
+    </Animated.Text>
+  );
+}
 
 export default function Welcome() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const signInWithGoogle = useAuth((s) => s.signInWithGoogle);
   const notice = useAuth((s) => s.notice);
+  const googleFlag = useFlag('google_signin');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -38,17 +55,14 @@ export default function Welcome() {
       <StatusBar style="light" />
       <LiveBackdrop />
       <View style={{ flex: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 26, justifyContent: 'space-between' }}>
-        <Animated.View entering={FadeInDown.duration(700)} style={{ alignItems: 'center', gap: 18, marginTop: 40 }}>
-          <LogoMark size={96} />
-          <Wordmark height={52} animated delay={250} />
-          <Text style={{ color: '#ffffffcc', fontSize: 17, textAlign: 'center', lineHeight: 24, maxWidth: 300 }}>
-            Know your people are safe. Live location, arrival alerts and a private chat, just for your circle.
-          </Text>
-        </Animated.View>
+        <View style={{ alignItems: 'center', gap: 26, marginTop: 70 }}>
+          <Emblem height={50} animated delay={150} />
+          <Tagline />
+        </View>
         <Animated.View entering={FadeInDown.delay(500).duration(700)} style={{ gap: 12 }}>
           {notice ? <Text style={{ color: '#ffd7de', textAlign: 'center', fontWeight: '600' }}>{notice}</Text> : null}
           {err ? <Text style={{ color: '#ffd7de', textAlign: 'center', fontWeight: '600' }}>{err}</Text> : null}
-          {googleEnabled ? <GoogleButton onPress={google} loading={busy} /> : null}
+          {googleEnabled && googleFlag ? <GoogleButton onPress={google} loading={busy} /> : null}
           <Pressable
             onPress={() => router.push('/sign-up')}
             accessibilityRole="button"

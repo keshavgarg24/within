@@ -1,7 +1,7 @@
 import AppIntents
 internal import ExpoAppIntents
 
-/// People in your circles; the app publishes the catalog from JavaScript.
+/// People in your spaces; the app publishes the catalog from JavaScript.
 struct PersonEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Person"
   static let defaultQuery = PersonQuery()

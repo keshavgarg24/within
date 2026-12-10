@@ -27,7 +27,7 @@ export default function Privacy() {
         <Row icon="search" title="Findable by username" subtitle="Others can find you to send a friend request" right={<Toggle value={me.discoverable ?? true} onChange={(v) => swallow(api.patch('/v1/me', { discoverable: v }).then(refreshMe))} />} />
       </Group>
       <SectionTitle>Who can send me friend requests</SectionTitle>
-      <Segmented<'everyone' | 'circles' | 'nobody'> options={[{ id: 'everyone', label: 'Everyone' }, { id: 'circles', label: 'My circles' }, { id: 'nobody', label: 'Nobody' }]} value={s.friend_requests} onChange={(v) => swallow(s.patch({ friend_requests: v }))} />
+      <Segmented<'everyone' | 'circles' | 'nobody'> options={[{ id: 'everyone', label: 'Everyone' }, { id: 'circles', label: 'My spaces' }, { id: 'nobody', label: 'Nobody' }]} value={s.friend_requests} onChange={(v) => swallow(s.patch({ friend_requests: v }))} />
       {lock.available ? (
         <Group>
           <Row icon="finger-print" title="Lock the app" subtitle="Ask for Face ID or your passcode when opening Within" right={<Toggle value={lock.enabled} onChange={(v) => void lock.setEnabled(v)} />} />

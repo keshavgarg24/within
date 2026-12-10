@@ -88,7 +88,7 @@ func (s *Server) patchCircle(w http.ResponseWriter, r *http.Request) error {
 		me := userID(r)
 		who := s.displayName(r.Context(), me)
 		s.announce(r.Context(), cid, me, "circle_update", map[string]any{"name": who, "circle_name": *in.Name},
-			pushNote(*in.Name, who+" renamed the circle", "circle:"+cid.String(), map[string]string{"type": "circle_update", "circle_id": cid.String()}), false)
+			pushNote(*in.Name, who+" renamed the space", "circle:"+cid.String(), map[string]string{"type": "circle_update", "circle_id": cid.String()}), false)
 	}
 	w.WriteHeader(204)
 	return nil
@@ -138,7 +138,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) error {
 	}
 	if target != me {
 		s.notifyUser(r.Context(), target, "removed", map[string]any{"circle": name, "circle_id": cid},
-			pushNote(name, "You were removed from this circle", "removed:"+cid.String(), map[string]string{"type": "removed", "circle_id": cid.String()}))
+			pushNote(name, "You were removed from this space", "removed:"+cid.String(), map[string]string{"type": "removed", "circle_id": cid.String()}))
 	}
 	w.WriteHeader(204)
 	return nil
@@ -164,7 +164,7 @@ func (s *Server) transferOwnership(w http.ResponseWriter, r *http.Request) error
 		return forbidden()
 	}
 	if _, err := s.memberRole(r.Context(), cid, in.UserID); err != nil || in.UserID == me {
-		return bad("choose another member of this circle")
+		return bad("choose another member of this space")
 	}
 	tx, err := s.DB.Begin(r.Context())
 	if err != nil {
@@ -183,7 +183,7 @@ func (s *Server) transferOwnership(w http.ResponseWriter, r *http.Request) error
 	var name string
 	s.DB.QueryRow(r.Context(), `SELECT name FROM circles WHERE id=$1`, cid).Scan(&name)
 	s.notifyUser(r.Context(), in.UserID, "role", map[string]any{"circle": name, "circle_id": cid, "role": "owner"},
-		pushNote(name, s.displayName(r.Context(), me)+" made you the owner of this circle", "role:"+cid.String(), map[string]string{"type": "role", "circle_id": cid.String()}))
+		pushNote(name, s.displayName(r.Context(), me)+" made you the owner of this space", "role:"+cid.String(), map[string]string{"type": "role", "circle_id": cid.String()}))
 	s.audit(r, &me, "circle_transferred", map[string]any{"circle": cid, "to": in.UserID})
 	w.WriteHeader(204)
 	return nil
@@ -226,9 +226,9 @@ func (s *Server) setMemberRole(w http.ResponseWriter, r *http.Request) error {
 	}
 	var name string
 	s.DB.QueryRow(r.Context(), `SELECT name FROM circles WHERE id=$1`, cid).Scan(&name)
-	body := "You are now an admin of this circle"
+	body := "You are now an admin of this space"
 	if in.Role == "member" {
-		body = "You are no longer an admin of this circle"
+		body = "You are no longer an admin of this space"
 	}
 	s.notifyUser(r.Context(), target, "role", map[string]any{"circle": name, "circle_id": cid, "role": in.Role},
 		pushNote(name, body, "role:"+cid.String(), map[string]string{"type": "role", "circle_id": cid.String()}))

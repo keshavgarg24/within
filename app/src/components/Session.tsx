@@ -12,7 +12,9 @@ import { realtime } from '@/lib/realtime';
 import { endActivity, provisionSiri, publishPeople, registerActivities, updateWidget } from '@/lib/system';
 import { currentPoint, onOwnPoint, reportDeviceState, sendPoints, startTracking, syncGeofences, watchFor } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
+import { useFlags } from '@/store/flags';
 import { useLive } from '@/store/live';
+import type { Season } from '@/store/season';
 import { useSettings } from '@/store/settings';
 import { useToasts } from '@/store/toasts';
 import { useUi } from '@/store/ui';
@@ -92,8 +94,8 @@ export function Session() {
           story_react: ['Story reaction', `${name} reacted ${d?.data?.emoji ?? ''} to your story`, 'happy'],
           limit: ['Limit request', String(d?.data?.status ? `Your request was ${d.data.status}` : 'About your limits'), 'speedometer'],
           broadcast: [String(d?.data?.title ?? 'Within'), String(d?.data?.body ?? ''), 'megaphone'],
-          role: ['Circle role', 'Your role in a circle changed', 'ribbon'],
-          removed: ['Removed from circle', String(d?.data?.circle ?? ''), 'exit'],
+          role: ['Space role', 'Your role in a space changed', 'ribbon'],
+          removed: ['Removed from space', String(d?.data?.circle ?? ''), 'exit'],
           join_approved: ['Join request', d?.data?.approved ? 'You were let in' : 'Your request was declined', 'people'],
           post_like: ['New like', `${name} liked your post`, 'heart'],
           post_comment: ['New comment', `${name}: ${d?.data?.body ?? ''}`, 'chatbubble'],
@@ -176,7 +178,8 @@ export function Session() {
 /** Keeps the home screen widget and Siri's list of people current. */
 async function refreshSystem(myId: string) {
   try {
-    const boot = await api.get<{ circles: Circle[]; unread_notifications: number; badge: number }>('/v1/bootstrap');
+    const boot = await api.get<{ circles: Circle[]; unread_notifications: number; badge: number; flags?: Record<string, boolean>; season?: Season | null; config?: Record<string, string> }>('/v1/bootstrap');
+    useFlags.getState().apply({ flags: boot.flags, season: boot.season, config: boot.config });
     useUi.getState().setUnread(boot.unread_notifications);
     syncBadge(boot.badge);
     const circles = boot.circles;

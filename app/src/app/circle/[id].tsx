@@ -34,27 +34,27 @@ export default function CircleDetail() {
       opts.push({ text: m.role === 'admin' ? 'Make a regular member' : 'Make an admin', onPress: () => api.put(`/v1/circles/${id}/members/${m.user.id}/role`, { role: m.role === 'admin' ? 'member' : 'admin' }).then(members.refetch).catch(() => {}) });
       if (isOwner) opts.push({ text: 'Make owner', onPress: () => Alert.alert('Hand over ownership?', `${m.user.display_name} becomes the owner.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Transfer', style: 'destructive', onPress: () => api.post(`/v1/circles/${id}/transfer`, { user_id: m.user.id }).then(reload).catch(() => {}) }]) });
       opts.push({ text: 'Remove and ban', style: 'destructive', onPress: () => api.del(`/v1/circles/${id}/members/${m.user.id}?ban=1`).then(members.refetch).catch(() => {}) });
-      opts.push({ text: 'Remove from circle', style: 'destructive', onPress: () => api.del(`/v1/circles/${id}/members/${m.user.id}`).then(members.refetch).catch(() => {}) });
+      opts.push({ text: 'Remove from space', style: 'destructive', onPress: () => api.del(`/v1/circles/${id}/members/${m.user.id}`).then(members.refetch).catch(() => {}) });
     }
     opts.push({ text: 'Cancel', style: 'cancel' });
     Alert.alert(m.user.display_name, undefined, opts);
   };
 
   const leave = () =>
-    Alert.alert('Leave circle?', 'You will stop seeing these people and they will stop seeing you.', [
+    Alert.alert('Leave space?', 'You will stop seeing these people and they will stop seeing you.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Leave', style: 'destructive', onPress: async () => { await api.del(`/v1/circles/${id}/members/${me.id}`); router.back(); } },
     ]);
 
   return (
-    <ScreenFrame title={circle ? `${circle.emoji ?? ''} ${circle.name}`.trim() : 'Circle'} refreshing={members.loading} onRefresh={reload}>
+    <ScreenFrame title={circle ? `${circle.emoji ?? ''} ${circle.name}`.trim() : 'Space'} refreshing={members.loading} onRefresh={reload}>
       {isAdmin && circle?.pending_requests ? <Banner tone="info" title={`${circle.pending_requests} waiting to join`} action="Review" onAction={() => router.push({ pathname: '/circle/requests', params: { id } })} /> : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button title="Invite" icon="person-add" variant="accent" size="md" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/circle/invite', params: { id } })} />
         <Button title="Chat" icon="chatbubble" variant="soft" size="md" style={{ flex: 1 }} onPress={() => circle && router.push(`/chat/${circle.room_id}`)} />
       </View>
       <Group>
-        <Row icon="eye" title="Share my location here" subtitle={circle?.sharing ? 'People in this circle can see you' : 'Paused: nobody here can see you'} right={<Toggle value={circle?.sharing ?? true} onChange={(v) => api.put(`/v1/circles/${id}/sharing`, { sharing: v }).then(reload)} />} />
+        <Row icon="eye" title="Share my location here" subtitle={circle?.sharing ? 'People in this space can see you' : 'Paused: nobody here can see you'} right={<Toggle value={circle?.sharing ?? true} onChange={(v) => api.put(`/v1/circles/${id}/sharing`, { sharing: v }).then(reload)} />} />
       </Group>
 
       <SectionTitle>{members.data?.length ?? 0} members</SectionTitle>
@@ -72,7 +72,7 @@ export default function CircleDetail() {
 
       {isAdmin && circle ? (
         <>
-          <SectionTitle>Circle rules</SectionTitle>
+          <SectionTitle>Space rules</SectionTitle>
           <Card style={{ gap: 10 }}>
             <TextField label="Name" value={name ?? circle.name} onChangeText={setName} maxLength={40} />
             {name !== null && name.trim() && name !== circle.name ? <Button title="Save name" variant="soft" size="md" onPress={() => patch({ name: name.trim() }).then(() => setName(null))} /> : null}
@@ -80,7 +80,7 @@ export default function CircleDetail() {
           <Group>
             <Row icon="shield-checkmark" title="Approve new members" subtitle="People with the code wait for an admin" right={<Toggle value={circle.settings.join_approval} onChange={(v) => patch({ join_approval: v })} />} />
             <Row icon="location" title="Members can add places" subtitle="Otherwise only admins can" right={<Toggle value={circle.settings.members_add_places} onChange={(v) => patch({ members_add_places: v })} />} />
-            <Row icon="stats-chart" title="Driving reports" subtitle={circle.settings.reports_visible_to === 'admins' ? 'Only admins see them' : 'Everyone in the circle sees them'} onPress={() => patch({ reports_visible_to: circle.settings.reports_visible_to === 'admins' ? 'members' : 'admins' })} />
+            <Row icon="stats-chart" title="Driving reports" subtitle={circle.settings.reports_visible_to === 'admins' ? 'Only admins see them' : 'Everyone in the space sees them'} onPress={() => patch({ reports_visible_to: circle.settings.reports_visible_to === 'admins' ? 'members' : 'admins' })} />
           </Group>
           <Card style={{ gap: 10 }}>
             <Text style={[type.h2, { color: t.text }]}>Speed alert</Text>
@@ -106,7 +106,7 @@ export default function CircleDetail() {
           return <Row key={e.id} title={text[e.kind] ?? `${who}: ${e.kind}`} subtitle={ago(e.created_at)} />;
         })}
       </Group>
-      <Button title="Leave circle" variant="outline" onPress={leave} />
+      <Button title="Leave space" variant="outline" onPress={leave} />
     </ScreenFrame>
   );
 }

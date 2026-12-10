@@ -17,10 +17,10 @@ type limitSpec struct {
 }
 
 var limitSpecs = []limitSpec{
-	{"circles", "Circles you own", 5, 25, "max_circles"},
-	{"members", "People per circle", 10, 100, "max_members"},
-	{"places", "Places per circle", 15, 200, "max_places"},
-	{"pets", "Pets per circle", 5, 50, "max_pets"},
+	{"circles", "Spaces you own", 5, 25, "max_circles"},
+	{"members", "People per space", 10, 100, "max_members"},
+	{"places", "Places per space", 15, 200, "max_places"},
+	{"pets", "Pets per space", 5, 50, "max_pets"},
 }
 
 func specFor(kind string) (limitSpec, bool) {

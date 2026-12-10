@@ -39,7 +39,7 @@ export function MapTypeSheet({ visible, onClose }: { visible: boolean; onClose()
         </View>
         <Text style={[type.h1, { color: t.text }]}>Map details</Text>
         {([
-          ['showPlaces', 'location', "Saved places", "Show your circle's places", true],
+          ['showPlaces', 'location', "Saved places", "Show your space's places", true],
           ['traffic', 'car', 'Traffic', 'Live traffic on roads (Apple Maps)', Platform.OS === 'ios'],
           ['buildings', 'business', '3D buildings', 'Raised buildings in cities', Platform.OS === 'ios'],
           ['pois', 'restaurant', 'Points of interest', 'Shops, food and landmarks', Platform.OS === 'ios'],

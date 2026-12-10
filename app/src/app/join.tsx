@@ -28,7 +28,7 @@ export default function CreateOrJoin() {
     setErr(null);
     try {
       const c = await api.post<Circle & { status?: string; circle_name?: string }>(path, body);
-      if (c.status === 'pending') return setPending(c.circle_name ?? 'the circle');
+      if (c.status === 'pending') return setPending(c.circle_name ?? 'the space');
       useUi.getState().setCircle(c.id);
       router.back();
     } catch (e) {
@@ -47,25 +47,25 @@ export default function CreateOrJoin() {
     );
 
   return (
-    <ScreenFrame title="Circles" modal keyboard>
+    <ScreenFrame title="Spaces" modal keyboard>
       <Segmented<'join' | 'create'> options={[{ id: 'join', label: 'Join' }, { id: 'create', label: 'Create' }]} value={mode} onChange={setMode} />
       {mode === 'join' ? (
         <Card style={{ gap: 14 }}>
           <Text style={[type.h2, { color: t.text }]}>Enter an invite code</Text>
           <TextField label="Invite code" value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} placeholder="8 characters" />
-          <Button title="Join circle" variant="accent" onPress={() => run('/v1/circles/join', { code: code.trim() })} loading={busy} disabled={code.trim().length < 6} />
+          <Button title="Join space" variant="accent" onPress={() => run('/v1/circles/join', { code: code.trim() })} loading={busy} disabled={code.trim().length < 6} />
         </Card>
       ) : (
         <Card style={{ gap: 14 }}>
-          <Text style={[type.h2, { color: t.text }]}>Who is this circle for?</Text>
+          <Text style={[type.h2, { color: t.text }]}>Who is this space for?</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['family', 'friends', 'other'] as const).map((k) => <Chip key={k} label={k[0]!.toUpperCase() + k.slice(1)} selected={kind === k} onPress={() => setKind(k)} />)}
           </View>
-          <TextField label="Circle name" value={name} onChangeText={setName} placeholder="Pick a name or write your own" maxLength={40} />
+          <TextField label="Space name" value={name} onChangeText={setName} placeholder="Pick a name or write your own" maxLength={40} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {ideas.map((n) => <Chip key={n} label={n} selected={name === n} onPress={() => setName(n)} />)}
           </View>
-          <Button title="Create circle" variant="accent" onPress={() => run('/v1/circles', { name: name.trim(), kind })} loading={busy} disabled={!name.trim()} />
+          <Button title="Create space" variant="accent" onPress={() => run('/v1/circles', { name: name.trim(), kind })} loading={busy} disabled={!name.trim()} />
         </Card>
       )}
       {err ? <Banner tone="danger" title={err} /> : null}

@@ -63,10 +63,10 @@ export default function Sos() {
       <View style={{ alignItems: 'center', gap: 16 }}>
         <Ionicons name="warning" size={56} color="#fff" />
         <Text style={{ color: '#fff', fontSize: 30, fontWeight: '900', textAlign: 'center' }}>
-          {state === 'sent' ? 'Your circles are alerted' : state === 'failed' ? 'Could not send' : crash ? 'Are you OK?' : 'Sending SOS'}
+          {state === 'sent' ? 'Your spaces are alerted' : state === 'failed' ? 'Could not send' : crash ? 'Are you OK?' : 'Sending SOS'}
         </Text>
         <Text style={{ color: '#ffffffdd', fontSize: 17, textAlign: 'center' }}>
-          {state === 'sent' ? 'They received your location.' : state === 'failed' ? 'Check your connection, or call for help below.' : 'Your circles get your location when the timer ends.'}
+          {state === 'sent' ? 'They received your location.' : state === 'failed' ? 'Check your connection, or call for help below.' : 'Your spaces get your location when the timer ends.'}
         </Text>
         {state === 'counting' ? <Text style={{ color: '#fff', fontSize: 110, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{left}</Text> : null}
       </View>

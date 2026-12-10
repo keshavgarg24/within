@@ -202,7 +202,7 @@ func (s *Server) addItem(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.AssignedTo != nil {
 		if _, err := s.memberRole(r.Context(), cid, *in.AssignedTo); err != nil {
-			return bad("assignee must be a circle member")
+			return bad("assignee must be a space member")
 		}
 	}
 	var n int
@@ -250,7 +250,7 @@ func (s *Server) patchItem(w http.ResponseWriter, r *http.Request) error {
 				return bad("bad assigned_to")
 			}
 			if _, err := s.memberRole(r.Context(), cid, a); err != nil {
-				return bad("assignee must be a circle member")
+				return bad("assignee must be a space member")
 			}
 			assign = &a
 		}

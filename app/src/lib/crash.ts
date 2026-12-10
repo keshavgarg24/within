@@ -16,7 +16,7 @@ export function crashSuspected(speed: number) {
   if (pending) return;
   listeners.forEach((f) => f(true));
   Notifications.scheduleNotificationAsync({
-    content: { title: 'Are you OK?', body: `Possible crash. Your circle is alerted in ${CRASH_SECONDS} seconds unless you cancel.`, sound: true, data: { type: 'crash_check' } },
+    content: { title: 'Are you OK?', body: `Possible crash. Your space is alerted in ${CRASH_SECONDS} seconds unless you cancel.`, sound: true, data: { type: 'crash_check' } },
     trigger: null,
   }).catch(() => {});
   pending = setTimeout(() => sendCrash(speed).catch(() => {}), CRASH_SECONDS * 1000);

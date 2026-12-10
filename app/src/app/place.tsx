@@ -65,7 +65,7 @@ export default function PlaceEditor() {
       router.back();
     } catch (e) {
       const limit = e instanceof ApiError ? e.limit : null;
-      setErr(limit ? `This circle can hold ${limit.limit} places. Ask for a higher limit in Settings, Limits.` : e instanceof Error ? e.message : 'Could not save');
+      setErr(limit ? `This space can hold ${limit.limit} places. Ask for a higher limit in Settings, Limits.` : e instanceof Error ? e.message : 'Could not save');
       setBusy(false);
     }
   };

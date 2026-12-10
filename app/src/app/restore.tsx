@@ -38,7 +38,7 @@ export default function Restore() {
         <Text style={[type.title, { color: t.text, textAlign: 'center' }]}>Your account is scheduled for deletion</Text>
         <Text style={[type.body, { color: t.textDim, textAlign: 'center' }]}>
           {due ? `Everything will be permanently deleted on ${dayLabel(due)} (${days} day${days === 1 ? '' : 's'} left). ` : ''}
-          Until then your location is not shared and you are hidden from your circles.
+          Until then your location is not shared and you are hidden from your spaces.
         </Text>
       </View>
       <View style={{ gap: 12 }}>

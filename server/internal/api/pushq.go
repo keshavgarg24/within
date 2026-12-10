@@ -27,7 +27,7 @@ var typeCategory = map[string]string{
 	"join": "circle", "member_left": "circle", "join_request": "circle", "join_approved": "circle", "role": "circle",
 	"pet_care": "circle", "list": "circle", "gathering": "circle", "journey_start": "circle", "journey_end": "circle",
 	"sharing": "circle", "circle_update": "circle", "removed": "circle",
-	"reminder": "reminders", "digest": "digest", "broadcast": "announcements",
+	"reminder": "reminders", "message_nudge": "reminders", "digest": "digest", "broadcast": "announcements",
 	"account": "account", "limit": "account",
 }
 

@@ -120,7 +120,11 @@ func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) error {
 	}
 	q := likeArg(r.URL.Query().Get("q"))
 	return s.jsonRows(w, r, `SELECT u.id,u.email,u.username,u.display_name,u.email_verified,u.is_admin,u.suspended_at,u.deletion_due_at,u.created_at,u.last_seen_at,
-		(u.google_sub IS NOT NULL) AS google, (SELECT count(*) FROM circle_members cm WHERE cm.user_id=u.id) AS circles
+		(u.google_sub IS NOT NULL) AS google, (SELECT count(*) FROM circle_members cm WHERE cm.user_id=u.id) AS spaces,
+		(SELECT platform FROM devices d WHERE d.user_id=u.id ORDER BY d.updated_at DESC LIMIT 1) AS platform,
+		(SELECT app_version FROM devices d WHERE d.user_id=u.id ORDER BY d.updated_at DESC LIMIT 1) AS app_version,
+		(SELECT model FROM devices d WHERE d.user_id=u.id ORDER BY d.updated_at DESC LIMIT 1) AS model,
+		(SELECT count(*) FROM sessions x WHERE x.user_id=u.id AND NOT x.revoked) AS sessions,u.phone
 		FROM users u WHERE `+filter+` AND (lower(u.email) LIKE $1 OR lower(u.username) LIKE $1 OR lower(u.display_name) LIKE $1)
 		ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, q, limit, offset)
 }

@@ -55,7 +55,7 @@ export default function EditProfile() {
       </Pressable>
       <TextField label="Name" value={name} onChangeText={setName} />
       <TextField label="Status" value={status} onChangeText={setStatus} placeholder="At school, back at 4" />
-      <TextField label="Phone (only your circles see it)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" placeholder="+91 98765 43210" />
+      <TextField label="Phone (only your spaces see it)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" placeholder="+91 98765 43210" />
       <TextField label="Bio" value={bio} onChangeText={setBio} multiline style={{ height: 90, paddingTop: 14 }} />
       <Card style={{ padding: 0 }}>
         <Row icon="search" title="Let people find me" subtitle="Appear in username search" right={<Switch value={discoverable} onValueChange={setDiscoverable} trackColor={{ true: t.accent }} />} />

@@ -7,6 +7,7 @@ import { Avatar } from '@/components/Avatar';
 import { Empty, ListSkeleton, SearchField } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
+import { useFlag } from '@/store/flags';
 import { ago } from '@/lib/format';
 import { realtime } from '@/lib/realtime';
 import { useAuth } from '@/store/auth';
@@ -21,7 +22,8 @@ export default function ChatList() {
   const me = useAuth((s) => s.me)!;
   const refreshMe = useAuth((s) => s.refreshMe);
   const rooms = useQuery(() => api.get<Room[]>('/v1/rooms'), []);
-  const stories = useQuery(() => api.get<StoryGroup[]>('/v1/stories'), []);
+  const storiesOn = useFlag('stories');
+  const stories = useQuery(() => (storiesOn ? api.get<StoryGroup[]>('/v1/stories') : Promise.resolve([] as StoryGroup[])), [storiesOn]);
   const people = usePeople();
   const [search, setSearch] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -91,7 +93,7 @@ export default function ChatList() {
 
         <Text style={[type.h2, { color: t.text, marginHorizontal: 16, marginBottom: 6 }]}>Messages</Text>
         {rooms.loading && !rooms.data ? <View style={{ paddingHorizontal: 16 }}><ListSkeleton rows={4} /></View> : null}
-        {shown?.length === 0 ? <Empty art="chat" title="No chats yet" body="Start a conversation with someone in your circles." action="New chat" onAction={() => router.push('/new-chat')} /> : null}
+        {shown?.length === 0 ? <Empty art="chat" title="No chats yet" body="Start a conversation with someone in your spaces." action="New chat" onAction={() => router.push('/new-chat')} /> : null}
         {shown?.map((r) => (
           <Pressable key={r.id} onPress={() => router.push(`/chat/${r.id}`)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
             {r.kind === 'dm' ? (

@@ -1,6 +1,6 @@
 # Within
 
-A private app for families and friends: live location circles, safe-arrival alerts, drive reports, SOS and crash
+A private app for families and friends: live location spaces, safe-arrival alerts, drive reports, SOS and crash
 alerts, chat, stories and a feed. Not published to any store; installed directly on our own phones.
 
 | Folder | What |
@@ -13,7 +13,7 @@ alerts, chat, stories and a feed. Not published to any store; installed directly
 Brand colour `#a63d60`. Git hooks (`git config core.hooksPath .githooks`) enforce the committer identity and block secrets.
 
 ## What it does
-Circles with roles, join approval and invite codes/QR; real-time map with stays and drives timeline; place alerts;
+Spaces with roles, join approval and invite codes/QR; real-time map with stays and drives timeline; place alerts;
 driving reports and speed alerts; SOS, crash detection, check-ins and safe walks; meetups with everyone's ETA;
 live links for people without the app; chat with replies, reactions, edits and snaps; stories and feed; Siri
 shortcuts, widgets, Live Activities; rich push (iOS + Android) with quiet hours and per-topic choices; email via

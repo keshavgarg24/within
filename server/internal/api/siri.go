@@ -140,13 +140,13 @@ func (s *Server) siriCheckIn(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows.Close()
 	if len(circles) == 0 {
-		writeJSON(w, 200, map[string]string{"text": "You are not in a circle yet."})
+		writeJSON(w, 200, map[string]string{"text": "You are not in a space yet."})
 		return nil
 	}
 	for _, c := range circles {
 		s.postCheckIn(r, c, me)
 	}
-	writeJSON(w, 200, map[string]string{"text": fmt.Sprintf("Done. %d circle%s know you are safe.", len(circles), map[bool]string{true: "s", false: ""}[len(circles) > 1])})
+	writeJSON(w, 200, map[string]string{"text": fmt.Sprintf("Done. %d space%s know you are safe.", len(circles), map[bool]string{true: "s", false: ""}[len(circles) > 1])})
 	return nil
 }
 
@@ -179,7 +179,7 @@ func (s *Server) siriETA(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if dest == nil {
-		writeJSON(w, 200, map[string]string{"text": "There is no place called " + want + " saved in your circle."})
+		writeJSON(w, 200, map[string]string{"text": "There is no place called " + want + " saved in your space."})
 		return nil
 	}
 	if geo.Haversine(lat, lng, dest.lat, dest.lng) <= dest.radius {

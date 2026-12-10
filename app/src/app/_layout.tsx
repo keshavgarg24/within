@@ -11,7 +11,9 @@ import { AnimatedSplash } from '@/components/brand/AnimatedSplash';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Session } from '@/components/Session';
 import { Toasts } from '@/components/Toasts';
+import { RemoteBanner } from '@/components/RemoteBanner';
 import { useAuth } from '@/store/auth';
+import { useFlags } from '@/store/flags';
 import { useTheme } from '@/theme';
 
 // The native splash stays until the animated one is on screen, so there is no flash between them.
@@ -25,6 +27,7 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
+    useFlags.getState().loadPublic();
     bootstrap();
   }, [bootstrap]);
 
@@ -72,6 +75,7 @@ export default function RootLayout() {
         ) : null}
         {inApp ? <Session /> : null}
         <OfflineBanner />
+        <RemoteBanner />
         <Toasts />
         <AppLock />
         {!splashDone ? <AnimatedSplash ready={status !== 'loading'} onDone={() => setSplashDone(true)} /> : null}

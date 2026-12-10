@@ -36,7 +36,7 @@ const options = (m: Mode): Location.LocationTaskOptions => ({
   activityType: m === 'driving' ? Location.ActivityType.AutomotiveNavigation : Location.ActivityType.Other,
   foregroundService: {
     notificationTitle: 'Within is sharing your location',
-    notificationBody: 'Your circles can see you are safe.',
+    notificationBody: 'Your spaces can see you are safe.',
     notificationColor: '#a63d60',
   },
 });

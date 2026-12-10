@@ -30,7 +30,7 @@ up: updates must be signed with the same key. Push on Android needs `google-serv
 - `EXPO_PUBLIC_API_URL`: a different backend (default is the AWS address in `app.config.ts`).
 
 ## Structure
-- `src/app` screens: `(auth)`, `(tabs)` Map, Driving, Safety, Chat, Feed; circle, chat, profile, settings, onboarding.
+- `src/app` screens: `(auth)`, `(tabs)` Map, Driving, Safety, Chat, Feed; space, chat, profile, settings, onboarding.
 - `src/components` UI kit (`ui/`), brand (logo, splash, backdrop, illustrations), map, bottom sheet.
 - `src/lib` API client, realtime socket, tracking, push, places search, units, app lock, Google sign-in.
 - `src/store` auth, settings, live positions, toasts. Nothing is stored on the phone except sign-in tokens and

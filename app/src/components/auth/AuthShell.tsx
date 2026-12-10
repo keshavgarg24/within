@@ -5,8 +5,7 @@ import { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiveBackdrop } from '@/components/brand/LiveBackdrop';
-import { LogoMark } from '@/components/brand/LogoMark';
-import { Wordmark } from '@/components/brand/Wordmark';
+import { Emblem } from '@/components/brand/Emblem';
 import { type, useTheme } from '@/theme';
 
 /** The frame of every signed-out screen: the living map behind, the logo above, a rounded sheet for the form. */
@@ -25,9 +24,8 @@ export function AuthShell({ title, subtitle, back, children }: { title: string; 
               <Ionicons name="chevron-back" size={24} color="#fff" />
             </Pressable>
           ) : null}
-          <View style={{ alignItems: 'center', gap: 10 }}>
-            <LogoMark size={54} />
-            <Wordmark height={30} />
+          <View style={{ alignItems: 'center' }}>
+            <Emblem height={30} />
           </View>
         </View>
         <ScrollView

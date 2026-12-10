@@ -30,8 +30,8 @@ export function CircleHeader({ circles, circle }: { circles?: Circle[]; circle?:
           <Ionicons name="settings-outline" size={24} color={t.text} />
         </Glass>
         <View style={{ flex: 1 }}>
-          <Glass onPress={() => setOpen((v) => !v)} label="Choose circle" style={{ height: 52, borderRadius: 20, flexDirection: 'row', paddingHorizontal: 18, justifyContent: 'space-between' }}>
-            <Text numberOfLines={1} style={[type.h2, { color: t.text, flexShrink: 1 }]}>{circle?.name ?? 'No circle yet'}</Text>
+          <Glass onPress={() => setOpen((v) => !v)} label="Choose space" style={{ height: 52, borderRadius: 20, flexDirection: 'row', paddingHorizontal: 18, justifyContent: 'space-between' }}>
+            <Text numberOfLines={1} style={[type.h2, { color: t.text, flexShrink: 1 }]}>{circle?.name ?? 'No space yet'}</Text>
             <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.text} />
           </Glass>
         </View>
@@ -43,8 +43,8 @@ export function CircleHeader({ circles, circle }: { circles?: Circle[]; circle?:
       {open ? (
         <View style={[{ marginTop: 8, borderRadius: radius.lg, backgroundColor: t.surface }, shadow]}>
           {circles?.map((c) => row(c.name, () => useUi.getState().setCircle(c.id), `${c.members} people`, c.id === circle?.id))}
-          {circle ? row('Manage this circle', () => router.push(`/circle/${circle.id}`)) : null}
-          {row('Create or join a circle', () => router.push('/join'))}
+          {circle ? row('Manage this space', () => router.push(`/circle/${circle.id}`)) : null}
+          {row('Create or join a space', () => router.push('/join'))}
         </View>
       ) : null}
     </View>

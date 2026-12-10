@@ -41,7 +41,7 @@ export default function NewChat() {
       <Segmented<'dm' | 'group'> options={[{ id: 'dm', label: 'Message' }, { id: 'group', label: 'New group' }]} value={mode} onChange={(m) => { setMode(m); setPicked([]); }} />
       {mode === 'group' ? <TextField label="Group name" icon="people-outline" value={name} onChangeText={setName} placeholder="Weekend plans" /> : null}
       <SearchField value={q} onChangeText={setQ} placeholder="Search people" />
-      {list.length === 0 ? <Empty art="circle" title="No one to chat with yet" body="Join a circle or add friends first." /> : null}
+      {list.length === 0 ? <Empty art="circle" title="No one to chat with yet" body="Join a space or add friends first." /> : null}
       {list.map((p) => {
         const on = picked.includes(p.id);
         return (

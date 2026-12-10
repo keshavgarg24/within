@@ -157,7 +157,7 @@ func (s *Server) joinCircle(w http.ResponseWriter, r *http.Request) error {
 	s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM circle_bans WHERE circle_id=$1 AND user_id=$2),
 		EXISTS(SELECT 1 FROM circle_members WHERE circle_id=$1 AND user_id=$2)`, c.ID, me).Scan(&banned, &member)
 	if banned {
-		return &httpErr{403, "you cannot join this circle"}
+		return &httpErr{403, "you cannot join this space"}
 	}
 	var n int
 	s.DB.QueryRow(r.Context(), `SELECT count(*) FROM circle_members WHERE circle_id=$1`, c.ID).Scan(&n)
@@ -168,9 +168,9 @@ func (s *Server) joinCircle(w http.ResponseWriter, r *http.Request) error {
 	}
 	if lim := s.limitFor(r.Context(), c.OwnerID, "members"); n >= lim {
 		s.notifyUser(r.Context(), c.OwnerID, "limit", map[string]any{"circle": c.Name, "circle_id": c.ID},
-			pushNote(c.Name, "Someone tried to join but the circle is full. You can ask for a higher limit in Settings.", "full:"+c.ID.String(),
+			pushNote(c.Name, "Someone tried to join but the space is full. You can ask for a higher limit in Settings.", "full:"+c.ID.String(),
 				map[string]string{"type": "limit", "circle_id": c.ID.String()}))
-		return bad("this circle is full: ask the person who created it to raise the member limit")
+		return bad("this space is full: ask the person who created it to raise the member limit")
 	}
 	who := s.displayName(r.Context(), me)
 	if c.Settings.JoinApproval {
@@ -215,7 +215,7 @@ func (s *Server) addMember(ctx context.Context, cid, room, uid uuid.UUID, name s
 	if tag.RowsAffected() == 1 {
 		who := s.displayName(ctx, uid)
 		s.announce(ctx, cid, uid, "join", map[string]any{"name": who},
-			&push.Notification{Title: name, Body: who + " joined the circle", Thread: "circle:" + cid.String(),
+			&push.Notification{Title: name, Body: who + " joined the space", Thread: "circle:" + cid.String(),
 				Data: map[string]string{"type": "join", "circle_id": cid.String(), "user_id": uid.String()}}, false)
 	}
 	return nil

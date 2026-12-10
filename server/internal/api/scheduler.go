@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +31,9 @@ func (s *Server) jobs() []job {
 		{"deletions", 10 * time.Minute, s.processDeletions},
 		{"lifecycle_mail", 30 * time.Minute, s.lifecycleMail},
 		{"weekly_digest", 20 * time.Minute, s.weeklyDigests},
+		{"admin_sync", 2 * time.Minute, s.syncAdmins},
+		{"unread_nudge", 15 * time.Minute, s.unreadNudge},
+		{"season_greetings", 30 * time.Minute, s.seasonGreetings},
 		{"cleanup", time.Hour, func(ctx context.Context) error { s.cleanup(ctx); return nil }},
 	}
 }
@@ -293,11 +297,13 @@ func (s *Server) processDeletions(ctx context.Context) error {
 	return nil
 }
 
-// lifecycleMail sends the gentle nudges: confirm your email, and "your circle misses you".
+// lifecycleMail sends the gentle nudges: confirm your email, and "your space misses you".
 func (s *Server) lifecycleMail(ctx context.Context) error {
 	for _, q := range []struct{ kind, tpl, cat, sql string }{
 		{"verify_reminder", "verify_reminder", mailAccount, `SELECT id FROM users WHERE NOT email_verified AND password_hash <> '!' AND created_at < now() - interval '3 days'
 			AND created_at > now() - interval '30 days' AND deletion_due_at IS NULL AND suspended_at IS NULL`},
+		{"no_space", "no_space", mailTips, `SELECT u.id FROM users u WHERE u.email_verified AND u.created_at < now() - interval '2 days' AND u.created_at > now() - interval '30 days'
+			AND NOT EXISTS (SELECT 1 FROM circle_members cm WHERE cm.user_id=u.id) AND u.deletion_due_at IS NULL AND u.suspended_at IS NULL`},
 		{"reengage", "reengage", mailTips, `SELECT id FROM users WHERE email_verified AND last_seen_at < now() - interval '14 days' AND last_seen_at > now() - interval '75 days'
 			AND deletion_due_at IS NULL AND suspended_at IS NULL`},
 	} {
@@ -315,7 +321,7 @@ func (s *Server) lifecycleMail(ctx context.Context) error {
 		rows.Close()
 		for _, u := range users {
 			ref := time.Now().Format("2006-01") // reengagement at most once a month
-			if q.kind == "verify_reminder" {
+			if q.kind == "verify_reminder" || q.kind == "no_space" {
 				ref = ""
 			}
 			tag, _ := s.DB.Exec(ctx, `INSERT INTO sent_markers(user_id,kind,ref) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, u, q.kind, ref)
@@ -364,7 +370,7 @@ func (s *Server) weeklyDigests(ctx context.Context) error {
 			continue
 		}
 		s.deliver([]uuid.UUID{x.id}, nil, &push.Notification{Title: "Your week with Within", Body: summary, Thread: "digest", Data: map[string]string{"type": "digest"}}, false)
-		s.sendMailToUser(ctx, x.id, "weekly_digest", mailDigest, map[string]any{"Circle": "your circles", "Summary": summary, "Details": details})
+		s.sendMailToUser(ctx, x.id, "weekly_digest", mailDigest, map[string]any{"Circle": "your spaces", "Summary": summary, "Details": details})
 	}
 	return nil
 }
@@ -381,7 +387,7 @@ func (s *Server) digestFor(ctx context.Context, uid uuid.UUID) (summary, details
 	if err != nil || drives+arrivals+checkins == 0 {
 		return "", "", false
 	}
-	summary = fmt.Sprintf("Your circles drove %.0f km over %d drive%s", meters/1000, drives, map[bool]string{true: "s", false: ""}[drives != 1])
+	summary = fmt.Sprintf("Your spaces drove %.0f km over %d drive%s", meters/1000, drives, map[bool]string{true: "s", false: ""}[drives != 1])
 	if risky > 0 {
 		summary += fmt.Sprintf(", with %d risky moment%s", risky, map[bool]string{true: "s", false: ""}[risky != 1])
 	} else if drives > 0 {
@@ -390,4 +396,69 @@ func (s *Server) digestFor(ctx context.Context, uid uuid.UUID) (summary, details
 	summary += "."
 	details = fmt.Sprintf("%d arrival%s and %d check-in%s this week.", arrivals, map[bool]string{true: "s", false: ""}[arrivals != 1], checkins, map[bool]string{true: "s", false: ""}[checkins != 1])
 	return summary, details, true
+}
+
+// unreadNudge reminds someone, once a day at most, that messages have waited for hours.
+func (s *Server) unreadNudge(ctx context.Context) error {
+	rows, err := s.DB.Query(ctx, `SELECT rm.user_id, count(*) FROM messages m JOIN room_members rm ON rm.room_id=m.room_id
+		JOIN users u ON u.id=rm.user_id
+		WHERE m.id > rm.last_read_id AND m.sender_id<>rm.user_id AND (m.expires_at IS NULL OR m.expires_at>now())
+		AND m.created_at < now() - interval '3 hours' AND m.created_at > now() - interval '2 days'
+		AND (rm.muted_until IS NULL OR rm.muted_until < now()) AND u.suspended_at IS NULL AND u.deletion_due_at IS NULL
+		GROUP BY rm.user_id HAVING count(*) > 0`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		u uuid.UUID
+		n int
+	}
+	var due []item
+	for rows.Next() {
+		var x item
+		if rows.Scan(&x.u, &x.n) == nil {
+			due = append(due, x)
+		}
+	}
+	rows.Close()
+	day := time.Now().UTC().Format("2006-01-02")
+	for _, x := range due {
+		tag, _ := s.DB.Exec(ctx, `INSERT INTO sent_markers(user_id,kind,ref) VALUES($1,'unread_nudge',$2) ON CONFLICT DO NOTHING`, x.u, day)
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		body := "You have a message waiting."
+		if x.n > 1 {
+			body = fmt.Sprintf("You have %d messages waiting.", x.n)
+		}
+		s.deliver([]uuid.UUID{x.u}, nil, &push.Notification{Title: "Unread messages", Body: body, Thread: "unread", Data: map[string]string{"type": "message_nudge"}}, false)
+	}
+	return nil
+}
+
+// syncAdmins applies the configured and invited administrators to accounts that exist and have verified their email,
+// so a grant takes effect without that person having to do anything.
+func (s *Server) syncAdmins(ctx context.Context) error {
+	emails := make([]string, 0, len(s.AdminEmails))
+	for _, a := range s.AdminEmails {
+		emails = append(emails, strings.ToLower(strings.TrimSpace(a)))
+	}
+	rows, err := s.DB.Query(ctx, `UPDATE users SET is_admin=true WHERE email_verified AND NOT is_admin
+		AND (lower(email)=ANY($1::text[]) OR lower(email) IN (SELECT email FROM admin_grants)) RETURNING id`, emails)
+	if err != nil {
+		return err
+	}
+	var granted []uuid.UUID
+	for rows.Next() {
+		var u uuid.UUID
+		if rows.Scan(&u) == nil {
+			granted = append(granted, u)
+		}
+	}
+	rows.Close()
+	for _, u := range granted {
+		s.forgetUserSessions(ctx, u)
+		s.audit2(ctx, &u, "admin_granted", map[string]any{"via": "sync"})
+	}
+	return nil
 }

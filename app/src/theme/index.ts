@@ -10,7 +10,7 @@ export type Palette = {
   text: string;
   textDim: string;
   border: string;
-  primary: string; // main buttons and selected chips: charcoal, not brand
+  primary: string; // main buttons and selected chips: the brand rose
   onPrimary: string;
   primarySoft: string; // quiet buttons
   accent: string; // brand rose, used sparingly: selection, pins, routes, toggles
@@ -29,9 +29,9 @@ const light: Palette = {
   text: '#0F0E12',
   textDim: '#6C6A74',
   border: '#E6E5EA',
-  primary: '#2B2833',
+  primary: BRAND,
   onPrimary: '#FFFFFF',
-  primarySoft: '#E9E8ED',
+  primarySoft: '#F1E4EA',
   accent: BRAND,
   accentSoft: '#F7E9EF',
   danger: '#D92D45',
@@ -48,9 +48,9 @@ const dark: Palette = {
   text: '#F5F4F8',
   textDim: '#9C9AA6',
   border: '#2A2A32',
-  primary: '#F2F1F5',
-  onPrimary: '#14131A',
-  primarySoft: '#2A2A33',
+  primary: '#C24A72',
+  onPrimary: '#FFFFFF',
+  primarySoft: '#3A2430',
   accent: '#E2789C',
   accentSoft: '#361C27',
   danger: '#FF5C70',

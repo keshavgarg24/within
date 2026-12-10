@@ -49,7 +49,7 @@ func (s *Server) createPlace(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !s.mayEditPlaces(r, cid, role) {
-		return &httpErr{403, "only admins can add places in this circle"}
+		return &httpErr{403, "only admins can add places in this space"}
 	}
 	var p placeDTO
 	if err := decode(w, r, &p); err != nil {

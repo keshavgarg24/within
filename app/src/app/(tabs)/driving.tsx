@@ -65,7 +65,7 @@ export default function Driving() {
           </Card>
         </View>
 
-        {!circle ? <Empty art="drive" title="No circle yet" body="Create a circle to see driving reports." /> : null}
+        {!circle ? <Empty art="drive" title="No space yet" body="Create a space to see driving reports." /> : null}
         {rows.map((r) => {
           const u = person(r.user_id);
           const risky = r.week.speeding + r.week.phone_use + r.week.rapid_accel + r.week.hard_brake;

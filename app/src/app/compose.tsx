@@ -45,7 +45,7 @@ export default function Compose() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['connections', 'private'] as const).map((v) => (
           <Pressable key={v} onPress={() => setVisibility(v)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: visibility === v ? t.primary : t.primarySoft }}>
-            <Text style={{ color: visibility === v ? t.onPrimary : t.accent, fontWeight: '700' }}>{v === 'connections' ? 'Friends & circles' : 'Only me'}</Text>
+            <Text style={{ color: visibility === v ? t.onPrimary : t.accent, fontWeight: '700' }}>{v === 'connections' ? 'Friends & spaces' : 'Only me'}</Text>
           </Pressable>
         ))}
       </View>

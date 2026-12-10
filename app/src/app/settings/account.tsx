@@ -119,7 +119,7 @@ export default function Account() {
       {panel === 'delete' ? (
         <Card style={{ gap: 12 }}>
           <Text style={[type.h2, { color: t.danger }]}>Delete your account?</Text>
-          <Text style={[type.small, { color: t.textDim }]}>Your location history, messages, photos and circles memberships are erased after 7 days. Until then, signing in again restores everything.</Text>
+          <Text style={[type.small, { color: t.textDim }]}>Your location history, messages, photos and spaces memberships are erased after 7 days. Until then, signing in again restores everything.</Text>
           {me.has_password ? <TextField label="Your password" value={oldPw} onChangeText={setOldPw} secureTextEntry /> : null}
           <Button title="Delete after 7 days" variant="danger" loading={busy} disabled={me.has_password && !oldPw} onPress={remove} />
           <Button title="Keep my account" variant="soft" size="md" onPress={close} />

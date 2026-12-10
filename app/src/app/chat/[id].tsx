@@ -9,6 +9,7 @@ import { Avatar, RemoteImage } from '@/components/Avatar';
 import { MessageMenu, type MenuAction } from '@/components/chat/MessageMenu';
 import { SearchField } from '@/components/ui';
 import { api, uploadMedia } from '@/lib/api';
+import { useFlag } from '@/store/flags';
 import { clock, dayLabel } from '@/lib/format';
 import { realtime } from '@/lib/realtime';
 import { useAuth } from '@/store/auth';
@@ -41,6 +42,7 @@ export default function ChatRoom() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [done, setDone] = useState(false);
   const [seenUpTo, setSeenUpTo] = useState<Record<string, number>>({});
+  const snapsOn = useFlag('snaps');
   const lastTyping = useRef(0);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const list = useRef<FlatList<Message>>(null);
@@ -166,7 +168,7 @@ export default function ChatRoom() {
     const items: [string, () => void][] = [
       ['Photo library', () => attach('library')],
       ['Take a photo', () => attach('camera')],
-      ['Send a snap (view once)', () => attach('camera', true)],
+      ...(snapsOn ? ([['Send a snap (view once)', () => attach('camera', true)]] as [string, () => void][]) : []),
       [disappear ? 'Messages stay (turn off timer)' : 'Disappear after 24 hours', () => setDisappear(disappear ? 0 : 86400)],
     ];
     if (Platform.OS === 'ios') {

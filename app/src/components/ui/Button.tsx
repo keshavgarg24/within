@@ -6,7 +6,7 @@ import { radius, space, useTheme } from '@/theme';
 export type IconName = keyof typeof Ionicons.glyphMap;
 type Variant = 'primary' | 'accent' | 'soft' | 'ghost' | 'danger' | 'outline';
 
-/** The app's button. Primary is charcoal; accent is the brand rose; soft and outline are quiet. */
+/** The app's button. Primary and accent are the brand rose; soft and outline are quiet. */
 export function Button({
   title,
   onPress,

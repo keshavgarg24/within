@@ -105,16 +105,26 @@ func normEmail(e string) (string, bool) {
 
 // maybeGrantAdmin makes configured administrators admins once their address is verified.
 func (s *Server) maybeGrantAdmin(ctx context.Context, email string) {
+	allowed := false
 	for _, a := range s.AdminEmails {
 		if strings.EqualFold(a, email) {
-			tag, err := s.DB.Exec(ctx, `UPDATE users SET is_admin=true WHERE lower(email)=lower($1) AND email_verified AND NOT is_admin`, email)
-			if err == nil && tag.RowsAffected() > 0 {
-				var uid uuid.UUID
-				if s.DB.QueryRow(ctx, `SELECT id FROM users WHERE lower(email)=lower($1)`, email).Scan(&uid) == nil {
-					s.forgetUserSessions(ctx, uid)
-					s.audit2(ctx, &uid, "admin_granted", map[string]any{"via": "ADMIN_EMAILS"})
-				}
-			}
+			allowed = true
+		}
+	}
+	if !allowed {
+		var n int
+		s.DB.QueryRow(ctx, `SELECT count(*) FROM admin_grants WHERE email=lower($1)`, email).Scan(&n)
+		allowed = n > 0
+	}
+	if !allowed {
+		return
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE users SET is_admin=true WHERE lower(email)=lower($1) AND email_verified AND NOT is_admin`, email)
+	if err == nil && tag.RowsAffected() > 0 {
+		var uid uuid.UUID
+		if s.DB.QueryRow(ctx, `SELECT id FROM users WHERE lower(email)=lower($1)`, email).Scan(&uid) == nil {
+			s.forgetUserSessions(ctx, uid)
+			s.audit2(ctx, &uid, "admin_granted", map[string]any{"via": "settings"})
 		}
 	}
 }

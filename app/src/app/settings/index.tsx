@@ -5,6 +5,7 @@ import { Avatar } from '@/components/Avatar';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Banner, Button, Card, Group, Row, SectionTitle } from '@/components/ui';
 import { useAuth } from '@/store/auth';
+import { useFlag } from '@/store/flags';
 import { useSettings } from '@/store/settings';
 import { type, useTheme } from '@/theme';
 
@@ -14,6 +15,8 @@ export default function Settings() {
   const me = useAuth((s) => s.me)!;
   const signOut = useAuth((s) => s.signOut);
   const units = useSettings((s) => s.units);
+  const linksOn = useFlag('live_links');
+  const limitsOn = useFlag('limit_requests');
 
   const confirmSignOut = () =>
     Alert.alert('Sign out?', 'Location sharing and alerts stop on this phone until you sign in again.', [
@@ -36,17 +39,18 @@ export default function Settings() {
         <Row icon="person-circle" title="Account" subtitle="Email, password, Google, devices" onPress={() => router.push('/settings/account')} />
         <Row icon="notifications" title="Notifications" subtitle="What reaches you, and when" onPress={() => router.push('/settings/alerts')} />
         <Row icon="lock-closed" title="Privacy and safety" subtitle="Who sees what, app lock, blocked people" onPress={() => router.push('/settings/privacy')} />
-        <Row icon="speedometer" title="Plan and limits" subtitle="Circles, members, places" onPress={() => router.push('/settings/limits')} />
+        {limitsOn ? <Row icon="speedometer" title="Plan and limits" subtitle="Spaces, members, places" onPress={() => router.push('/settings/limits')} /> : null}
       </Group>
       <SectionTitle>People</SectionTitle>
       <Group>
         <Row icon="people" title="Friends" onPress={() => router.push('/friends')} />
         <Row icon="call" title="Emergency contacts" onPress={() => router.push('/contacts')} />
-        <Row icon="link" title="Live links" subtitle="Share where you are with anyone" onPress={() => router.push('/share-links')} />
+        {linksOn ? <Row icon="link" title="Live links" subtitle="Share where you are with anyone" onPress={() => router.push('/share-links')} /> : null}
       </Group>
       <SectionTitle>Phone</SectionTitle>
       <Group>
         <Row icon="location" title="Location permission" subtitle='Choose "Always" and "Precise"' onPress={() => Linking.openSettings()} />
+        <Row icon="apps" title="App icon" subtitle="Standard and festival icons" onPress={() => router.push('/settings/icon')} />
         <Row icon="resize" title="Units" subtitle={units === 'metric' ? 'Kilometres' : 'Miles'} onPress={() => useSettings.getState().patch({ units: units === 'metric' ? 'imperial' : 'metric' }).catch(() => {})} />
         {Platform.OS === 'ios' ? <Row icon="mic" title="Siri" subtitle='Try "Hey Siri, check in with Within"' onPress={() => Linking.openSettings()} /> : null}
       </Group>

@@ -15,6 +15,7 @@ import { MemberRow } from '@/components/MemberRow';
 import { SosButton } from '@/components/SosButton';
 import { Banner, Button, Card, ListSkeleton, type IconName } from '@/components/ui';
 import { useCircle } from '@/hooks/useCircle';
+import { useFlag } from '@/store/flags';
 import { duration } from '@/lib/format';
 import { currentPoint, requestTracking, startTracking, trackingPermission, TrackingState } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
@@ -38,6 +39,8 @@ export default function Circles() {
   const { height } = useWindowDimensions();
   const me = useAuth((s) => s.me)!;
   const { circle, circles, members, places, loading, refetch } = useCircle();
+  const meetupsOn = useFlag('meetups');
+  const linksOn = useFlag('live_links');
   const { mapType, showPlaces } = useUi();
   const map = useRef<MapHandle>(null);
   const sheet = useRef<MapSheetHandle>(null);
@@ -87,7 +90,7 @@ export default function Circles() {
     if (mine) map.current?.focus(mine);
   };
 
-  const invite = () => (circle ? router.push('/circle/invite?circle=' + circle.id) : router.push('/join'));
+  const invite = () => (circle ? router.push({ pathname: '/circle/invite', params: { id: circle.id } }) : router.push('/join'));
 
   // The floating buttons ride on top of the sheet and fade away as it opens.
   const floating = useAnimatedStyle(() => ({
@@ -111,7 +114,7 @@ export default function Circles() {
 
       {circle ? (
         <View style={{ position: 'absolute', right: 14, top: insets.top + 68 }}>
-          <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Circle chat" style={{ width: 52, height: 52, borderRadius: 20 }}>
+          <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Space chat" style={{ width: 52, height: 52, borderRadius: 20 }}>
             <Ionicons name="chatbubble-ellipses-outline" size={24} color={t.text} />
           </Glass>
         </View>
@@ -183,8 +186,8 @@ export default function Circles() {
           ) : (
             <Card style={{ gap: 12 }}>
               <Text style={[type.h1, { color: t.text }]}>Always know where your people are</Text>
-              <Text style={[type.body, { color: t.textDim }]}>A circle keeps everyone close, no check-ins needed.</Text>
-              <Button title="Create or join a circle" variant="accent" onPress={() => router.push('/join')} />
+              <Text style={[type.body, { color: t.textDim }]}>A space keeps everyone close, no check-ins needed.</Text>
+              <Button title="Create or join a space" variant="accent" onPress={() => router.push('/join')} />
             </Card>
           )
         ) : section === 'people' ? (
@@ -199,8 +202,8 @@ export default function Circles() {
               <Button title="Add a person" variant="soft" icon="person-add" onPress={invite} />
             </Card>
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Meet up" icon="flag" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push(`/meetup?circle=${circle.id}`)} />
-              <Button title="Live link" icon="link" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push('/share-links')} />
+              {meetupsOn ? <Button title="Meet up" icon="flag" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push(`/meetup?circle=${circle.id}`)} /> : null}
+              {linksOn ? <Button title="Live link" icon="link" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push('/share-links')} /> : null}
             </View>
           </>
         ) : section === 'places' ? (
