@@ -22,7 +22,7 @@ export default function PostComments() {
   };
   return (
     <Screen title="Comments" back refreshing={comments.loading} onRefresh={comments.refetch}>
-      {comments.data?.length === 0 ? <Empty icon="chatbubble" title="No comments yet" body="Be the first to say something." /> : null}
+      {comments.data?.length === 0 ? <Empty art="chat" title="No comments yet" body="Be the first to say something." /> : null}
       {comments.data?.map((c) => (
         <View key={c.id} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
           <Avatar name={c.author.display_name} avatarKey={c.author.avatar_key} size={36} />

@@ -73,7 +73,7 @@ export default function Feed() {
             ))}
           </ScrollView>
         }
-        ListEmptyComponent={posts.loading ? undefined : <Empty icon="images" title="Nothing here yet" body="Share a photo with your people to start the feed." />}
+        ListEmptyComponent={posts.loading ? undefined : <Empty art="feed" title="Nothing here yet" body="Share a photo with your people to start the feed." />}
         renderItem={({ item: p }) => (
           <View style={{ marginHorizontal: space.lg, backgroundColor: t.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, overflow: 'hidden' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}>

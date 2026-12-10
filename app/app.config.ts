@@ -4,6 +4,13 @@ import type { ExpoConfig } from 'expo/config';
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://d1o85dde8qymgc.cloudfront.net';
 const BRAND = '#a63d60';
 
+// Google sign-in is switched on by providing the OAuth client IDs (see README: Google sign-in).
+const G_IOS = process.env.GOOGLE_IOS_CLIENT_ID ?? '';
+const G_WEB = process.env.GOOGLE_WEB_CLIENT_ID ?? '';
+const googlePlugin: NonNullable<ExpoConfig['plugins']> = G_IOS
+  ? [['@react-native-google-signin/google-signin', { iosUrlScheme: `com.googleusercontent.apps.${G_IOS.split('.apps.googleusercontent.com')[0]}` }]]
+  : [];
+
 const config: ExpoConfig = {
   name: 'Within',
   slug: 'within',
@@ -30,6 +37,7 @@ const config: ExpoConfig = {
       NSMotionUsageDescription: 'Within uses motion data to detect driving and to notice a possible crash.',
       NSCameraUsageDescription: 'Within uses the camera for snaps, stories and profile photos.',
       NSPhotoLibraryUsageDescription: 'Within lets you choose photos for posts, stories and your profile picture.',
+      NSFaceIDUsageDescription: 'Within can ask for Face ID before opening, to keep your family\'s locations private.',
       NSMicrophoneUsageDescription: 'Within uses the microphone for voice messages and videos.',
       LSApplicationQueriesSchemes: ['tel', 'sms', 'maps', 'comgooglemaps'],
       ITSAppUsesNonExemptEncryption: false,
@@ -56,7 +64,9 @@ const config: ExpoConfig = {
     'expo-font',
     ['expo-splash-screen', { image: './assets/splash-icon.png', resizeMode: 'contain', backgroundColor: BRAND, imageWidth: 220 }],
     ['expo-location', { isIosBackgroundLocationEnabled: true, isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
-    ['expo-notifications', { color: BRAND }],
+    ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png' }],
+    ['expo-local-authentication', { faceIDPermission: 'Within can ask for Face ID before opening, to keep your family\'s locations private.' }],
+    ...googlePlugin,
     ['expo-image-picker', { photosPermission: false, cameraPermission: false }],
     '@maplibre/maplibre-react-native',
     'expo-app-intents',
@@ -79,7 +89,7 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: false, inlineModules: { watchedDirectories: ['app-intents'] } },
-  extra: { apiUrl: API_URL },
+  extra: { apiUrl: API_URL, googleIosClientId: G_IOS || undefined, googleWebClientId: G_WEB || undefined },
 };
 
 export default config;

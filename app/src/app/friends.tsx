@@ -60,7 +60,7 @@ export default function Friends() {
       ))}
 
       <SectionTitle>Friends</SectionTitle>
-      {accepted.length === 0 ? <Empty icon="people" title="No friends yet" body="Search for a username to send a request." /> : null}
+      {accepted.length === 0 ? <Empty art="circle" title="No friends yet" body="Search for a username to send a request." /> : null}
       {accepted.map((f) => (
         <Person key={f.id} p={f}>
           <Button title="Remove" variant="ghost" onPress={async () => { await api.del(`/v1/friends/${f.id}`); friends.refetch(); }} style={{ height: 38, paddingHorizontal: 10 }} />

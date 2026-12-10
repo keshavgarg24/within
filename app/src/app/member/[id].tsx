@@ -10,7 +10,7 @@ import { CircleMap } from '@/components/map/CircleMap';
 import type { MapHandle, MapPerson } from '@/components/map/types';
 import { MapTypeSheet } from '@/components/MapTypeSheet';
 import { Battery, useWhere } from '@/components/MemberRow';
-import { Sheet } from '@/components/Sheet';
+import { MapSheet } from '@/components/MapSheet';
 import { Timeline } from '@/components/Timeline';
 import { Button, Card, Row, Toggle, type IconName } from '@/components/ui';
 import { useCircle } from '@/hooks/useCircle';
@@ -91,6 +91,16 @@ export default function MemberScreen() {
     }
   };
 
+  const askCheckIn = async () => {
+    if (!circle) return;
+    try {
+      await api.post(`/v1/circles/${circle.id}/members/${id}/checkin-request`);
+      useToasts.getState().push({ title: 'Asked', body: `${m?.user.display_name} will get a check-in request.`, icon: 'paper-plane' });
+    } catch {
+      useToasts.getState().push({ title: 'Try again in a few minutes', icon: 'time' });
+    }
+  };
+
   const setAlerts = async (v: boolean) => {
     await api.put(`/v1/users/${id}/alerts`, { place_alerts: v });
   };
@@ -118,8 +128,10 @@ export default function MemberScreen() {
         </Glass>
       </View>
 
-      <Sheet
-        bottomPad={insets.bottom + 80}
+      <MapSheet
+        snapPoints={['24%', '50%', '90%']}
+        index={1}
+        bottomInset={insets.bottom + 64}
         header={
           <View style={{ paddingHorizontal: 22, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             {m ? <Avatar name={m.user.display_name} avatarKey={m.user.avatar_key} size={52} /> : null}
@@ -167,7 +179,7 @@ export default function MemberScreen() {
         {timeline.data?.length === 0 ? <Text style={[type.body, { color: t.textDim, textAlign: 'center' }]}>No history yet. It builds up as they move.</Text> : null}
         <Timeline segments={timeline.data ?? []} userId={id} circleId={circle?.id} />
         {days < 30 ? <Button title="Show earlier days" variant="soft" onPress={() => setDays(Math.min(30, days + 7))} /> : null}
-      </Sheet>
+      </MapSheet>
 
       {!isMe && m ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }} contentContainerStyle={{ paddingHorizontal: 14, gap: 10 }}>
@@ -175,6 +187,7 @@ export default function MemberScreen() {
           {m.user.phone ? action('call-outline', 'Call', () => Linking.openURL(`tel:${m.user.phone!.replace(/[^+\d]/g, '')}`)) : null}
           {action('chatbubble-outline', 'Text', () => text())}
           {action('alarm-outline', 'Notify', notify)}
+          {action('shield-checkmark-outline', 'Check in', askCheckIn)}
         </ScrollView>
       ) : null}
       <MapTypeSheet visible={layers} onClose={() => setLayers(false)} />

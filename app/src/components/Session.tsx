@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
 import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
+import { isOnboarded } from '@/lib/onboarding';
 import { realtime } from '@/lib/realtime';
 import { endActivity, provisionSiri, publishPeople, registerActivities, updateWidget } from '@/lib/system';
 import { currentPoint, onOwnPoint, reportDeviceState, sendPoints, startTracking, syncGeofences, watchFor } from '@/lib/tracking';
@@ -135,7 +136,11 @@ export function Session() {
     off.push(onCrash((visible) => visible && router.push('/sos?mode=crash' as never)));
     off.push(registerActivities());
 
-    registerForPush().then(() => reportDeviceState()).catch(() => {});
+    // new accounts go through onboarding first, which asks for permissions at the right moment
+    isOnboarded(me.id).then((done) => {
+      if (!done) router.replace('/onboarding' as never);
+      else registerForPush().then(() => reportDeviceState()).catch(() => {});
+    });
     useSettings.getState().load();
     provisionSiri();
     startTracking().then(() => reportDeviceState()).catch(() => {});

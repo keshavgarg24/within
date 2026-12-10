@@ -186,6 +186,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST "+v+"/admin/broadcast", s.admin(s.adminBroadcast))
 	// public pages
 	m.HandleFunc("GET /admin", s.adminPageHandler)
+	m.HandleFunc("GET /privacy", legal("Privacy policy", privacyBody))
+	m.HandleFunc("GET /terms", legal("Terms of use", termsBody))
 	m.HandleFunc("GET /s/{token}", s.sharePageHandler)
 	m.HandleFunc("GET /public/share/{token}", s.wrap(s.shareData))
 	m.HandleFunc("GET /unsubscribe", s.unsubscribe)

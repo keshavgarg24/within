@@ -27,7 +27,7 @@ export default function Notifications() {
   }, [q.data?.unread]);
   return (
     <Screen title="Inbox" back refreshing={q.loading} onRefresh={q.refetch}>
-      {q.data?.items.length === 0 ? <Empty icon="notifications" title="Nothing yet" body="Friend requests, likes and comments appear here." /> : null}
+      {q.data?.items.length === 0 ? <Empty art="inbox" title="Nothing yet" body="Friend requests, likes and comments appear here." /> : null}
       {q.data?.items.map((n) => {
         const [icon, text] = LABELS[n.kind] ?? ['notifications', n.kind];
         return (

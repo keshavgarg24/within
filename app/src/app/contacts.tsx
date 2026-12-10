@@ -29,7 +29,7 @@ export default function Contacts() {
 
   return (
     <Screen title="Emergency contacts" back refreshing={q.loading} onRefresh={q.refetch}>
-      {q.data?.length === 0 ? <Empty icon="call" title="No contacts yet" body="Add people to call quickly if you ever need help." /> : null}
+      {q.data?.length === 0 ? <Empty art="list" title="No contacts yet" body="Add people to call quickly if you ever need help." /> : null}
       {q.data?.map((c) => (
         <Card key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
           <View style={{ flex: 1 }}>
