@@ -340,10 +340,14 @@ func (s *Server) adminPutAutomation(w http.ResponseWriter, r *http.Request) erro
 
 // ---- feed moderation ----
 
+// adminPosts lists only posts somebody reported: moderation needs those, and nothing else people share is the
+// team's to browse. Each look is written to the audit log.
 func (s *Server) adminPosts(w http.ResponseWriter, r *http.Request) error {
-	return s.jsonRows(w, r, `SELECT p.id,p.caption,p.visibility,p.created_at,cardinality(p.media_keys) AS photos,u.id AS author_id,u.display_name AS author,u.email,
-		(SELECT count(*) FROM reports x WHERE x.kind='post' AND x.target_ref=p.id::text) AS reports
-		FROM posts p JOIN users u ON u.id=p.author_id ORDER BY reports DESC, p.id DESC LIMIT 100`)
+	s.adminAudit(r, "reported_posts_viewed", nil, nil)
+	return s.jsonRows(w, r, `SELECT p.id,p.caption,p.created_at,cardinality(p.media_keys) AS photos,u.id AS author_id,u.display_name AS author,u.email,x.reports,x.reasons
+		FROM (SELECT target_ref, count(*) AS reports, string_agg(DISTINCT reason, '; ') AS reasons FROM reports WHERE kind='post' GROUP BY target_ref) x
+		JOIN posts p ON p.id::text=x.target_ref JOIN users u ON u.id=p.author_id
+		ORDER BY x.reports DESC, p.id DESC LIMIT 100`)
 }
 
 func (s *Server) adminDeletePost(w http.ResponseWriter, r *http.Request) error {

@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -114,5 +115,24 @@ func TestWebsiteSettingsAndValidation(t *testing.T) {
 		if code, _ := get(p); code != 404 {
 			t.Fatalf("%s = %d, want 404", p, code)
 		}
+	}
+}
+
+func TestAdminSeesOnlyReportedPosts(t *testing.T) {
+	e := newEnv(t)
+	a, b, _ := family(t, e)
+	e.makeAdmin(a)
+	var secret, flagged struct{ ID int64 }
+	b.mustCall("POST", "/v1/posts", map[string]any{"caption": "my diary", "visibility": "private"}, 201, &secret)
+	b.mustCall("POST", "/v1/posts", map[string]any{"caption": "rude words"}, 201, &flagged)
+	var rows []struct{ Caption string }
+	a.mustCall("GET", "/v1/admin/posts", nil, 200, &rows)
+	if len(rows) != 0 {
+		t.Fatalf("unreported posts are visible: %+v", rows)
+	}
+	a.mustCall("POST", "/v1/reports", map[string]any{"kind": "post", "target_user": b.id, "target_ref": fmt.Sprint(flagged.ID), "reason": "abusive"}, 201, nil)
+	a.mustCall("GET", "/v1/admin/posts", nil, 200, &rows)
+	if len(rows) != 1 || rows[0].Caption != "rude words" {
+		t.Fatalf("reported posts: %+v", rows)
 	}
 }
