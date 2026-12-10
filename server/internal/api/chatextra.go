@@ -118,17 +118,21 @@ func (s *Server) votePoll(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var meta messageMeta
-	if kind != "poll" || json.Unmarshal(raw, &meta) != nil || meta.Poll == nil {
+	if kind != "poll" || json.Unmarshal(raw, &meta) != nil || (meta.Poll == nil && len(meta.Enc) == 0) {
 		return bad("that message is not a poll")
+	}
+	options, multi := meta.PollCount, true // an encrypted poll: the app knows whether one or many answers are allowed
+	if meta.Poll != nil {
+		options, multi = len(meta.Poll.Options), meta.Poll.Multi
 	}
 	slices.Sort(in.Options)
 	in.Options = slices.Compact(in.Options)
 	for _, o := range in.Options {
-		if o < 0 || int(o) >= len(meta.Poll.Options) {
+		if o < 0 || int(o) >= options {
 			return bad("unknown option")
 		}
 	}
-	if !meta.Poll.Multi && len(in.Options) > 1 {
+	if !multi && len(in.Options) > 1 {
 		return bad("this poll takes one answer")
 	}
 	me := userID(r)
@@ -182,6 +186,9 @@ func (s *Server) forwardMessages(w http.ResponseWriter, r *http.Request) error {
 		return bad("some of those messages cannot be forwarded")
 	}
 	for _, m := range list {
+		if isSealed(m.Meta) {
+			return bad("an encrypted message is forwarded by the app, which encrypts it again")
+		}
 		if !s.allows(r.Context(), m.SenderID, me, "forward_my_messages") {
 			return &httpErr{403, "the sender does not allow this message to be forwarded"}
 		}
@@ -351,7 +358,7 @@ func (s *Server) SendDueMessages(ctx context.Context) {
 		var in messageIn
 		if err := json.Unmarshal(d.payload, &in); err == nil {
 			cid := "sched:" + d.id.String()
-			in.RoomID, in.ClientID = d.room, &cid
+			in.RoomID, in.ClientID, in.scheduled = d.room, &cid, true
 			_, err = s.sendMessage(ctx, d.user, in)
 			if err == nil {
 				s.DB.Exec(ctx, `DELETE FROM scheduled_messages WHERE id=$1`, d.id)

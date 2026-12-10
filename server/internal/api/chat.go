@@ -23,6 +23,7 @@ import (
 const (
 	maxBody          = 4000
 	maxMeta          = 12 << 10
+	maxSealedMeta    = 128 << 10 // an encrypted envelope grows with the number of phones in the chat
 	maxExpirySeconds = 90 * 24 * 3600
 	maxGroupSize     = 256
 	syncPageSize     = 200
@@ -47,6 +48,7 @@ type messageIn struct {
 	// Set only by the server itself (forwarding and broadcast), never decoded from a request.
 	forwarded bool
 	broadcast bool
+	scheduled bool // encrypted when it was scheduled; phones may have changed since
 }
 
 type messageDTO struct {
@@ -234,6 +236,10 @@ type messageMeta struct {
 	Call     json.RawMessage `json:"call,omitempty"`
 	Silent   bool            `json:"silent,omitempty"`
 	Bcast    bool            `json:"broadcast,omitempty"`
+	// An end-to-end encrypted message: everything private is inside Enc, which the server cannot open.
+	Enc       json.RawMessage `json:"enc,omitempty"`
+	PollCount int             `json:"poll_count,omitempty"`
+	Live      *liveSpec       `json:"live,omitempty"`
 }
 
 type stickerRef struct {
@@ -280,13 +286,16 @@ func (in *messageIn) validate(uid uuid.UUID) (messageMeta, error) {
 	if utf8.RuneCountInString(in.Body) > maxBody {
 		return meta, bad("message too long")
 	}
-	if len(in.Meta) > maxMeta {
+	if len(in.Meta) > maxSealedMeta {
 		return meta, bad("message details are too large")
 	}
 	if len(in.Meta) > 0 && string(in.Meta) != "null" {
 		if err := json.Unmarshal(in.Meta, &meta); err != nil {
 			return meta, bad("bad message details")
 		}
+	}
+	if len(meta.Enc) == 0 && len(in.Meta) > maxMeta {
+		return meta, bad("message details are too large")
 	}
 	// Only the server writes these.
 	meta.Reply, meta.System, meta.Call, meta.Bcast = nil, nil, nil, in.broadcast
@@ -306,6 +315,13 @@ func (in *messageIn) validate(uid uuid.UUID) (messageMeta, error) {
 			return bad("media_key must be one of your uploads")
 		}
 		return nil
+	}
+	if len(meta.Enc) > 0 {
+		return in.validateSealed(uid, meta)
+	}
+	meta.PollCount = 0
+	if err := in.checkLive(&meta); err != nil {
+		return meta, err
 	}
 	switch {
 	case in.Kind == "text":
@@ -380,6 +396,58 @@ func (in *messageIn) validate(uid uuid.UUID) (messageMeta, error) {
 	return meta, nil
 }
 
+// checkLive turns the requested duration of a live location into the moment it ends.
+func (in *messageIn) checkLive(meta *messageMeta) error {
+	if meta.Live == nil {
+		return nil
+	}
+	if in.Kind != "location" || in.scheduled || in.broadcast || in.forwarded || !meta.Live.valid() {
+		return bad("live location can be shared for 15 minutes, 1 hour or 8 hours")
+	}
+	until := time.Now().Add(time.Duration(meta.Live.Minutes) * time.Minute).UTC()
+	meta.Live = &liveSpec{Minutes: meta.Live.Minutes, Until: &until}
+	return nil
+}
+
+// validateSealed checks the little the server is allowed to know about an encrypted message.
+func (in *messageIn) validateSealed(uid uuid.UUID, meta messageMeta) (messageMeta, error) {
+	clean := messageMeta{Enc: meta.Enc, Silent: meta.Silent, Bcast: in.broadcast, Live: meta.Live}
+	if err := in.checkLive(&clean); err != nil {
+		return clean, err
+	}
+	if in.Body != "" {
+		return clean, bad("an encrypted message carries no readable text")
+	}
+	switch {
+	case mediaKinds[in.Kind]:
+		if in.MediaKey == nil || !ownsKey(uid, *in.MediaKey) {
+			return clean, bad("media_key must be one of your uploads")
+		}
+	case in.Kind == "poll":
+		if meta.PollCount < 2 || meta.PollCount > 12 {
+			return clean, bad("a poll needs 2-12 options")
+		}
+		clean.PollCount = meta.PollCount
+		in.MediaKey, in.ViewOnce = nil, false
+	case in.Kind == "text" || in.Kind == "location" || in.Kind == "contact":
+		in.MediaKey, in.ViewOnce = nil, false
+	case in.Kind == "sticker" || in.Kind == "gif":
+		in.ViewOnce = false
+		if in.MediaKey != nil && !ownsKey(uid, *in.MediaKey) {
+			return clean, bad("media_key must be one of your uploads")
+		}
+	default:
+		return clean, bad("unknown message kind")
+	}
+	if in.ClientID != nil && len(*in.ClientID) > 100 {
+		return clean, bad("client_id too long")
+	}
+	if in.ExpiresIn < 0 || in.ExpiresIn > maxExpirySeconds {
+		return clean, bad("expires_in must be 0-7776000 seconds")
+	}
+	return clean, nil
+}
+
 // resolveMentions turns the people, roles and "everyone" a sender named into members of the room.
 func (s *Server) resolveMentions(ctx context.Context, room, uid uuid.UUID, meta roomMeta, in messageIn) ([]uuid.UUID, error) {
 	var out []uuid.UUID
@@ -450,6 +518,11 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 			if !s.allows(ctx, o, uid, "message_me") {
 				return none, &httpErr{403, "this person is not accepting messages from you"}
 			}
+		}
+	}
+	if len(meta.Enc) > 0 && !in.scheduled {
+		if err := s.coversRoom(ctx, in.RoomID, meta.Enc); err != nil {
+			return none, err
 		}
 	}
 	admin := room.isAdmin(uid)
@@ -549,6 +622,11 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 	if err := tx.Commit(ctx); err != nil {
 		return none, err
 	}
+	if meta.Live != nil {
+		if err := s.startLive(ctx, id, in.RoomID, uid, *meta.Live.Until); err != nil {
+			return none, err
+		}
+	}
 	m, err := s.loadMessage(ctx, uid, id)
 	if err != nil {
 		return none, err
@@ -569,6 +647,9 @@ func previewText(kind, body string, meta json.RawMessage) string {
 	var mm messageMeta
 	_ = json.Unmarshal(meta, &mm)
 	text := body
+	if len(mm.Enc) > 0 && (kind == "text" || kind == "poll") {
+		return "New message" // the server cannot read it, so the notification cannot show it
+	}
 	switch kind {
 	case "image":
 		text = "📷 Photo"
@@ -656,6 +737,9 @@ func (s *Server) pushMessage(ctx context.Context, room roomMeta, m messageDTO, m
 		}
 		if v.mentioned {
 			n.Subtitle = "Mentioned you"
+		}
+		if isSealed(m.Meta) {
+			n.Category = "private" // no quick-reply button: a reply typed there could not be encrypted
 		}
 		s.deliver(users, nil, n, false)
 	}
@@ -965,18 +1049,38 @@ func (s *Server) editMessage(w http.ResponseWriter, r *http.Request) error {
 		return forbidden()
 	}
 	var in struct {
-		Body string `json:"body"`
+		Body string          `json:"body"`
+		Enc  json.RawMessage `json:"enc"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return err
 	}
-	if n := utf8.RuneCountInString(in.Body); n > maxBody || strings.TrimSpace(in.Body) == "" {
+	if len(in.Enc) > 0 {
+		if len(in.Enc) > maxSealedMeta || in.Body != "" {
+			return bad("bad encrypted message")
+		}
+		if err := s.coversRoom(r.Context(), room, in.Enc); err != nil {
+			return err
+		}
+	} else if n := utf8.RuneCountInString(in.Body); n > maxBody || strings.TrimSpace(in.Body) == "" {
 		return bad("body must be 1-4000 characters")
+	}
+	var wasSealed bool
+	if err := s.DB.QueryRow(r.Context(), `SELECT meta ? 'enc' FROM messages WHERE id=$1`, id).Scan(&wasSealed); err != nil {
+		return err
+	}
+	if wasSealed != (len(in.Enc) > 0) {
+		return bad("an edit must stay encrypted the same way as the message")
+	}
+	var sealed *string
+	if len(in.Enc) > 0 {
+		v := string(in.Enc)
+		sealed = &v
 	}
 	var at time.Time
 	err = s.changeMessage(r.Context(), room, id, func(tx pgx.Tx) error {
-		err := tx.QueryRow(r.Context(), `UPDATE messages SET body=$2, edited_at=now() WHERE id=$1 AND kind='text' AND created_at > now() - interval '15 minutes'
-			RETURNING edited_at`, id, in.Body).Scan(&at)
+		err := tx.QueryRow(r.Context(), `UPDATE messages SET body=$2, meta=CASE WHEN $3::text IS NULL THEN meta ELSE jsonb_set(meta,'{enc}',$3::jsonb) END, edited_at=now()
+			WHERE id=$1 AND kind='text' AND created_at > now() - interval '15 minutes' RETURNING edited_at`, id, in.Body, sealed).Scan(&at)
 		if err == pgx.ErrNoRows {
 			return bad("only text messages can be edited, within 15 minutes of sending")
 		}
@@ -1011,4 +1115,12 @@ func (s *Server) markViewed(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(204)
 	return nil
+}
+
+// isSealed reports whether a stored message is end-to-end encrypted.
+func isSealed(meta json.RawMessage) bool {
+	var m struct {
+		Enc json.RawMessage `json:"enc"`
+	}
+	return json.Unmarshal(meta, &m) == nil && len(m.Enc) > 0
 }

@@ -116,6 +116,10 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST "+v+"/messages/{mid}/viewed", s.authed(s.markViewed))
 	m.HandleFunc("DELETE "+v+"/messages/{mid}", s.authed(s.deleteMessage))
 	// media
+	m.HandleFunc("GET "+v+"/rooms/{id}/live", s.authed(s.listLive))
+	m.HandleFunc("DELETE "+v+"/rooms/{id}/live", s.authed(s.stopLive))
+	m.HandleFunc("PUT "+v+"/e2e/keys", s.authed(s.publishKeys))
+	m.HandleFunc("GET "+v+"/rooms/{id}/keys", s.authed(s.roomKeys))
 	m.HandleFunc("POST "+v+"/chat/sync", s.authed(s.chatSync))
 	m.HandleFunc("POST "+v+"/chat/delivered", s.authed(s.postDelivered))
 	m.HandleFunc("GET "+v+"/chat/starred", s.authed(s.listStarred))

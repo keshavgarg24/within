@@ -74,5 +74,10 @@ export function clearCache() {
   } catch {
     /* nothing there */
   }
-  SecureStore.deleteItemAsync(KEY_NAME, KEY_OPTS).catch(() => {});
+  // overwritten synchronously, so a session that starts straight away can never pick up the old key
+  try {
+    SecureStore.setItem(KEY_NAME, '', KEY_OPTS);
+  } catch {
+    /* the folder it protected is already gone */
+  }
 }

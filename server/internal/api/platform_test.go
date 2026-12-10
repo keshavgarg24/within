@@ -404,7 +404,7 @@ func TestPublicShareLink(t *testing.T) {
 		t.Fatalf("public data %d %+v", c, pub)
 	}
 	resp, err := http.Get(e.ts.URL + "/s/" + token)
-	if err != nil || resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src") || resp.Header.Get("Referrer-Policy") != "no-referrer" {
+	if err != nil || resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src") || resp.Header.Get("Referrer-Policy") != "strict-origin" { // the site, never the secret path
 		t.Fatalf("share page: %v %v", err, resp)
 	}
 	if c := e.call("GET", "/public/share/"+token[:len(token)-3]+"xyz", "", nil, nil); c != 404 {
