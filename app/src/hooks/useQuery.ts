@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readCache, writeCache } from '@/lib/cache';
+import { cacheTicket, readCache, writeCache } from '@/lib/cache';
 
 /** Small fetch-state helper: loads on mount / when deps change, exposes refetch for pull-to-refresh and live updates. */
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey?: string) {
@@ -15,11 +15,12 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey
 
   const run = useCallback(async () => {
     try {
+      const ticket = cacheTicket();
       const v = await fnRef.current();
       if (alive.current) {
         setData(v);
         setError(null);
-        if (keyRef.current) writeCache(keyRef.current, v);
+        if (keyRef.current) writeCache(keyRef.current, v, ticket);
       }
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'Something went wrong');

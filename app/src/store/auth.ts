@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { api, onAccountLocked, onSignedOut } from '@/lib/api';
-import { readCache, writeCache } from '@/lib/cache';
+import { cacheTicket, openCache, readCache, writeCache } from '@/lib/cache';
 import { tokens } from '@/lib/tokens';
 import type { Me } from '@/types';
 import { Platform } from 'react-native';
@@ -28,6 +28,7 @@ const deviceName = () => Device.modelName ?? (Platform.OS === 'ios' ? 'iPhone' :
 
 async function finish(r: AuthResp, set: (s: Partial<AuthState>) => void) {
   await tokens.set(r.access_token, r.refresh_token, r.expires_in);
+  openCache();
   writeCache('me', r.user);
   set({ me: r.user, status: 'signedIn', notice: null, needsName: !!r.created });
 }
@@ -41,12 +42,14 @@ export const useAuth = create<AuthState>((set, get) => ({
   async bootstrap() {
     const t = await tokens.load();
     if (!t) return set({ status: 'signedOut' });
+    openCache();
     // show who they were last time at once; screens need a profile even with no network
     const known = readCache<Me>('me');
     if (known) set({ me: known, status: 'signedIn' });
     try {
+      const ticket = cacheTicket();
       const me = await api.get<Me>('/v1/me');
-      writeCache('me', me);
+      writeCache('me', me, ticket);
       set({ me, status: 'signedIn' });
     } catch {
       // offline or a server hiccup: stay signed in if we hold tokens; real revocation arrives via onSignedOut
@@ -67,8 +70,10 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   async refreshMe() {
+    const ticket = cacheTicket();
     const me = await api.get<Me>('/v1/me');
-    writeCache('me', me);
+    if (ticket !== cacheTicket()) return; // signed out while loading
+    writeCache('me', me, ticket);
     set({ me });
   },
 
