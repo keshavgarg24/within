@@ -3,6 +3,7 @@ package api
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -468,6 +469,7 @@ func (s *Server) adminBroadcast(w http.ResponseWriter, r *http.Request) error {
 		All      bool        `json:"all"`
 		CircleID *uuid.UUID  `json:"circle_id"`
 		UserIDs  []uuid.UUID `json:"user_ids"`
+		Emails   []string    `json:"emails"`
 		Push     bool        `json:"push"`
 		Email    bool        `json:"email"`
 	}
@@ -494,6 +496,12 @@ func (s *Server) adminBroadcast(w http.ResponseWriter, r *http.Request) error {
 		rows, err = s.DB.Query(r.Context(), `SELECT id FROM users WHERE suspended_at IS NULL AND deletion_due_at IS NULL LIMIT 5000`)
 	case in.CircleID != nil:
 		rows, err = s.DB.Query(r.Context(), `SELECT user_id FROM circle_members WHERE circle_id=$1`, *in.CircleID)
+	case len(in.Emails) > 0:
+		lower := make([]string, 0, len(in.Emails))
+		for _, e := range in.Emails {
+			lower = append(lower, strings.ToLower(strings.TrimSpace(e)))
+		}
+		rows, err = s.DB.Query(r.Context(), `SELECT id FROM users WHERE lower(email) = ANY($1::text[]) LIMIT 500`, lower)
 	case len(in.UserIDs) > 0:
 		rows, err = s.DB.Query(r.Context(), `SELECT id FROM users WHERE id = ANY($1::uuid[])`, ids(in.UserIDs))
 	default:
@@ -524,3 +532,43 @@ func (s *Server) adminBroadcast(w http.ResponseWriter, r *http.Request) error {
 }
 
 var _ = push.LevelActive
+
+// adminPushTest sends one notification to every phone of a person and reports what Apple or Google answered, so
+// "I did not get it" can be settled in one click.
+func (s *Server) adminPushTest(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathUUID(r, "uid")
+	if err != nil {
+		return err
+	}
+	if !s.allow("pushtest:"+userID(r).String(), 30, time.Hour) {
+		return tooMany()
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT platform, push_token FROM devices WHERE user_id=$1`, id)
+	if err != nil {
+		return err
+	}
+	var list []push.Device
+	for rows.Next() {
+		var d push.Device
+		if rows.Scan(&d.Platform, &d.Token) == nil {
+			list = append(list, d)
+		}
+	}
+	rows.Close()
+	out := []map[string]any{}
+	if s.Push != nil {
+		for _, res := range s.Push.Send(r.Context(), list, push.Notification{Title: "Within test", Body: "If you can see this, notifications work on this phone.", Data: map[string]string{"type": "broadcast"}}) {
+			item := map[string]any{"platform": res.Device.Platform, "ok": res.Err == nil}
+			if res.Err != nil {
+				item["error"] = res.Err.Error()
+				if errors.Is(res.Err, push.ErrBadToken) {
+					s.DB.Exec(r.Context(), `DELETE FROM devices WHERE push_token=$1`, res.Device.Token)
+				}
+			}
+			out = append(out, item)
+		}
+	}
+	s.adminAudit(r, "push_test", &id, map[string]any{"devices": len(list)})
+	writeJSON(w, 200, map[string]any{"devices": len(list), "results": out})
+	return nil
+}

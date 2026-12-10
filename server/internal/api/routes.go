@@ -185,6 +185,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	for _, a := range []string{"suspend", "unsuspend", "delete", "restore", "revoke-sessions", "verify-email", "admin"} {
 		m.HandleFunc("POST "+v+"/admin/users/{uid}/"+a, s.admin(s.adminUserAction(a)))
 	}
+	m.HandleFunc("POST "+v+"/admin/users/{uid}/push-test", s.admin(s.adminPushTest))
 	m.HandleFunc("PUT "+v+"/admin/users/{uid}/limits", s.admin(s.adminSetLimits))
 	m.HandleFunc("GET "+v+"/admin/circles", s.admin(s.adminCircles))
 	m.HandleFunc("GET "+v+"/admin/circles/{cid}", s.admin(s.adminCircle))
