@@ -44,7 +44,7 @@ export function Button({
       style={({ pressed }) => [
         {
           height: h,
-          borderRadius: radius.pill,
+          borderRadius: size === 'sm' ? 11 : 16,
           backgroundColor: bg,
           borderWidth: variant === 'outline' ? 1.5 : 0,
           borderColor: t.border,

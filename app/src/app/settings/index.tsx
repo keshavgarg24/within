@@ -50,7 +50,6 @@ export default function Settings() {
       <SectionTitle>Phone</SectionTitle>
       <Group>
         <Row icon="location" title="Location permission" subtitle='Choose "Always" and "Precise"' onPress={() => Linking.openSettings()} />
-        <Row icon="apps" title="App icon" subtitle="Standard and festival icons" onPress={() => router.push('/settings/icon')} />
         <Row icon="resize" title="Units" subtitle={units === 'metric' ? 'Kilometres' : 'Miles'} onPress={() => useSettings.getState().patch({ units: units === 'metric' ? 'imperial' : 'metric' }).catch(() => {})} />
         {Platform.OS === 'ios' ? <Row icon="mic" title="Siri" subtitle='Try "Hey Siri, check in with Within"' onPress={() => Linking.openSettings()} /> : null}
       </Group>

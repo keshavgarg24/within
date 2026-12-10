@@ -78,7 +78,7 @@ export default function SignUp() {
       <Button title="Create account" variant="accent" onPress={submit} loading={busy === 'email'} disabled={!valid} />
       {googleEnabled ? <GoogleButton label="Sign up with Google" onPress={google} loading={busy === 'google'} /> : null}
       <Text style={[type.tiny, { color: t.textDim, textAlign: 'center' }]}>
-        By continuing you agree to keep your circle's location private.{' '}
+        By continuing you agree to keep other people's locations private.{' '}
         <Text style={{ color: t.accent }} onPress={() => Linking.openURL('https://d1o85dde8qymgc.cloudfront.net/privacy').catch(() => {})}>
           How we protect your data
         </Text>

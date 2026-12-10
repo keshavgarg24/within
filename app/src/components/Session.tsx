@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
+import { followSeasonIcon } from '@/lib/appIcon';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
 import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
@@ -180,6 +181,7 @@ async function refreshSystem(myId: string) {
   try {
     const boot = await api.get<{ circles: Circle[]; unread_notifications: number; badge: number; flags?: Record<string, boolean>; season?: Season | null; config?: Record<string, string> }>('/v1/bootstrap');
     useFlags.getState().apply({ flags: boot.flags, season: boot.season, config: boot.config });
+    followSeasonIcon(boot.season?.icon);
     useUi.getState().setUnread(boot.unread_notifications);
     syncBadge(boot.badge);
     const circles = boot.circles;

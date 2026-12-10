@@ -1,6 +1,8 @@
 import { useColorScheme } from 'react-native';
 
 export const BRAND = '#a63d60';
+/** The flat colour behind the logo: launch screen, welcome and sign-in. Matches the app icon. */
+export const SPLASH = '#a2405f';
 
 export type Palette = {
   scheme: 'light' | 'dark';
@@ -31,7 +33,7 @@ const light: Palette = {
   border: '#E6E5EA',
   primary: BRAND,
   onPrimary: '#FFFFFF',
-  primarySoft: '#F1E4EA',
+  primarySoft: '#EDECF1',
   accent: BRAND,
   accentSoft: '#F7E9EF',
   danger: '#D92D45',
@@ -50,7 +52,7 @@ const dark: Palette = {
   border: '#2A2A32',
   primary: '#C24A72',
   onPrimary: '#FFFFFF',
-  primarySoft: '#3A2430',
+  primarySoft: '#24242C',
   accent: '#E2789C',
   accentSoft: '#361C27',
   danger: '#FF5C70',

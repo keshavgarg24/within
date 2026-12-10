@@ -1,52 +1,73 @@
 import { Image } from 'expo-image';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { View } from 'react-native';
+import Animated, { Easing, FadeIn, useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import { brandImage, useBrand } from '@/store/brand';
+import logo from './logo.json';
+import motifs from './motifs.json';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const [VX, VY, VW, VH] = logo.viewBox as [number, number, number, number];
+type Shape = { t: string; cx?: number; cy?: number; r?: number; d?: string; fill: string; o: number; stroke?: string; w?: number };
+const BEHIND = ['diwali', 'holi'];
+
+function Touch({ season }: { season: string }) {
+  const shapes = (motifs as Record<string, Shape[]>)[season] ?? [];
+  return (
+    <>
+      {shapes.map((s, i) =>
+        s.t === 'c' ? <Circle key={i} cx={s.cx} cy={s.cy} r={s.r} fill={s.fill} opacity={s.o} /> : <Path key={i} d={s.d} fill={s.fill} opacity={s.o} stroke={s.stroke} strokeWidth={s.w} strokeLinecap="round" />,
+      )}
+    </>
+  );
+}
 
 /**
- * The logo: the plain word "within". The dot of the i after the h is a small ring with a faint orbit and one tiny
- * point on it. Animated, it starts as ordinary text; then that dot turns into the ring and the point begins to
- * drift round, slowly. If the team has uploaded a different logo in the admin console, that image is shown instead.
+ * The logo: "within", where the i after the h is the straight side of a soft D that rings the n.
+ * Animated, it starts as the plain word and the ring then draws itself from the i, round the n, and closes.
+ * `season` adds that festival's small touch around the word without moving it. `height` is roughly the letter size.
+ * A logo uploaded in the admin console replaces it.
  */
-export function Emblem({ height = 48, color = '#fff', animated = false, delay = 0 }: { height?: number; color?: string; animated?: boolean; delay?: number }) {
+export function Emblem({ height = 44, color = '#fff', animated = false, delay = 0, season }: { height?: number; color?: string; animated?: boolean; delay?: number; season?: string }) {
   const version = useBrand((s) => s.logoVersion);
-  const emerge = useSharedValue(animated ? 0 : 1);
-  const turn = useSharedValue(0);
+  const draw = useSharedValue(animated ? 0 : 1);
 
   useEffect(() => {
-    if (animated) emerge.value = withDelay(delay + 900, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
-    turn.value = withDelay(delay, withRepeat(withTiming(1, { duration: 7000, easing: Easing.linear }), -1, false));
+    if (animated) draw.value = withDelay(delay, withTiming(1, { duration: 950, easing: Easing.inOut(Easing.cubic) }));
   }, []);
 
-  const plain = useAnimatedStyle(() => ({ opacity: 1 - emerge.value, transform: [{ scale: 1 - emerge.value * 0.4 }] }));
-  const ring = useAnimatedStyle(() => ({ opacity: emerge.value, transform: [{ scale: 0.4 + emerge.value * 0.6 }] }));
-  const orbit = useAnimatedStyle(() => ({ opacity: emerge.value, transform: [{ rotate: `${turn.value * 360 - 40}deg` }] }));
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: (logo.dLength - logo.stemLength) * (1 - draw.value) }));
+  const h = height * 1.65;
+  const w = (h * VW) / VH;
 
-  if (version > 0) {
-    return <Image source={{ uri: brandImage('logo', version) }} style={{ width: height * 4.2, height: height * 1.5 }} contentFit="contain" cachePolicy="disk" accessibilityLabel="within" />;
-  }
+  if (version > 0) return <Image source={{ uri: brandImage('logo', version) }} style={{ width: w, height: h }} contentFit="contain" cachePolicy="disk" accessibilityLabel="within" />;
 
-  const size = height;
-  const text = { color, fontSize: size, lineHeight: size * 1.25, fontWeight: '700' as const, letterSpacing: -size * 0.018, includeFontPadding: false };
-  const dot = size * 0.166; // diameter of the ring
-  const wide = size * 0.4; // diameter of the orbit
-  const centreY = size * 0.315; // where the dot of an i sits inside the line box
-  const around = (d: number) => ({ position: 'absolute' as const, width: d, height: d, borderRadius: d / 2, left: '50%' as const, marginLeft: -d / 2, top: centreY - d / 2 });
+  const word = (
+    <Svg width={w} height={h} viewBox={`${VX} ${VY} ${VW} ${VH}`}>
+      {logo.letters.map((l, i) => (
+        <G key={i} x={l.x}>
+          <Path d={l.d} fill={color} />
+        </G>
+      ))}
+      <AnimatedPath d={logo.d} fill="none" stroke={color} strokeWidth={logo.stroke} strokeLinejoin="round" strokeDasharray={`${logo.dLength} ${logo.dLength}`} animatedProps={ring} />
+    </Svg>
+  );
+
+  // the festival layer is a larger canvas centred on the word, so the word itself never moves
+  const layer = season && (motifs as Record<string, Shape[]>)[season] ? (
+    <Animated.View pointerEvents="none" entering={animated ? FadeIn.delay(delay + 500).duration(700) : undefined} style={{ position: 'absolute', left: -w * 0.3, top: -h, width: w * 1.6, height: h * 3 }}>
+      <Svg width={w * 1.6} height={h * 3} viewBox={`${VX - VW * 0.3} ${VY - VH} ${VW * 1.6} ${VH * 3}`}>
+        <Touch season={season} />
+      </Svg>
+    </Animated.View>
+  ) : null;
 
   return (
-    <View style={{ flexDirection: 'row', paddingHorizontal: wide / 2 }} accessible accessibilityRole="image" accessibilityLabel="within">
-      <Text style={text} allowFontScaling={false}>with</Text>
-      <View>
-        <Text style={text} allowFontScaling={false}>{'ı'}</Text>
-        <Animated.View style={[around(size * 0.14), { backgroundColor: color }, plain]} />
-        <Animated.View style={[around(dot), { borderWidth: size * 0.036, borderColor: color }, ring]} />
-        <Animated.View style={[around(wide), orbit]}>
-          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: wide / 2, borderWidth: Math.max(0.7, size * 0.012), borderColor: color, opacity: 0.32 }} />
-          <View style={{ position: 'absolute', width: size * 0.052, height: size * 0.052, borderRadius: size * 0.026, backgroundColor: color, left: wide / 2 - size * 0.026, top: -size * 0.02 }} />
-        </Animated.View>
-      </View>
-      <Text style={text} allowFontScaling={false}>n</Text>
+    <View accessible accessibilityRole="image" accessibilityLabel="within">
+      {season && BEHIND.includes(season) ? layer : null}
+      {word}
+      {season && !BEHIND.includes(season) ? layer : null}
     </View>
   );
 }

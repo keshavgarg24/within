@@ -14,6 +14,7 @@ import { Toasts } from '@/components/Toasts';
 import { RemoteBanner } from '@/components/RemoteBanner';
 import { useAuth } from '@/store/auth';
 import { useBrand } from '@/store/brand';
+import { useSeason } from '@/store/season';
 import { useFlags } from '@/store/flags';
 import { useTheme } from '@/theme';
 
@@ -28,7 +29,7 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
-    useBrand.getState().restore().then(() => useFlags.getState().loadPublic());
+    Promise.all([useBrand.getState().restore(), useSeason.getState().restore()]).then(() => useFlags.getState().loadPublic());
     bootstrap();
   }, [bootstrap]);
 

@@ -4,6 +4,7 @@ import type { ExpoConfig } from 'expo/config';
 // Single backend: the CloudFront address of the AWS deployment (override with EXPO_PUBLIC_API_URL for experiments).
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://d1o85dde8qymgc.cloudfront.net';
 const BRAND = '#a63d60';
+const SPLASH = '#a2405f';
 
 // Google sign-in is switched on by providing the OAuth client IDs (see README: Google sign-in).
 const G_IOS = process.env.GOOGLE_IOS_CLIENT_ID ?? '';
@@ -48,7 +49,7 @@ const config: ExpoConfig = {
     package: 'com.consumer.within',
     // Firebase config enables push on Android; the build works without it (no push).
     ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BRAND },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: SPLASH },
     permissions: [
       'ACCESS_FINE_LOCATION',
       'ACCESS_COARSE_LOCATION',
@@ -66,21 +67,17 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-image',
     'expo-font',
-    ['expo-splash-screen', { image: './assets/splash-icon.png', resizeMode: 'contain', backgroundColor: BRAND, imageWidth: 220 }],
+    ['expo-splash-screen', { image: './assets/splash-icon.png', resizeMode: 'contain', backgroundColor: SPLASH, imageWidth: 8 }],
     ['expo-location', { isIosBackgroundLocationEnabled: true, isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
     ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png' }],
     ['expo-local-authentication', { faceIDPermission: 'Within can ask for Face ID before opening, to keep your family\'s locations private.' }],
     ...googlePlugin,
     [
       'expo-alternate-app-icons',
-      ([
-        ['NewYear', 'new_year', '#1a1c52'],
-        ['Republic', 'republic', '#1c7a4a'],
-        ['Holi', 'holi', '#7a3fb8'],
-        ['Independence', 'independence', '#1c7a4a'],
-        ['Diwali', 'diwali', '#6b2410'],
-        ['Christmas', 'christmas', '#1f5a3b'],
-      ] as const).map(([name, file, bg]) => ({ name, ios: `./assets/icons/${file}-icon.png`, android: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: bg } })),
+      ['NewYear:new_year', 'Republic:republic', 'Holi:holi', 'Independence:independence', 'Diwali:diwali', 'Christmas:christmas'].map((pair) => {
+        const [name, file] = pair.split(':') as [string, string];
+        return { name, ios: `./assets/icons/${file}-icon.png`, android: { foregroundImage: `./assets/icons/${file}-foreground.png`, backgroundColor: SPLASH } };
+      }),
     ],
     ['expo-image-picker', { photosPermission: false, cameraPermission: false }],
     '@maplibre/maplibre-react-native',

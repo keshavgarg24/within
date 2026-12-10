@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -27,9 +26,9 @@ export function SosButton({ size = 62 }: { size?: number }) {
       <Animated.View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 3, borderColor: '#e5243b55' }, ring]} />
         <View style={{ width: size, height: size, borderRadius: size / 2, shadowColor: '#c81e36', shadowOpacity: 0.45, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 8 }}>
-          <LinearGradient colors={['#ff5266', '#d8202f']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ flex: 1, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#ffffff55' }}>
+          <View style={{ flex: 1, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#ffffff55', backgroundColor: '#d7263d' }}>
             <Text style={{ color: '#fff', fontSize: size * 0.3, fontWeight: '900', letterSpacing: 0.8 }}>SOS</Text>
-          </LinearGradient>
+          </View>
         </View>
       </Animated.View>
     </Pressable>

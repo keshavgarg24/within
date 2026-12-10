@@ -23,8 +23,15 @@ h2{margin:0 0 12px}h3{margin:16px 0 8px}.muted{color:var(--dim)}.login{max-width
 var tok=sessionStorage.getItem('admin_tok'), app=document.getElementById('app'), view='dash';
 function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),attrs[k]);else if(attrs[k]!==false&&attrs[k]!=null)e.setAttribute(k,attrs[k])}
  [].concat(kids==null?[]:kids).forEach(function(c){e.appendChild(typeof c==='string'||typeof c==='number'?document.createTextNode(String(c)):c)});return e}
-function api(method,path,body){return fetch(path,{method:method,headers:Object.assign({'content-type':'application/json'},tok?{authorization:'Bearer '+tok}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){
-  if(r.status===204)return null;return r.text().then(function(t){var j=t?JSON.parse(t):null;if(r.status===401){sessionStorage.removeItem('admin_tok');tok=null;render();throw new Error('Signed out')}if(!r.ok)throw new Error((j&&j.error)||('HTTP '+r.status));return j})})}
+function signOut(){sessionStorage.removeItem('admin_tok');sessionStorage.removeItem('admin_ref');tok=null;render()}
+var refreshing=null;
+function refresh(){var rt=sessionStorage.getItem('admin_ref');if(!rt)return Promise.reject(new Error('Signed out'));
+ if(!refreshing)refreshing=fetch('/v1/auth/refresh',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refresh_token:rt})}).then(function(r){if(!r.ok)throw new Error('Signed out');return r.json()}).then(function(j){tok=j.access_token;sessionStorage.setItem('admin_tok',tok);sessionStorage.setItem('admin_ref',j.refresh_token)}).finally(function(){refreshing=null});
+ return refreshing}
+function authFetch(path,opts,retried){opts=opts||{};opts.headers=Object.assign({},opts.headers,tok?{authorization:'Bearer '+tok}:{});
+ return fetch(path,opts).then(function(r){if(r.status!==401||retried||!tok)return r;return refresh().then(function(){return authFetch(path,opts,true)},function(){return r})})}
+function api(method,path,body){return authFetch(path,{method:method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){
+  if(r.status===204)return null;return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(r.status===401){signOut();throw new Error('Your sign-in ended. Please sign in again.')}if(!r.ok)throw new Error((j&&j.error)||('Request failed ('+r.status+')'));return j})})}
 function fmt(t){return t?new Date(t).toLocaleString():'—'}
 function pill(text,kind){return el('span',{class:'pill '+(kind||'')},text)}
 function table(cols,rows,onclick){var t=el('table');t.appendChild(el('tr',null,cols.map(function(c){return el('th',null,c[0])})));
@@ -34,7 +41,7 @@ function toast(m){alert(m)}
 function ask(label,def){var v=prompt(label,def||'');return v}
 function login(){
  var email=el('input',{type:'email',placeholder:'Admin email',autocomplete:'username'}),pw=el('input',{type:'password',placeholder:'Password',autocomplete:'current-password'}),err=el('p',{class:'muted'});
- function go(){api('POST','/v1/auth/login',{email:email.value,password:pw.value,device_name:'Admin console'}).then(function(r){if(!r.user.is_admin){err.textContent='This account is not an administrator.';return}tok=r.access_token;sessionStorage.setItem('admin_tok',tok);render()}).catch(function(e){err.textContent=e.message})}
+ function go(){api('POST','/v1/auth/login',{email:email.value,password:pw.value,device_name:'Admin console'}).then(function(r){if(!r.user.is_admin){err.textContent='This account is not an administrator.';return}tok=r.access_token;sessionStorage.setItem('admin_ref',r.refresh_token);sessionStorage.setItem('admin_tok',tok);render()}).catch(function(e){err.textContent=e.message})}
  pw.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
  return el('div',{class:'login card'},[el('h2',null,'within admin'),email,pw,el('button',{class:'btn',onclick:go},'Sign in'),err])}
 var views={
@@ -62,7 +69,7 @@ var views={
  audit:function(box){var k=el('input',{placeholder:'Kind starts with (e.g. admin.)'}),out=el('div');function load(){api('GET','/v1/admin/audit?kind='+encodeURIComponent(k.value)).then(function(rows){out.replaceChildren(table([['When',function(r){return fmt(r.created_at)}],['Person',function(r){return r.display_name||r.user_id}],['Event',function(r){return r.kind}],['IP',function(r){return r.ip}],['Data',function(r){return el('pre',null,JSON.stringify(r.data))}]],rows))})}
   k.addEventListener('keydown',function(e){if(e.key==='Enter')load()});box.appendChild(el('div',{class:'row'},[k,el('button',{class:'btn',onclick:load},'Search')]));box.appendChild(out);load()},
  branding:function(box){var inputs={};
-  function upload(kind){var f=el('input',{type:'file',accept:'image/png,image/jpeg'});f.addEventListener('change',function(){var file=f.files[0];if(!file)return;fetch('/v1/admin/brand/'+kind,{method:'PUT',headers:{authorization:'Bearer '+tok,'content-type':file.type},body:file}).then(function(r){if(!r.ok)return r.json().then(function(j){throw new Error(j.error||r.status)});render()}).catch(function(e){toast(e.message)})});return f}
+  function upload(kind){var f=el('input',{type:'file',accept:'image/png,image/jpeg'});f.addEventListener('change',function(){var file=f.files[0];if(!file)return;authFetch('/v1/admin/brand/'+kind,{method:'PUT',headers:{'content-type':file.type},body:file}).then(function(r){if(!r.ok)return r.json().then(function(j){throw new Error(j.error||r.status)});render()}).catch(function(e){toast(e.message)})});return f}
   return api('GET','/v1/admin/config').then(function(c){
    function card(kind,title,help){var v=c[kind+'_version'];return el('div',{class:'card'},[el('h3',null,title),el('p',{class:'muted'},help),v?el('img',{src:'/assets/brand/'+kind+'?v='+v,style:'max-width:220px;max-height:220px;background:#a63d60;border-radius:12px;padding:8px'}):el('p',null,pill('using the one built into the app')),el('div',{class:'row'},[upload(kind),v?el('button',{class:'btn sec',onclick:function(){if(confirm('Go back to the built-in '+kind+'?'))api('DELETE','/v1/admin/brand/'+kind).then(render)}},'Reset to built-in'):''])])}
    box.appendChild(el('div',{class:'two'},[card('logo','Logo','Shown on the launch, welcome and sign-in screens. Use a transparent PNG with a white logo, about 1000 x 360 pixels, under 1 MB.'),card('splash','Launch picture','Fills the launch screen behind the logo. PNG or JPEG, portrait, under 1 MB.')]));

@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, Text } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { radius, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 /** "Continue with Google", following Google's button guidelines (white pill, the four-colour G). */
 export function GoogleButton({ label = 'Continue with Google', onPress, loading, disabled }: { label?: string; onPress(): void; loading?: boolean; disabled?: boolean }) {
@@ -14,7 +14,7 @@ export function GoogleButton({ label = 'Continue with Google', onPress, loading,
       accessibilityLabel={label}
       style={({ pressed }) => ({
         height: 54,
-        borderRadius: radius.pill,
+        borderRadius: 16,
         backgroundColor: dark ? '#131314' : '#fff',
         borderWidth: 1,
         borderColor: dark ? '#8e918f' : '#dadce0',

@@ -3,6 +3,7 @@ Description: Within CI/CD - lets GitHub Actions of one repository (main branch o
 
 Parameters:
   GitHubRepo:  { Type: String, Default: keshavgarg24/within, Description: owner/repo allowed to deploy }
+  GitHubRepoWithIds: { Type: String, Default: 'keshavgarg24@141502522/within@1486131857' }
   Branch:      { Type: String, Default: main }
   AppStack:    { Type: String, Default: within-prod }
   BucketName:  { Type: String, Description: Media bucket of the app stack (deploy/ prefix receives releases) }
@@ -34,7 +35,10 @@ Resources:
             Condition:
               StringEquals:
                 'token.actions.githubusercontent.com:aud': sts.amazonaws.com
-                'token.actions.githubusercontent.com:sub': !Sub 'repo:${GitHubRepo}:ref:refs/heads/${Branch}'
+                # GitHub may name the repository by name, or by name plus permanent numeric ids (newer repositories)
+                'token.actions.githubusercontent.com:sub':
+                  - !Sub 'repo:${GitHubRepo}:ref:refs/heads/${Branch}'
+                  - !Sub 'repo:${GitHubRepoWithIds}:ref:refs/heads/${Branch}'
       Policies:
         - PolicyName: deploy-within
           PolicyDocument:

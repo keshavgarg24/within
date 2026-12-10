@@ -4,37 +4,33 @@ import { StatusBar } from 'expo-status-bar';
 import { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LiveBackdrop } from '@/components/brand/LiveBackdrop';
 import { Emblem } from '@/components/brand/Emblem';
 import { type, useTheme } from '@/theme';
 
-/** The frame of every signed-out screen: the living map behind, the logo above, a rounded sheet for the form. */
+/** The frame of the sign-in, sign-up and password screens: calm, flat, the logo small at the top. */
 export function AuthShell({ title, subtitle, back, children }: { title: string; subtitle?: string; back?: boolean; children: ReactNode }) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: '#2a0e1a' }}>
-      <StatusBar style="light" />
-      <LiveBackdrop />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, height: insets.top + 150, justifyContent: 'center' }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
+      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, height: insets.top + 58, flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ width: 44 }}>
           {back ? (
-            <Pressable onPress={() => router.back()} hitSlop={14} accessibilityLabel="Back" style={{ position: 'absolute', top: insets.top + 10, left: 14, width: 42, height: 42, borderRadius: 21, backgroundColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="chevron-back" size={24} color="#fff" />
+            <Pressable onPress={() => router.back()} hitSlop={14} accessibilityRole="button" accessibilityLabel="Back" style={{ width: 40, height: 40, justifyContent: 'center' }}>
+              <Ionicons name="chevron-back" size={26} color={t.text} />
             </Pressable>
           ) : null}
-          <View style={{ alignItems: 'center' }}>
-            <Emblem height={30} />
-          </View>
         </View>
-        <ScrollView
-          style={{ flex: 1, backgroundColor: t.bg, borderTopLeftRadius: 34, borderTopRightRadius: 34 }}
-          contentContainerStyle={{ padding: 24, paddingBottom: insets.bottom + 28, gap: 16 }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={{ gap: 4 }}>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Emblem height={17} color={t.accent} />
+        </View>
+        <View style={{ width: 44 }} />
+      </View>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: insets.bottom + 28, gap: 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View style={{ gap: 6, marginBottom: 6 }}>
             <Text style={[type.title, { color: t.text }]}>{title}</Text>
             {subtitle ? <Text style={[type.body, { color: t.textDim }]}>{subtitle}</Text> : null}
           </View>

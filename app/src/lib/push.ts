@@ -2,17 +2,22 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
+import { useUi } from '@/store/ui';
 import { api } from './api';
 import { currentPoint, sendPoints, watchFor } from './tracking';
 
 const BG_PUSH_TASK = 'within-silent-push';
 
 // The app draws its own banners while open; only emergencies also use the system banner.
+// While the app is open a notification still appears, unless it is about the chat already on screen.
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const d = pushData(n);
     const urgent = d.type === 'sos' || d.type === 'crash' || d.type === 'crash_check' || d.type === 'overdue';
-    return { shouldShowBanner: urgent, shouldShowList: urgent, shouldPlaySound: urgent, shouldSetBadge: false };
+    const reading = !!d.room_id && useUi.getState().activeRoom === d.room_id;
+    const silent = !n.request.content.title && !n.request.content.body;
+    const show = urgent || (!reading && !silent);
+    return { shouldShowBanner: show, shouldShowList: !silent, shouldPlaySound: show, shouldSetBadge: !silent };
   },
 });
 
