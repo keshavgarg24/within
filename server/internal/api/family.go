@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 // ---- circle settings ----
@@ -354,36 +353,3 @@ func (s *Server) deleteContact(w http.ResponseWriter, r *http.Request) error {
 }
 
 // ---- message editing (sender only, text only, within 15 minutes) ----
-
-func (s *Server) editMessage(w http.ResponseWriter, r *http.Request) error {
-	id, room, sender, err := s.messageRoom(r)
-	if err != nil {
-		return err
-	}
-	me := userID(r)
-	if sender != me {
-		return forbidden()
-	}
-	var in struct {
-		Body string `json:"body"`
-	}
-	if err := decode(w, r, &in); err != nil {
-		return err
-	}
-	if len([]rune(in.Body)) == 0 || len([]rune(in.Body)) > 4000 || clip(in.Body, 4000) == "" {
-		return bad("body must be 1-4000 characters")
-	}
-	var at time.Time
-	err = s.DB.QueryRow(r.Context(), `UPDATE messages SET body=$2, edited_at=now() WHERE id=$1 AND kind='text' AND created_at > now() - interval '15 minutes'
-		RETURNING edited_at`, id, in.Body).Scan(&at)
-	if err == pgx.ErrNoRows {
-		return bad("only text messages can be edited, within 15 minutes of sending")
-	}
-	if err != nil {
-		return err
-	}
-	members, _ := s.roomMembers(r.Context(), room)
-	s.deliver(members, &frame{T: "msg_edited", U: &me, D: map[string]any{"room_id": room, "message_id": id, "body": in.Body, "edited_at": at}}, nil, false)
-	w.WriteHeader(204)
-	return nil
-}

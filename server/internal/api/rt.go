@@ -190,6 +190,8 @@ func (s *Server) Start(ctx context.Context) {
 	}
 	go s.mailLoop(ctx)
 	go s.Scheduler(ctx)
+	go s.scheduledLoop(ctx)
+	go s.callReaperLoop(ctx)
 	for _, e := range s.AdminEmails {
 		s.maybeGrantAdmin(ctx, e)
 	}

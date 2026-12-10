@@ -90,6 +90,11 @@ func run() error {
 
 	srv := api.New(pool, rdb, cfg.JWTSecret, hub.New(), router, presigner)
 	srv.PublicURL, srv.AdminEmails = cfg.PublicURL, cfg.AdminEmails
+	srv.GIFKey = cfg.GIFKey
+	if cfg.SFUURL != "" && len(cfg.SFUSecret) >= 24 {
+		srv.Calls = api.NewSFU(cfg.SFUURL, cfg.SFUSecret)
+		slog.Info("calling enabled")
+	}
 	srv.MailInterval = time.Duration(float64(time.Second) / cfg.MailPerSecond)
 	// A mailbox provider's SMTP is used when configured (best delivery for an address at that provider);
 	// otherwise Amazon SES.

@@ -238,7 +238,8 @@ func (s *Server) badges(ctx context.Context, users []uuid.UUID) map[uuid.UUID]in
 	rows, err := s.DB.Query(ctx, `SELECT u,
 		(SELECT count(*) FROM notifications n WHERE n.user_id=u AND NOT n.read)
 		+ (SELECT count(*) FROM messages m JOIN room_members rm ON rm.room_id=m.room_id AND rm.user_id=u
-		   WHERE m.id > rm.last_read_id AND m.sender_id <> u AND (m.expires_at IS NULL OR m.expires_at > now()))
+		   WHERE m.id > rm.last_read_id AND m.sender_id <> u AND m.deleted_at IS NULL AND m.kind <> 'system'
+		   AND NOT rm.hidden AND (m.expires_at IS NULL OR m.expires_at > now()))
 		FROM unnest($1::uuid[]) AS u`, ids(users))
 	if err != nil {
 		return out

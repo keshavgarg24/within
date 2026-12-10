@@ -150,7 +150,18 @@ func (s *Server) wsHandle(ctx context.Context, c *hub.Client, uid uuid.UUID, con
 		}
 		b, _ := json.Marshal(frame{T: "ack", D: map[string]any{"client_id": d.ClientID, "id": m.ID, "created_at": m.CreatedAt}})
 		s.Hub.Send(uid, b)
-	case "typing":
+	case "delivered":
+		var d struct {
+			RoomID    uuid.UUID `json:"room_id"`
+			MessageID int64     `json:"message_id"`
+		}
+		if json.Unmarshal(in.D, &d) != nil {
+			return
+		}
+		if err := s.markDelivered(ctx, uid, d.RoomID, d.MessageID); err != nil {
+			s.wsErr(uid, errCode(err), in.T)
+		}
+	case "typing", "recording":
 		var d struct {
 			RoomID uuid.UUID `json:"room_id"`
 		}
@@ -171,7 +182,7 @@ func (s *Server) wsHandle(ctx context.Context, c *hub.Client, uid uuid.UUID, con
 				others = append(others, m)
 			}
 		}
-		s.deliver(others, &frame{T: "typing", U: &uid, D: map[string]any{"room_id": d.RoomID}}, nil, false)
+		s.deliver(s.permitted(ctx, uid, in.T, others), &frame{T: in.T, U: &uid, D: map[string]any{"room_id": d.RoomID}}, nil, false)
 	default:
 		s.wsErr(uid, "unknown_type", in.T)
 	}
@@ -190,11 +201,7 @@ func (s *Server) presence(ctx context.Context, uid uuid.UUID, online bool) {
 	if err != nil {
 		return
 	}
-	var show bool
-	if s.DB.QueryRow(ctx, `SELECT COALESCE((SELECT show_online FROM user_settings WHERE user_id=$1), true)`, uid).Scan(&show); !show {
-		return
-	}
-	s.deliver(mates, &frame{T: "presence", U: &uid, D: map[string]any{"online": online, "at": time.Now().UTC()}}, nil, false)
+	s.deliver(s.permitted(ctx, uid, "online", mates), &frame{T: "presence", U: &uid, D: map[string]any{"online": online, "at": time.Now().UTC()}}, nil, false)
 }
 
 // sessionIsFull re-checks that a session is still alive, full-scope and belongs to an account in good standing.

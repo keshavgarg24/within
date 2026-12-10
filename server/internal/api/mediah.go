@@ -31,7 +31,13 @@ func ownsKey(owner uuid.UUID, k string) bool {
 var allowedTypes = map[string]bool{
 	"image/jpeg": true, "image/png": true, "image/webp": true, "image/heic": true,
 	"video/mp4": true, "video/quicktime": true,
-	"audio/mp4": true, "audio/aac": true, "audio/mpeg": true, "audio/x-m4a": true,
+	"audio/mp4": true, "audio/aac": true, "audio/mpeg": true, "audio/x-m4a": true, "image/gif": true,
+	// documents shared in chat
+	"application/pdf": true, "application/zip": true, "text/plain": true, "text/csv": true, "application/octet-stream": true,
+	"application/msword": true, "application/vnd.ms-excel": true, "application/vnd.ms-powerpoint": true,
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   true,
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":         true,
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": true,
 }
 
 // mediaUpload returns a presigned PUT URL under the caller's own key prefix.
@@ -88,7 +94,8 @@ func (s *Server) mediaSign(w http.ResponseWriter, r *http.Request) error {
 		var viewOnce bool
 		err := s.DB.QueryRow(r.Context(), `SELECT m.id, m.view_once FROM messages m
 			JOIN room_members rm ON rm.room_id=m.room_id AND rm.user_id=$2
-			WHERE m.media_key=$1 AND (m.expires_at IS NULL OR m.expires_at>now())`, in.Key, me).Scan(&msgID, &viewOnce)
+			WHERE m.media_key=$1 AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>now())
+			ORDER BY m.view_once, m.id LIMIT 1`, in.Key, me).Scan(&msgID, &viewOnce)
 		switch {
 		case err == nil && !viewOnce:
 			allowed = true
@@ -108,13 +115,22 @@ func (s *Server) mediaSign(w http.ResponseWriter, r *http.Request) error {
 	if !allowed {
 		// 2) Avatars, posts and stories visible to the caller.
 		err := s.DB.QueryRow(r.Context(), `SELECT
-			EXISTS(SELECT 1 FROM users u WHERE u.avatar_key=$1 AND EXISTS(
-				SELECT 1 FROM circle_members a JOIN circle_members b ON a.circle_id=b.circle_id WHERE a.user_id=$2 AND b.user_id=u.id))
+			EXISTS(SELECT 1 FROM users u WHERE u.avatar_key=$1 AND (EXISTS(
+				SELECT 1 FROM circle_members a JOIN circle_members b ON a.circle_id=b.circle_id WHERE a.user_id=$2 AND b.user_id=u.id)
+				OR EXISTS(SELECT 1 FROM room_members a JOIN room_members b ON a.room_id=b.room_id WHERE a.user_id=$2 AND b.user_id=u.id)))
+			OR EXISTS(SELECT 1 FROM rooms g JOIN room_members gm ON gm.room_id=g.id AND gm.user_id=$2 WHERE g.avatar_key=$1)
+			OR EXISTS(SELECT 1 FROM stickers sk WHERE sk.user_id=$2 AND sk.media_key=$1)
 			OR EXISTS(SELECT 1 FROM posts p WHERE $1 = ANY(p.media_keys) AND `+postVisibleSQL("$2::uuid", "p")+`)
 			OR EXISTS(SELECT 1 FROM stories st WHERE st.media_key=$1 AND st.expires_at>now() AND `+connectedSQL("$2::uuid", "st.author_id")+`)`,
 			in.Key, me).Scan(&allowed)
 		if err != nil {
 			return err
+		}
+	}
+	if allowed && strings.HasPrefix(in.Key, "avatar/") && !ownsKey(me, in.Key) {
+		var owner uuid.UUID
+		if s.DB.QueryRow(r.Context(), `SELECT id FROM users WHERE avatar_key=$1`, in.Key).Scan(&owner) == nil {
+			allowed = s.allows(r.Context(), owner, me, "profile_photo")
 		}
 	}
 	if !allowed {
