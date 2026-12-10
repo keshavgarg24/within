@@ -415,7 +415,8 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 	}
 	if in.ClientID != nil { // a retry: answer with what was stored, before any rule that could now refuse it
 		var id int64
-		err := s.DB.QueryRow(ctx, `SELECT id FROM messages WHERE sender_id=$1 AND client_id=$2`, uid, *in.ClientID).Scan(&id)
+		// scoped to this chat: a client_id reused elsewhere must not read a chat the sender may have left
+		err := s.DB.QueryRow(ctx, `SELECT id FROM messages WHERE sender_id=$1 AND client_id=$2 AND room_id=$3`, uid, *in.ClientID, in.RoomID).Scan(&id)
 		if err == nil {
 			return s.loadMessage(ctx, uid, id)
 		}
@@ -457,12 +458,18 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 	if in.ReplyTo != nil {
 		var r replySnippet
 		var body string
-		err := s.DB.QueryRow(ctx, `SELECT sender_id, body, kind FROM messages WHERE id=$1 AND room_id=$2 AND deleted_at IS NULL`, *in.ReplyTo, in.RoomID).
-			Scan(&r.SenderID, &body, &r.Kind)
+		var disappears bool
+		// only something the sender can still see may be quoted
+		err := s.DB.QueryRow(ctx, `SELECT m.sender_id, m.body, m.kind, m.expires_at IS NOT NULL OR m.view_once FROM messages m
+			WHERE m.id=$2 AND m.room_id=$3 AND m.deleted_at IS NULL`+notHidden+`
+			AND m.id > (SELECT cleared_id FROM room_members WHERE room_id=$3 AND user_id=$1)`, uid, *in.ReplyTo, in.RoomID).
+			Scan(&r.SenderID, &body, &r.Kind, &disappears)
 		if err != nil {
 			return none, bad("reply_to is not in this room")
 		}
-		r.Body = clip(body, 140)
+		if !disappears { // a quote must not outlive a disappearing message
+			r.Body = clip(body, 140)
+		}
 		meta.Reply = &r
 	}
 	if room.SlowSeconds > 0 && !admin {
@@ -506,7 +513,11 @@ func (s *Server) sendMessage(ctx context.Context, uid uuid.UUID, in messageIn) (
 		return none, bad("that upload is already attached to a message")
 	case err == pgx.ErrNoRows: // two retries raced: return the stored one, do not re-deliver
 		tx.Rollback(ctx)
-		if err := s.DB.QueryRow(ctx, `SELECT id FROM messages WHERE sender_id=$1 AND client_id=$2`, uid, in.ClientID).Scan(&id); err != nil {
+		err := s.DB.QueryRow(ctx, `SELECT id FROM messages WHERE sender_id=$1 AND client_id=$2 AND room_id=$3`, uid, in.ClientID, in.RoomID).Scan(&id)
+		if err == pgx.ErrNoRows {
+			return none, bad("client_id was already used in another chat")
+		}
+		if err != nil {
 			return none, err
 		}
 		return s.loadMessage(ctx, uid, id)

@@ -339,10 +339,12 @@ func (s *Server) joinCall(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	joined, already, canSpeak := 0, false, d.Mode != "broadcast" || room.isAdmin(me) || d.CreatedBy == me
+	host := room.Kind == "group" && room.isAdmin(me) || d.CreatedBy == me
 	for _, p := range d.People {
 		if p.ID == me {
 			already = p.State == "joined"
-			if d.Mode == "broadcast" && p.State == "joined" {
+			// someone who was silenced stays silenced when they come back
+			if !host {
 				canSpeak = p.CanSpeak
 			}
 		}
@@ -507,11 +509,11 @@ func (s *Server) setSpeaker(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	me := userID(r)
-	_, role, err := s.roomRole(r, d.RoomID)
+	kind, role, err := s.roomRole(r, d.RoomID)
 	if err != nil {
 		return err
 	}
-	if role != "admin" && d.CreatedBy != me {
+	if kind == "dm" || (role != "admin" && d.CreatedBy != me) {
 		return forbidden()
 	}
 	tag, err := s.DB.Exec(r.Context(), `UPDATE call_participants SET can_speak=$3, hand=false WHERE call_id=$1 AND user_id=$2 AND state='joined'`, d.ID, target, in.Allow)

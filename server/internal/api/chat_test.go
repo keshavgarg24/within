@@ -312,3 +312,39 @@ func TestCallLifecycleAndPermissions(t *testing.T) {
 	b.mustCall("PUT", "/v1/privacy/rules/call_me", map[string]any{"audience": "nobody"}, 204, nil)
 	a.mustCall("POST", "/v1/calls", map[string]any{"room_id": room}, 403, nil)
 }
+
+func TestQuotesRetriesAndMutingCannotBeAbused(t *testing.T) {
+	e := newEnv(t)
+	a, b, _ := family(t, e)
+	var g struct{ ID string }
+	a.mustCall("POST", "/v1/rooms", map[string]any{"kind": "group", "name": "G", "user_ids": []uuid.UUID{b.id}}, 201, &g)
+	dm := a.dm(b)
+
+	secret := a.send(g.ID, map[string]any{"body": "self destructing", "expires_in": 60})
+	reply := b.send(g.ID, map[string]any{"body": "re", "reply_to": secret.ID})
+	if q := reply.Meta["reply"].(map[string]any); q["body"] != "" {
+		t.Fatalf("a quote kept disappearing text: %v", q)
+	}
+	e.db.Exec(context.Background(), `UPDATE messages SET expires_at=now()-interval '1 second' WHERE id=$1`, secret.ID)
+	b.mustCall("POST", "/v1/rooms/"+g.ID+"/messages", map[string]any{"body": "re", "reply_to": secret.ID}, 400, nil)
+
+	b.send(g.ID, map[string]any{"body": "mine", "client_id": "reused"})
+	b.mustCall("DELETE", "/v1/rooms/"+g.ID+"/members/"+b.id.String(), nil, 204, nil)
+	b.mustCall("POST", "/v1/rooms/"+dm+"/messages", map[string]any{"body": "x", "client_id": "reused"}, 400, nil)
+
+	e.srv.Calls = &fakeCalls{}
+	a.mustCall("POST", "/v1/rooms/"+g.ID+"/members", map[string]any{"user_ids": []uuid.UUID{b.id}}, 200, nil)
+	var call struct{ ID string }
+	a.mustCall("POST", "/v1/calls", map[string]any{"room_id": g.ID, "mode": "voiceroom"}, 201, &call)
+	a.mustCall("POST", "/v1/calls/"+call.ID+"/join", nil, 200, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/join", nil, 200, nil)
+	a.mustCall("PUT", "/v1/calls/"+call.ID+"/speakers/"+b.id.String(), map[string]any{"allow": false}, 204, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/leave", nil, 204, nil)
+	var back struct {
+		CanSpeak bool `json:"can_speak"`
+	}
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/join", nil, 200, &back)
+	if back.CanSpeak {
+		t.Fatal("rejoining gave a silenced person the floor again")
+	}
+}
