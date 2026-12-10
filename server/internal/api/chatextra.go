@@ -121,7 +121,7 @@ func (s *Server) votePoll(w http.ResponseWriter, r *http.Request) error {
 	if kind != "poll" || json.Unmarshal(raw, &meta) != nil || (meta.Poll == nil && len(meta.Enc) == 0) {
 		return bad("that message is not a poll")
 	}
-	options, multi := meta.PollCount, true // an encrypted poll: the app knows whether one or many answers are allowed
+	options, multi := meta.PollCount, meta.PollMulti // an encrypted poll tells the server only these two things
 	if meta.Poll != nil {
 		options, multi = len(meta.Poll.Options), meta.Poll.Multi
 	}

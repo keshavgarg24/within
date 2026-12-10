@@ -239,6 +239,7 @@ type messageMeta struct {
 	// An end-to-end encrypted message: everything private is inside Enc, which the server cannot open.
 	Enc       json.RawMessage `json:"enc,omitempty"`
 	PollCount int             `json:"poll_count,omitempty"`
+	PollMulti bool            `json:"poll_multi,omitempty"`
 	Live      *liveSpec       `json:"live,omitempty"`
 }
 
@@ -319,7 +320,7 @@ func (in *messageIn) validate(uid uuid.UUID) (messageMeta, error) {
 	if len(meta.Enc) > 0 {
 		return in.validateSealed(uid, meta)
 	}
-	meta.PollCount = 0
+	meta.PollCount, meta.PollMulti = 0, false
 	if err := in.checkLive(&meta); err != nil {
 		return meta, err
 	}
@@ -427,7 +428,7 @@ func (in *messageIn) validateSealed(uid uuid.UUID, meta messageMeta) (messageMet
 		if meta.PollCount < 2 || meta.PollCount > 12 {
 			return clean, bad("a poll needs 2-12 options")
 		}
-		clean.PollCount = meta.PollCount
+		clean.PollCount, clean.PollMulti = meta.PollCount, meta.PollMulti
 		in.MediaKey, in.ViewOnce = nil, false
 	case in.Kind == "text" || in.Kind == "location" || in.Kind == "contact":
 		in.MediaKey, in.ViewOnce = nil, false
@@ -996,6 +997,9 @@ func (s *Server) deleteMessage(w http.ResponseWriter, r *http.Request) error {
 	}
 	me := userID(r)
 	if r.URL.Query().Get("for") == "me" {
+		if sender == me {
+			s.endLive(r.Context(), id) // removing your own share must not leave it running where you cannot see it
+		}
 		if _, err := s.DB.Exec(r.Context(), `INSERT INTO message_hidden(user_id,message_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, me, id); err != nil {
 			return err
 		}
@@ -1012,6 +1016,7 @@ func (s *Server) deleteMessage(w http.ResponseWriter, r *http.Request) error {
 			return forbidden()
 		}
 	}
+	s.endLive(r.Context(), id)
 	err = s.changeMessage(r.Context(), room, id, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		for _, q := range []string{

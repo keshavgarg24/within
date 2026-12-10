@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -94,4 +95,34 @@ func TestLiveLocationInAChat(t *testing.T) {
 	if len(live) != 0 {
 		t.Fatalf("still live after stopping: %+v", live)
 	}
+
+	// deleting the message ends the share
+	m := a.send(room, map[string]any{"kind": "location", "meta": map[string]any{"lat": 12.9, "lng": 77.6, "live": map[string]any{"minutes": 60}}})
+	a.mustCall("DELETE", "/v1/messages/"+strconv.FormatInt(m.ID, 10), nil, 204, nil)
+	b.mustCall("GET", path+"/live", nil, 200, &live)
+	if len(live) != 0 {
+		t.Fatalf("still live after the message was deleted: %+v", live)
+	}
+	// and a block hides it
+	a.send(room, map[string]any{"kind": "location", "meta": map[string]any{"lat": 12.9, "lng": 77.6, "live": map[string]any{"minutes": 60}}})
+	if _, err := e.db.Exec(context.Background(), `INSERT INTO blocks(blocker_id,blocked_id) VALUES($1,$2)`, a.id, b.id); err != nil {
+		t.Fatal(err)
+	}
+	b.mustCall("GET", path+"/live", nil, 200, &live)
+	if len(live) != 0 {
+		t.Fatalf("a blocked person still sees the position: %+v", live)
+	}
+}
+
+func TestEncryptedPollKeepsItsOneAnswerRule(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.register("alice"), e.register("bob")
+	befriend(t, a, b)
+	room := a.dm(b)
+	meta := sealed(strings.Repeat("a", 32))
+	meta["poll_count"] = 3
+	m := a.send(room, map[string]any{"kind": "poll", "meta": meta})
+	vote := "/v1/messages/" + strconv.FormatInt(m.ID, 10) + "/vote"
+	b.mustCall("PUT", vote, map[string]any{"options": []int{0, 1}}, 400, nil)
+	b.mustCall("PUT", vote, map[string]any{"options": []int{2}}, 204, nil)
 }

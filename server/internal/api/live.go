@@ -40,7 +40,7 @@ func (s *Server) startLive(ctx context.Context, message int64, room, uid uuid.UU
 // moveLive passes a new fix on to every chat this person is currently sharing into.
 func (s *Server) moveLive(ctx context.Context, uid uuid.UUID, p pointDTO) {
 	rows, err := s.DB.Query(ctx, `UPDATE live_shares l SET lat=$2, lng=$3, updated_at=now()
-		FROM room_members me WHERE l.user_id=$1 AND l.until>now() AND me.room_id=l.room_id AND me.user_id=$1
+		FROM room_members me, messages m WHERE l.user_id=$1 AND l.until>now() AND me.room_id=l.room_id AND me.user_id=$1 AND `+liveMessage+`
 		RETURNING l.message_id, l.room_id, l.until`, uid, p.Lat, p.Lng)
 	if err != nil {
 		return
@@ -54,12 +54,21 @@ func (s *Server) moveLive(ctx context.Context, uid uuid.UUID, p pointDTO) {
 	}
 	rows.Close()
 	for _, d := range hits {
-		s.deliverRoom(ctx, d.RoomID, &frame{T: "live", U: &uid, D: d})
+		s.deliverLive(ctx, d.RoomID, uid, d)
 	}
 }
 
-func (s *Server) deliverRoom(ctx context.Context, room uuid.UUID, f *frame) {
-	rows, err := s.DB.Query(ctx, `SELECT user_id FROM room_members WHERE room_id=$1`, room)
+// A share ends with its message: deleted or disappeared means no more positions.
+const liveMessage = `m.id=l.message_id AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>now())`
+
+// notBlocked is true when neither of the two people has blocked the other.
+func notBlocked(a, b string) string {
+	return `NOT EXISTS(SELECT 1 FROM blocks bl WHERE (bl.blocker_id=` + a + ` AND bl.blocked_id=` + b + `) OR (bl.blocker_id=` + b + ` AND bl.blocked_id=` + a + `))`
+}
+
+// deliverLive sends a position (or the end of a share) to the chat, never to someone on either side of a block.
+func (s *Server) deliverLive(ctx context.Context, room, sharer uuid.UUID, d liveDTO) {
+	rows, err := s.DB.Query(ctx, `SELECT user_id FROM room_members rm WHERE room_id=$1 AND `+notBlocked("rm.user_id", "$2"), room, sharer)
 	if err != nil {
 		return
 	}
@@ -71,7 +80,7 @@ func (s *Server) deliverRoom(ctx context.Context, room uuid.UUID, f *frame) {
 		}
 	}
 	rows.Close()
-	s.deliver(members, f, nil, false)
+	s.deliver(members, &frame{T: "live", U: &sharer, D: d}, nil, false)
 }
 
 func (s *Server) listLive(w http.ResponseWriter, r *http.Request) error {
@@ -85,7 +94,8 @@ func (s *Server) listLive(w http.ResponseWriter, r *http.Request) error {
 		return forbidden()
 	}
 	rows, err := s.DB.Query(r.Context(), `SELECT l.message_id,l.user_id,l.until,l.lat,l.lng,l.updated_at FROM live_shares l
-		JOIN room_members m ON m.room_id=l.room_id AND m.user_id=l.user_id WHERE l.room_id=$1 AND l.until>now()`, room)
+		JOIN room_members mm ON mm.room_id=l.room_id AND mm.user_id=l.user_id JOIN messages m ON `+liveMessage+`
+		WHERE l.room_id=$1 AND l.until>now() AND `+notBlocked("l.user_id", "$2"), room, userID(r))
 	if err != nil {
 		return err
 	}
@@ -111,8 +121,16 @@ func (s *Server) stopLive(w http.ResponseWriter, r *http.Request) error {
 	me := userID(r)
 	var message int64
 	if err := s.DB.QueryRow(r.Context(), `UPDATE live_shares SET until=now() WHERE room_id=$1 AND user_id=$2 AND until>now() RETURNING message_id`, room, me).Scan(&message); err == nil {
-		s.deliverRoom(r.Context(), room, &frame{T: "live", U: &me, D: liveDTO{MessageID: message, RoomID: room, UserID: me, Until: time.Now(), UpdatedAt: time.Now()}})
+		s.deliverLive(r.Context(), room, me, liveDTO{MessageID: message, RoomID: room, UserID: me, Until: time.Now(), UpdatedAt: time.Now()})
 	}
 	w.WriteHeader(204)
 	return nil
+}
+
+// endLive stops the share a message started, if its owner is the one removing it.
+func (s *Server) endLive(ctx context.Context, message int64) {
+	var room, uid uuid.UUID
+	if s.DB.QueryRow(ctx, `UPDATE live_shares SET until=now() WHERE message_id=$1 AND until>now() RETURNING room_id, user_id`, message).Scan(&room, &uid) == nil {
+		s.deliverLive(ctx, room, uid, liveDTO{MessageID: message, RoomID: room, UserID: uid, Until: time.Now(), UpdatedAt: time.Now()})
+	}
 }
