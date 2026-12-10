@@ -90,14 +90,7 @@ func (s *Server) chatSync(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// Members of all my chats in one pass, with each person's privacy toward me applied.
-	flags := func(key, def string) string {
-		return `COALESCE((SELECT o.allow FROM privacy_overrides o WHERE o.user_id=u.id AND o.other_id=$1 AND o.key='` + key + `'),
-			CASE COALESCE((SELECT p.audience FROM privacy_rules p WHERE p.user_id=u.id AND p.key='` + key + `'), ` + def + `)
-				WHEN 'everyone' THEN true WHEN 'contacts' THEN ` + connectedSQL("u.id", "$1::uuid") + `
-				WHEN 'only' THEN $1 = ANY((SELECT p.people FROM privacy_rules p WHERE p.user_id=u.id AND p.key='` + key + `')::uuid[])
-				WHEN 'except' THEN NOT ($1 = ANY((SELECT p.people FROM privacy_rules p WHERE p.user_id=u.id AND p.key='` + key + `')::uuid[]))
-				ELSE false END)`
-	}
+	flags := func(key, def string) string { return privacySQL("u.id", "$1::uuid", key, def) }
 	mrows, err := s.DB.Query(ctx, `SELECT rm.room_id,u.id,u.display_name,u.username,u.avatar_key,rm.role,rm.role_ids::text[],
 		rm.last_read_id,rm.last_delivered_id,
 		u.id=$1 OR `+flags("read_receipts", `CASE WHEN (SELECT read_receipts FROM user_settings WHERE user_id=u.id) IS FALSE THEN 'nobody' ELSE 'everyone' END`)+`,

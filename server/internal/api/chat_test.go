@@ -408,3 +408,27 @@ func TestAboutAndOnlineChoicesApplyOutsideChatToo(t *testing.T) {
 		t.Fatalf("about leaked in the profile: %v", profile.User)
 	}
 }
+
+func TestVoicePlayedStaysPrivateAfterReload(t *testing.T) {
+	e := newEnv(t)
+	a, b, _ := family(t, e)
+	room := a.dm(b)
+	m := a.send(room, map[string]any{"kind": "voice", "media_key": "chat/" + a.id.String() + "/" + uuid.NewString()})
+	b.mustCall("PUT", "/v1/privacy/rules/voice_played", map[string]any{"audience": "except", "people": []uuid.UUID{a.id}}, 204, nil)
+	b.mustCall("POST", fmt.Sprintf("/v1/messages/%d/viewed", m.ID), nil, 204, nil)
+	played := func(u *user) bool {
+		var list []struct{ Viewed bool }
+		u.mustCall("GET", "/v1/rooms/"+room+"/messages", nil, 200, &list)
+		return list[0].Viewed
+	}
+	if played(a) {
+		t.Fatal("the sender learned it was played")
+	}
+	if !played(b) {
+		t.Fatal("the listener lost their own played mark")
+	}
+	b.mustCall("PUT", "/v1/privacy/rules/voice_played", map[string]any{"audience": "only", "people": []uuid.UUID{a.id}}, 204, nil)
+	if !played(a) {
+		t.Fatal("an allowed sender cannot see it was played")
+	}
+}

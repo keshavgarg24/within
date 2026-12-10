@@ -79,8 +79,11 @@ var stickerName = regexp.MustCompile(`^[a-z0-9_]{1,80}$`)
 var mediaKinds = map[string]bool{"image": true, "video": true, "voice": true, "snap": true, "file": true}
 
 // selectMessages reads messages as one viewer sees them. $1 is always the viewer.
-const selectMessages = `SELECT m.id,m.room_id,m.sender_id,m.body,m.media_key,m.kind,m.view_once,
-	EXISTS(SELECT 1 FROM message_views v WHERE v.message_id=m.id AND (v.user_id=$1 OR (m.sender_id=$1 AND m.kind IN ('voice','snap')))),
+// "viewed" is what the viewer opened or played; for the sender of a snap or voice message it is whether someone else
+// did, and for voice only people who let the sender know that they played it count.
+var selectMessages = `SELECT m.id,m.room_id,m.sender_id,m.body,m.media_key,m.kind,m.view_once,
+	EXISTS(SELECT 1 FROM message_views v WHERE v.message_id=m.id AND (v.user_id=$1 OR (m.sender_id=$1
+		AND (m.kind='snap' OR (m.kind='voice' AND ` + privacySQL("v.user_id", "$1::uuid", "voice_played", "'everyone'") + `))))),
 	m.reply_to,m.client_id,m.created_at,m.expires_at,m.edited_at,m.deleted_at IS NOT NULL,m.forwarded,m.topic_id,m.mentions::text[],m.meta,m.rev,
 	(SELECT coalesce(json_agg(json_build_object('user_id',x.user_id,'emoji',x.emoji)),'[]'::json) FROM message_reactions x WHERE x.message_id=m.id),
 	(SELECT coalesce(json_agg(json_build_object('user_id',p.user_id,'option',p.option)),'[]'::json) FROM poll_votes p WHERE p.message_id=m.id)

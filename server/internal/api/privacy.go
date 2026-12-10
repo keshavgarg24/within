@@ -41,6 +41,19 @@ var chatPrefDefaults = map[string]any{
 
 const maxPrivacyPeople = 500
 
+// privacySQL is the same decision as allowedFor, as an expression for queries that read many rows at once:
+// whether `owner` shares `key` with `viewer`. def is the SQL for the audience when no rule is stored.
+func privacySQL(owner, viewer, key, def string) string {
+	rule := `(SELECT p.audience FROM privacy_rules p WHERE p.user_id=` + owner + ` AND p.key='` + key + `')`
+	people := `(SELECT p.people FROM privacy_rules p WHERE p.user_id=` + owner + ` AND p.key='` + key + `')::uuid[]`
+	return `COALESCE((SELECT o.allow FROM privacy_overrides o WHERE o.user_id=` + owner + ` AND o.other_id=` + viewer + ` AND o.key='` + key + `'),
+		CASE COALESCE(` + rule + `, ` + def + `)
+			WHEN 'everyone' THEN true WHEN 'contacts' THEN ` + connectedSQL(owner, viewer) + `
+			WHEN 'only' THEN ` + viewer + ` = ANY(` + people + `)
+			WHEN 'except' THEN NOT (` + viewer + ` = ANY(` + people + `))
+			ELSE false END)`
+}
+
 // allowedFor reports, for each viewer, whether owner lets them have the thing named by key. A per-person exception
 // wins over the rule; a block in either direction wins over everything.
 func (s *Server) allowedFor(ctx context.Context, owner uuid.UUID, key string, viewers []uuid.UUID) map[uuid.UUID]bool {
