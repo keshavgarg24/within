@@ -17,7 +17,7 @@ const config: ExpoConfig = {
   name: 'Within',
   slug: 'within',
   scheme: 'within',
-  version: '0.3.0',
+  version: '0.4.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic', // follows the phone's light/dark setting
@@ -30,7 +30,7 @@ const config: ExpoConfig = {
       'com.apple.developer.usernotifications.time-sensitive': true,
     },
     infoPlist: {
-      UIBackgroundModes: ['location', 'remote-notification', 'fetch'],
+      UIBackgroundModes: ['location', 'remote-notification', 'fetch', 'audio', 'voip'],
       NSLocationWhenInUseUsageDescription: 'Within shows where you are on the map for the people in your spaces.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'Within shares your location with your spaces in the background so they can see you are safe, and alerts them when you arrive or leave places.',
@@ -40,7 +40,7 @@ const config: ExpoConfig = {
       NSCameraUsageDescription: 'Within uses the camera for snaps, stories and profile photos.',
       NSPhotoLibraryUsageDescription: 'Within lets you choose photos for posts, stories and your profile picture.',
       NSFaceIDUsageDescription: 'Within can ask for Face ID before opening, to keep your family\'s locations private.',
-      NSMicrophoneUsageDescription: 'Within uses the microphone for voice messages and videos.',
+      NSMicrophoneUsageDescription: 'Within uses the microphone for calls, voice messages and videos.',
       LSApplicationQueriesSchemes: ['tel', 'sms', 'maps', 'comgooglemaps'],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -59,11 +59,21 @@ const config: ExpoConfig = {
       'POST_NOTIFICATIONS',
       'CAMERA',
       'RECORD_AUDIO',
+      'MANAGE_OWN_CALLS',
+      'BLUETOOTH_CONNECT',
     ],
   },
   plugins: [
     'expo-router',
     './plugins/android-release',
+    // chat: encrypted local database with full-text search
+    ['expo-sqlite', { useSQLCipher: true, enableFTS: true }],
+    ['expo-audio', { microphonePermission: 'Within uses the microphone for calls, voice messages and videos.' }],
+    'expo-video',
+    // calls: media engine, then the system call screen and VoIP push
+    ['@config-plugins/react-native-webrtc', { microphonePermission: 'Within uses the microphone for calls and voice messages.', cameraPermission: 'Within uses the camera for snaps, stories and profile photos.' }],
+    ['expo-callkit-telecom', { microphonePermission: 'Within uses the microphone for calls and voice messages.', cameraPermission: false, supportsVideo: false, incomingCallTimeout: 45 }],
+    ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'expo-secure-store',
     'expo-image',
     'expo-font',

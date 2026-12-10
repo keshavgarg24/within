@@ -4,13 +4,22 @@ set -euo pipefail
 . /opt/within/bootstrap.env
 D=/run/within
 install -d -m 0750 -o root -g within "$D"
+# The shared secret between the API and the media server is made on the instance and never leaves it.
+[ -s /opt/within/sfu.secret ] || (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /opt/within/sfu.secret)
+SFU_SECRET=$(cat /opt/within/sfu.secret)
+# Phones send call audio straight to the instance, so the media server must advertise the public address.
+IMDS=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+PUBLIC_IP=$(curl -fsS -H "X-aws-ec2-metadata-token: $IMDS" http://169.254.169.254/latest/meta-data/public-ipv4)
 umask 027
+(umask 077; printf 'SFU_SECRET=%s\nANNOUNCED_IP=%s\n' "$SFU_SECRET" "$PUBLIC_IP" > "$D/sfu.env")
 JSON=$(aws ssm get-parameters-by-path --region "$S3_REGION" --path "$PARAM_PREFIX/" --with-decryption --output json)
 get() { echo "$JSON" | jq -r --arg n "$PARAM_PREFIX/$1" '.Parameters[] | select(.Name==$n) | .Value'; }
 {
   # Simple values only (no newlines): everything except the multi-line key files.
   echo "$JSON" | jq -r --arg p "$PARAM_PREFIX/" '.Parameters[] | select(.Name != ($p+"APNS_KEY") and .Name != ($p+"FCM_JSON"))
       | select(.Value | contains("\n") | not) | (.Name | ltrimstr($p)) + "=" + .Value'
+  echo "SFU_URL=http://127.0.0.1:4443"
+  echo "SFU_SECRET=$SFU_SECRET"
   echo "ADDR=:80"
   echo "TRUST_PROXY=1"
   echo "S3_BUCKET=$S3_BUCKET"
@@ -22,4 +31,5 @@ if [ -n "$(get APNS_KEY)" ]; then get APNS_KEY > "$D/apns.p8"; echo "APNS_KEY_PA
 if [ -n "$(get FCM_JSON)" ]; then get FCM_JSON > "$D/fcm.json"; echo "FCM_CREDENTIALS=$D/fcm.json" >> "$D/env.tmp"; fi
 chown root:within "$D"/* 2>/dev/null || true
 chmod 0640 "$D"/* 2>/dev/null || true
+chown root:root "$D/sfu.env" && chmod 0600 "$D/sfu.env"
 mv "$D/env.tmp" "$D/env"

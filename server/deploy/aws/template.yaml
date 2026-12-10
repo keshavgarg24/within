@@ -74,6 +74,9 @@ Resources:
       VpcId: !Ref VpcId
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixListId, Description: CloudFront origin-facing }
+        - { IpProtocol: udp, FromPort: 40000, ToPort: 40001, CidrIp: 0.0.0.0/0, Description: Call audio }
+        - { IpProtocol: tcp, FromPort: 40000, ToPort: 40001, CidrIp: 0.0.0.0/0, Description: Call audio over TCP }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Call audio on restrictive networks }
 
   DataVolume:
     Type: AWS::EC2::Volume

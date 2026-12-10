@@ -1,0 +1,10 @@
+{
+  "name": "within-sfu",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": { "start": "node index.mjs", "test": "node --test --test-timeout=30000 --test-force-exit smoke.test.mjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "mediasoup": "^3.34.1" },
+  "devDependencies": { "mediasoup-client": "^3.27.0", "fake-mediastreamtrack": "^2.2.0" }
+}

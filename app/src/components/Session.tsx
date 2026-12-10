@@ -5,6 +5,9 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
+import { initCalls } from '@/lib/call/engine';
+import { startChats, useChats } from '@/lib/chat/store';
+import { previewText, roomTitle } from '@/lib/chat/text';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
 import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
@@ -106,11 +109,19 @@ export function Session() {
       }),
     );
 
+    startChats(me.id).catch((e) => console.warn('chat database', e));
+    off.push(initCalls());
     off.push(
       realtime.on('msg', (d: any, f) => {
-        if (f.u === me.id || useUi.getState().activeRoom === d.room_id) return;
-        const body = d.kind === 'snap' ? 'Sent you a snap' : d.kind === 'image' ? 'Sent a photo' : String(d.body ?? '');
-        push({ title: 'New message', body, icon: 'chatbubble-ellipses', href: `/chat/${d.room_id}` });
+        const room = useChats.getState().rooms[d.room_id];
+        if (f.u === me.id || useUi.getState().activeRoom === d.room_id || d.kind === 'system' || d.meta?.silent) return;
+        // hidden and muted chats stay quiet; others show only as much as the person chose
+        if (room?.mine.hidden || (room?.mine.muted_until && !d.mentions?.includes(me.id))) return;
+        const content = useChats.getState().prefs.notification_content;
+        const preview = room?.mine.preview ?? 'full';
+        const show = content === 'full' && preview === 'full';
+        const named = content !== 'hidden' && preview !== 'none';
+        push({ title: room && named ? roomTitle(room, me.id) : 'New message', body: show ? previewText(d) : 'New message', icon: 'chatbubble-ellipses', href: `/chat/${d.room_id}` });
       }),
     );
 

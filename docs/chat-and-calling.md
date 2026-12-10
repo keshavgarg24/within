@@ -26,3 +26,37 @@ controls in detail; audio calls (1:1, group, one-to-many) on our own small serve
 - **End-to-end encryption.** Messages are encrypted in transit and on disk, but the server can read them. Adding it
   means key management, group sender keys and encrypted push previews; it is a project of its own.
 - **Video calls.** Only audio was asked for.
+
+## How it fits together
+
+```
+phone ── HTTPS / WebSocket ──► CloudFront ──► Go API ──► Postgres, Redis, S3
+  │                                             │
+  │                                             └── localhost:4443 ──► mediasoup (Docker)
+  └────────────── call audio, UDP 40000-40001 (TCP 40000-40001 and 443 as fallback) ──┘
+```
+
+Code: `server/internal/api/chat*.go`, `groups.go`, `privacy.go`, `calls.go`; `server/sfu/`; `app/src/lib/chat/`,
+`app/src/lib/call/`, `app/src/components/chat/`.
+
+## Going live
+
+1. **Merge into `main`.** CI runs the tests and deploys the API and the media server. Database migration `010` runs
+   when the API starts; it only adds to the schema.
+2. **Open the call ports, once.** Run `server/deploy/aws/deploy.sh` from your machine (it updates the security group;
+   the running instance is kept). Without this, calls ring but no audio flows.
+3. **GIF search (optional).** Create a free key at developers.giphy.com and store it:
+   `aws ssm put-parameter --name /within/prod/GIPHY_API_KEY --type SecureString --value '<key>'`
+4. **Build the apps again.** This adds native modules, so generate the native projects from scratch first:
+   `npx expo prebuild --clean`. Android now needs 8.0 (API 26) or newer.
+
+Calls ring through APNs VoIP pushes (same `.p8` key as ordinary push) and FCM data messages, so no new credentials
+are needed.
+
+## Checks
+
+```
+cd server && go test -race ./...      # needs Postgres and Redis, see server/README.md
+cd server/sfu && npm ci && npm test   # two people through a call, without audio
+cd app && npm run typecheck && npm test
+```

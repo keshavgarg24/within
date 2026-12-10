@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Button, Empty, SearchField, Segmented, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
+import { syncChats } from '@/lib/chat/store';
 import { useAuth } from '@/store/auth';
 import { usePeople } from '@/store/people';
 import { radius, type, useTheme } from '@/theme';
@@ -29,8 +30,12 @@ export default function NewChat() {
   const open = async (ids: string[]) => {
     setBusy(true);
     try {
-      const r = await api.post<{ id: string }>('/v1/rooms', ids.length === 1 && mode === 'dm' ? { kind: 'dm', user_ids: ids } : { kind: 'group', name: name.trim(), user_ids: ids });
+      const r = await api.post<{ id: string; needs_invite?: string[] }>('/v1/rooms', ids.length === 1 && mode === 'dm' ? { kind: 'dm', user_ids: ids } : { kind: 'group', name: name.trim(), user_ids: ids });
+      if (r.needs_invite?.length) Alert.alert('Send them the link', 'Some people only join groups they choose to. Share the invite link from group info.');
+      await syncChats().catch(() => {});
       router.replace(`/chat/${r.id}`);
+    } catch (e) {
+      Alert.alert('Could not start the chat', e instanceof Error ? e.message : '');
     } finally {
       setBusy(false);
     }

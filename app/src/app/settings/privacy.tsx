@@ -22,8 +22,7 @@ export default function Privacy() {
   return (
     <ScreenFrame title="Privacy and safety" onRefresh={blocked.refetch}>
       <Group>
-        <Row icon="eye" title="Show when I'm online" right={<Toggle value={s.show_online} onChange={(v) => swallow(s.patch({ show_online: v }))} />} />
-        <Row icon="checkmark-done" title="Read receipts" subtitle="Let people see when you read their message" right={<Toggle value={s.read_receipts} onChange={(v) => swallow(s.patch({ read_receipts: v }))} />} />
+        <Row icon="chatbubbles" title="Chat privacy" subtitle="Online, last seen, receipts, who can reach you" onPress={() => router.push('/settings/chat-privacy')} />
         <Row icon="search" title="Findable by username" subtitle="Others can find you to send a friend request" right={<Toggle value={me.discoverable ?? true} onChange={(v) => swallow(api.patch('/v1/me', { discoverable: v }).then(refreshMe))} />} />
       </Group>
       <SectionTitle>Who can send me friend requests</SectionTitle>

@@ -1,4 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { totalUnread, useChats } from '@/lib/chat/store';
 import { useFlag } from '@/store/flags';
 import { useTheme } from '@/theme';
 
@@ -7,6 +8,7 @@ export default function TabsLayout() {
   const t = useTheme();
   const feedOn = useFlag('feed');
   const drivingOn = useFlag('driving_reports');
+  const unread = useChats(totalUnread);
   const tabs = ([
     ['index', 'Spaces', 'mappin.circle.fill', 'location_on'],
     ['driving', 'Driving', 'car.fill', 'directions_car'],
@@ -20,6 +22,7 @@ export default function TabsLayout() {
         <NativeTabs.Trigger key={name} name={name} disableAutomaticContentInsets={name === 'index'}>
           <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={sf} md={md} />
+          {name === 'chat' && unread > 0 ? <NativeTabs.Trigger.Badge>{unread > 99 ? '99+' : String(unread)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
       ))}
     </NativeTabs>

@@ -5,3 +5,4 @@ server/deploy/aws/config.env
 server/deploy/secrets/
 CONTEXT.md
 dist/
+server/sfu/node_modules/

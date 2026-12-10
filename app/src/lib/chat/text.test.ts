@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bigEmojiCount, clockTime, firstLink, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
+
+test('only short emoji messages are shown large', () => {
+  assert.equal(bigEmojiCount('😂'), 1);
+  assert.equal(bigEmojiCount('👨‍👩‍👧‍👦 ❤️'), 2);
+  assert.equal(bigEmojiCount('🇮🇳👍🏽🎉'), 3);
+  assert.equal(bigEmojiCount('😂😂😂😂'), 0);
+  assert.equal(bigEmojiCount('ok 👍'), 0);
+  assert.equal(bigEmojiCount('1234'), 0);
+});
+
+test('mentions are found while typing and kept only if still in the text', () => {
+  assert.deepEqual(mentionQuery('hey @As', 7), { start: 4, query: 'as' });
+  assert.equal(mentionQuery('mail a@b.com', 12), null);
+  const picked = [{ id: '1', label: 'Asha', type: 'user' as const }, { id: 'all', label: 'everyone', type: 'all' as const }];
+  assert.deepEqual(keptMentions('@Asha hi', picked), { mentions: ['1'], mention_roles: [], mention_all: false });
+});
+
+test('previews, times and links', () => {
+  assert.equal(clockTime(3725), '1:02:05');
+  assert.equal(previewText({ kind: 'voice', body: '', meta: { duration: 9 }, deleted: false }), '🎤 Voice message (0:09)');
+  assert.equal(previewText({ kind: 'text', body: 'x', meta: {}, deleted: true }), 'This message was deleted');
+  assert.equal(firstLink('see https://example.com/a. ok'), 'https://example.com/a');
+});
+
+test('ticks turn blue only when everyone has read', () => {
+  const room = (read: number[]) => ({ members: [{ id: 'me', read: 9, delivered: 9 }, ...read.map((r, i) => ({ id: `u${i}`, read: r, delivered: 5 }))] }) as never;
+  const m = { id: 5 } as never;
+  assert.equal(tickFor(m, room([5, 5]), 'me'), 'read');
+  assert.equal(tickFor(m, room([5, 0]), 'me'), 'delivered');
+  assert.equal(tickFor({ id: 0 } as never, room([0]), 'me'), 'sending');
+});

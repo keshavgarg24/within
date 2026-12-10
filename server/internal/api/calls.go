@@ -169,7 +169,12 @@ func (s *Server) ring(d callDTO, users []uuid.UUID, messageType, callerName, roo
 	if roomName != "" {
 		title += " · " + roomName
 	}
-	ev := push.CallEvent{EventID: uuid.NewString(), ServerCallID: d.ID.String(), StartedAt: d.CreatedAt.UTC().Format(time.RFC3339),
+	// The app uses the same event id when the live socket reports this call, so the phone rings only once.
+	eventID := d.ID.String()
+	if messageType != "incomingCall" {
+		eventID = uuid.NewString()
+	}
+	ev := push.CallEvent{EventID: eventID, ServerCallID: d.ID.String(), StartedAt: d.CreatedAt.UTC().Format(time.RFC3339),
 		Caller:   push.CallCaller{ID: d.CreatedBy.String(), DisplayName: title},
 		Metadata: map[string]string{"roomId": d.RoomID.String(), "mode": d.Mode}}
 	s.bg.Add(1)

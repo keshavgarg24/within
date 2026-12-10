@@ -15,9 +15,10 @@ echo "== build (linux/arm64)"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 ( cd ../.. && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$WORK/within" ./cmd/within )
 cp release/* "$WORK/"
+mkdir "$WORK/sfu" && cp ../../sfu/index.mjs ../../sfu/package.json ../../sfu/package-lock.json "$WORK/sfu/"
 SHA="${GITHUB_SHA:-local}"
 REL="within-$(date -u +%Y%m%d-%H%M%S)-${SHA:0:7}.tar.gz"
-tar -C "$WORK" -czf "$WORK/$REL" within compose.yml load-env.sh backup.sh install.sh within.service within-data.service within-backup.service within-backup.timer
+tar -C "$WORK" -czf "$WORK/$REL" within compose.yml load-env.sh backup.sh install.sh within.service within-data.service within-backup.service within-backup.timer sfu sfu-compose.yml within-sfu.service
 aws s3 cp "$WORK/$REL" "s3://$BUCKET/deploy/$REL" --only-show-errors
 
 echo "== waiting for the instance to register with Systems Manager"
