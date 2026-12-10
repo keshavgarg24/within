@@ -20,7 +20,7 @@ import { messagesById, roomMessages, searchMessages } from '@/lib/chat/db';
 import { unlock } from '@/lib/chat/lock';
 import { localMedia } from '@/lib/chat/media';
 import { discard, extFor, loadOlder, markRead, retry, sendDraft, syncChats, toggleStar, useChats } from '@/lib/chat/store';
-import { previewText, roomTitle, tickFor } from '@/lib/chat/text';
+import { gifUrl, previewText, roomTitle, tickFor } from '@/lib/chat/text';
 import type { ChatMessage, Draft } from '@/lib/chat/types';
 import { startCall } from '@/lib/call/engine';
 import { ago, clock, dayLabel } from '@/lib/format';
@@ -165,7 +165,8 @@ export default function ChatRoomScreen() {
       }
       if (m.kind === 'contact' && m.meta.contact) return router.push(`/profile/${m.meta.contact.user_id}`);
       if (m.kind === 'call') return setCallSheet(true);
-      if (m.kind === 'gif' && m.meta.url) return setViewer({ uri: m.meta.url, video: false });
+      const gif = gifUrl(m);
+      if (gif) return setViewer({ uri: gif, video: false });
       if (m.kind !== 'image' && m.kind !== 'video' && m.kind !== 'file') return;
       const uri = m.local_uri ?? (await localMedia(m.media_key!, extFor(m.meta.mime ?? (m.kind === 'video' ? 'video/mp4' : 'image/jpeg'))));
       if (m.kind === 'file') return Sharing.shareAsync(uri, { mimeType: m.meta.mime });

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,6 +72,9 @@ type messageDTO struct {
 	Reactions json.RawMessage `json:"reactions"`
 	Votes     json.RawMessage `json:"votes"`
 }
+
+// stickerName keeps sticker references to plain identifiers: the app builds addresses from them.
+var stickerName = regexp.MustCompile(`^[a-z0-9_]{1,80}$`)
 
 var mediaKinds = map[string]bool{"image": true, "video": true, "voice": true, "snap": true, "file": true}
 
@@ -356,6 +360,13 @@ func (in *messageIn) validate(uid uuid.UUID) (messageMeta, error) {
 		in.MediaKey, in.ViewOnce = nil, false
 	default:
 		return meta, bad("unknown message kind")
+	}
+	// A remote address is only ever a GIPHY GIF: anything else would make recipients' phones call a stranger's server.
+	if in.Kind != "gif" {
+		meta.URL = ""
+	}
+	if meta.Sticker != nil && (in.Kind != "sticker" || !stickerName.MatchString(meta.Sticker.Pack) || !stickerName.MatchString(meta.Sticker.ID)) {
+		return meta, bad("unknown sticker")
 	}
 	if in.ClientID != nil && len(*in.ClientID) > 100 {
 		return meta, bad("client_id too long")

@@ -109,6 +109,10 @@ export function bigEmojiCount(body: string): number {
 
 export const firstLink = (body: string) => /https:\/\/[^\s<>"']+[^\s<>"'.,!?)\]]/.exec(body)?.[0] ?? null;
 
+/** The only remote picture a message may point at is a GIPHY GIF; anything else is ignored. */
+export const gifUrl = (m: Pick<ChatMessage, 'kind' | 'meta'>) =>
+  m.kind === 'gif' && /^https:\/\/([a-z0-9-]+\.)*giphy\.com\//i.test(m.meta.url ?? '') ? m.meta.url! : null;
+
 /** The "@word" being typed just before the cursor, or null. */
 export function mentionQuery(text: string, cursor: number): { start: number; query: string } | null {
   const upto = text.slice(0, cursor);

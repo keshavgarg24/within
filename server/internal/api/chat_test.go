@@ -364,3 +364,16 @@ func TestQuotesRetriesAndMutingCannotBeAbused(t *testing.T) {
 		t.Fatal("a demoted admin got the floor back")
 	}
 }
+
+func TestMessagesCannotPointPhonesAtStrangers(t *testing.T) {
+	e := newEnv(t)
+	a, b, _ := family(t, e)
+	room := a.dm(b)
+	m := a.send(room, map[string]any{"body": "hi", "meta": map[string]any{"url": "https://evil.example/pixel.png"}})
+	if _, ok := m.Meta["url"]; ok {
+		t.Fatal("a text message kept a remote address")
+	}
+	a.mustCall("POST", "/v1/rooms/"+room+"/messages", map[string]any{"kind": "gif", "meta": map[string]any{"url": "https://evil.example/x.gif"}}, 400, nil)
+	a.mustCall("POST", "/v1/rooms/"+room+"/messages", map[string]any{"kind": "sticker", "meta": map[string]any{"sticker": map[string]string{"pack": "noto", "id": "../../x"}}}, 400, nil)
+	a.send(room, map[string]any{"kind": "sticker", "meta": map[string]any{"sticker": map[string]string{"pack": "noto", "id": "1f600"}}})
+}

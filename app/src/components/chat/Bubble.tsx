@@ -7,7 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useLocalMedia } from '@/lib/chat/media';
 import { animatedUrl, ANIMATED_PACK } from '@/lib/chat/stickers';
-import { bigEmojiCount, callText, clockTime, systemText, type Tick } from '@/lib/chat/text';
+import { bigEmojiCount, callText, clockTime, gifUrl, systemText, type Tick } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
 import { useTheme } from '@/theme';
@@ -48,10 +48,10 @@ export function Ticks({ tick, dim }: { tick: Tick; dim: string }) {
 function Photo({ message, onPress, onLongPress }: { message: ChatMessage; onPress(): void; onLongPress(): void }) {
   const ext = message.kind === 'gif' ? '.gif' : '.jpg';
   const local = useLocalMedia(message.kind === 'video' ? null : message.media_key, message.local_uri, ext);
-  const { w, h, thumb, url } = message.meta;
+  const { w, h, thumb } = message.meta;
   const ratio = Math.min(1.8, Math.max(0.65, w && h ? w / h : 1));
   const width = ratio >= 1 ? 252 : 216;
-  const uri = url ?? local;
+  const uri = gifUrl(message) ?? local;
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} style={{ margin: 3, borderRadius: 11, overflow: 'hidden', width, aspectRatio: ratio, backgroundColor: '#00000014' }}>
       {message.kind === 'video' ? (
@@ -198,7 +198,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
     if (sticker) {
       const s = m.meta.sticker;
       if (!s) return <SavedStickerImage message={m} />;
-      return s.pack === ANIMATED_PACK ? <Image source={{ uri: animatedUrl(s.id) }} style={{ width: 130, height: 130 }} contentFit="contain" cachePolicy="disk" /> : <StickerArt pack={s.pack} id={s.id} />;
+      return s.pack === ANIMATED_PACK && /^[a-f0-9_]+$/.test(s.id) ? <Image source={{ uri: animatedUrl(s.id) }} style={{ width: 130, height: 130 }} contentFit="contain" cachePolicy="disk" /> : <StickerArt pack={s.pack} id={s.id} />;
     }
     if (big) return <Text style={{ fontSize: big === 1 ? 62 : big === 2 ? 48 : 40 }}>{m.body.trim()}</Text>;
     return (

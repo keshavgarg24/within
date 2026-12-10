@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bigEmojiCount, clockTime, firstLink, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
+import { bigEmojiCount, clockTime, firstLink, gifUrl, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
 
 test('only short emoji messages are shown large', () => {
   assert.equal(bigEmojiCount('😂'), 1);
@@ -31,4 +31,10 @@ test('ticks turn blue only when everyone has read', () => {
   assert.equal(tickFor(m, room([5, 5]), 'me'), 'read');
   assert.equal(tickFor(m, room([5, 0]), 'me'), 'delivered');
   assert.equal(tickFor({ id: 0 } as never, room([0]), 'me'), 'sending');
+});
+
+test('only GIPHY addresses are loaded from a message', () => {
+  assert.equal(gifUrl({ kind: 'gif', meta: { url: 'https://media1.giphy.com/a.webp' } }), 'https://media1.giphy.com/a.webp');
+  assert.equal(gifUrl({ kind: 'gif', meta: { url: 'https://giphy.com.evil.example/a.webp' } }), null);
+  assert.equal(gifUrl({ kind: 'text', meta: { url: 'https://media1.giphy.com/a.webp' } }), null);
 });

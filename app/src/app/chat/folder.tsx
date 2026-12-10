@@ -40,7 +40,10 @@ export default function Folder() {
   }, [kind]);
 
   const filed = sortRooms(Object.values(rooms).filter((r) => (kind === 'hidden' ? r.mine.hidden : r.mine.archived && !r.mine.hidden)), last);
-  const name = (id: string) => (rooms[id] && !rooms[id]!.mine.hidden ? roomTitle(rooms[id]!, me) : 'Chat');
+  // text from hidden or locked chats is never listed outside them
+  const open = (id: string) => !!rooms[id] && !rooms[id]!.mine.hidden && !rooms[id]!.mine.locked;
+  const name = (id: string) => (rooms[id] && !rooms[id]!.mine.hidden ? roomTitle(rooms[id]!, me) : 'a private chat');
+  const stars = (starred.data ?? []).filter((m) => open(m.room_id));
   const card = { backgroundColor: t.surface, borderRadius: radius.md, padding: 14, gap: 4 };
 
   if (!allowed) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
@@ -54,19 +57,19 @@ export default function Folder() {
         )
       ) : null}
       {kind === 'starred'
-        ? (starred.data ?? []).map((m) => (
+        ? stars.map((m) => (
             <Pressable key={m.id} onPress={() => router.push(`/chat/${m.room_id}?at=${m.id}`)} style={card}>
               <Text style={[type.tiny, { color: t.textDim }]}>{name(m.room_id)} · {dayLabel(new Date(m.created_at))} {clock(m.created_at)}</Text>
               <Text style={{ color: t.text }}>{previewText(m)}</Text>
             </Pressable>
           ))
         : null}
-      {kind === 'starred' && !starred.loading && !starred.data?.length ? <Empty art="chat" title="No starred messages" body="Long press a message and tap Star." /> : null}
+      {kind === 'starred' && !starred.loading && !stars.length ? <Empty art="chat" title="No starred messages" body="Long press a message and tap Star. Stars in locked and hidden chats stay inside them." /> : null}
       {kind === 'scheduled'
         ? (scheduled.data ?? []).map((s) => (
             <View key={s.id} style={card}>
               <Text style={[type.tiny, { color: t.textDim }]}>To {name(s.room_id)} · {new Date(s.send_at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</Text>
-              <Text style={{ color: t.text }}>{s.message.body || s.message.meta?.poll?.question || 'Message'}</Text>
+              <Text style={{ color: t.text }}>{open(s.room_id) ? s.message.body || s.message.meta?.poll?.question || 'Message' : 'Message to a locked or hidden chat'}</Text>
               {s.error ? <Text style={{ color: t.danger, fontSize: 12 }}>Not sent: {s.error}</Text> : null}
               <Button title="Cancel this message" variant="soft" size="sm" onPress={() => api.del(`/v1/scheduled/${s.id}`).then(scheduled.refetch).catch((e) => Alert.alert('Could not cancel', e.message))} />
             </View>
