@@ -23,7 +23,13 @@ before(async () => {
     server.on('exit', (code) => reject(new Error(`media server exited ${code}`)));
   });
 });
-after(() => server.kill());
+// wait for the server to be gone, so a forced exit cannot leave it holding the port
+after(async () => {
+  const gone = new Promise((resolve) => server.once('exit', resolve));
+  server.kill('SIGKILL');
+  await gone;
+});
+process.on('exit', () => server?.kill('SIGKILL'));
 
 async function rpc(op, peer, data, call = 'call-1', secret = SECRET) {
   const res = await fetch(`http://127.0.0.1:${PORT}/rpc`, {
