@@ -39,6 +39,7 @@ func (k GIFKeys) forPlatform(p string) string {
 
 const (
 	gifHourlyBudget = 90 // below GIPHY's 100, leaving room for retries
+	gifPerPerson    = 15 // new searches one person may cause in an hour, so nobody can use up everyone's allowance
 	gifTrendingTTL  = time.Hour
 	gifSearchTTL    = 24 * time.Hour
 	gifStaleTTL     = 14 * 24 * time.Hour
@@ -141,7 +142,7 @@ func (s *Server) searchGIFs(w http.ResponseWriter, r *http.Request) error {
 	}
 	key := s.GIF.forPlatform(r.Header.Get("X-Platform"))
 	status := 0
-	if s.spendGIFBudget(key) {
+	if s.allow("giffetch:"+userID(r).String(), gifPerPerson, time.Hour) && s.spendGIFBudget(key) {
 		out, status = fetchGIFs(r.Context(), key, q, offset)
 		if (status == http.StatusUnauthorized || status == http.StatusForbidden) && s.GIF.Spare != "" && s.GIF.Spare != key && s.spendGIFBudget(s.GIF.Spare) {
 			out, status = fetchGIFs(r.Context(), s.GIF.Spare, q, offset)

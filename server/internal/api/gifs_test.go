@@ -29,10 +29,17 @@ func TestGIFSearchesAreSharedAndBudgeted(t *testing.T) {
 	if calls.Load() != 1 || len(out) != 1 {
 		t.Fatalf("the same search must cost one request, cost %d", calls.Load())
 	}
-	// far more distinct searches than the hourly allowance
+	// one person alone can cause only a handful of new requests, however much they type
+	for i := range 25 {
+		e.call("GET", fmt.Sprintf("/v1/gifs?q=mine%d", i), a.access, nil, nil)
+	}
+	if n := calls.Load(); n != 15 {
+		t.Fatalf("one person spent %d requests, the cap is 15", n)
+	}
+	// many people together still cannot pass the hourly allowance
 	for i := range 130 {
-		if i%30 == 0 {
-			e.rdb.Del(t.Context(), "rl:gif:"+a.id.String())
+		if i%10 == 0 { // stands in for a different person each time
+			e.rdb.Del(t.Context(), "rl:gif:"+a.id.String(), "rl:giffetch:"+a.id.String())
 		}
 		e.call("GET", fmt.Sprintf("/v1/gifs?q=word%d", i), a.access, nil, nil)
 	}
