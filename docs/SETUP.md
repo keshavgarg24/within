@@ -7,7 +7,11 @@ git-ignored files on the build machine (app).
 - Log in: `aws login --profile keshav`, then `cd server/deploy/aws && ./deploy.sh` (infrastructure, secrets, release).
 - Admin: set `ADMIN_EMAILS` in `server/deploy/aws/config.env` (done for the owner). More admins are added in the
   console at `/admin`, Admins tab.
-- Email: SES sender `noreply.within@gmail.com` is verified and out of the sandbox.
+- Email: for a `gmail.com` sender, send through Gmail itself, otherwise inboxes treat it as spam. Turn on 2-Step
+  Verification for `noreply.within@gmail.com`, create an App Password, and store it (you type it, it is never in git):
+  `aws ssm put-parameter --name /within/prod/SMTP_PASSWORD --type SecureString --overwrite --value '<app password>' --profile keshav --region ap-southeast-2`
+  then run `server/deploy/aws/release.sh`. Without it, mail goes through Amazon SES. A domain of your own with SES
+  DKIM is the long-term option.
 
 ## 2. GitHub: CI and automatic deploys (already set up)
 - Remote: `git@github.com-personal:keshavgarg24/within.git` (personal SSH alias only).

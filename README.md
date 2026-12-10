@@ -30,6 +30,8 @@ docs/                   architecture, setup checklist, design notes
 - **Driving:** trips, stays, speed alerts, weekly reports.
 - **Social:** chat with replies, reactions, edits and view-once photos; stories and a feed.
 - **iPhone:** Siri ("Where is Ayushi in Within?"), widgets, Live Activities, Apple place search.
+- **Brand:** the logo and festival icons are drawn from one description (`app/src/components/brand`); the home-screen
+  icon follows the festival the server announces.
 - **Accounts:** email verification, password reset, Google sign-in, data export, deletion with a 7 day grace period.
 - **Admin console** (`/admin`): users, spaces, reports, limits, email and push logs, broadcasts, feature flags,
   festival looks, logo and launch screen, app notices, administrators.
