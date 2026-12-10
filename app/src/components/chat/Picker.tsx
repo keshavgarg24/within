@@ -147,11 +147,11 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
                 ))}
               </>
             ) : pack === ANIMATED_PACK ? (
-              ANIMATED.map((e) => (
+              [<Text key="credit" style={{ width: '100%', textAlign: 'center', color: t.textDim, fontSize: 11 }}>Noto Animated Emoji by Google · CC BY 4.0</Text>, ...ANIMATED.map((e) => (
                 <Pressable key={e} onPress={() => onSend?.({ kind: 'sticker', body: e, meta: { sticker: { pack: ANIMATED_PACK, id: codepoints(e) } } })} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
                   <Text style={{ fontSize: 36 }} allowFontScaling={false}>{e}</Text>
                 </Pressable>
-              ))
+              ))]
             ) : (
               PACKS.find((p) => p.id === pack)?.stickers.map((s) => (
                 <Pressable key={s.id} onPress={() => onSend?.({ kind: 'sticker', meta: { sticker: { pack, id: s.id } } })}>

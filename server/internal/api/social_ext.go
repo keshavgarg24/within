@@ -170,10 +170,15 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 		"user":         map[string]any{"id": u.ID, "username": u.Username, "display_name": u.DisplayName, "avatar_key": u.AvatarKey},
 		"friend_state": friend, "shared_circle": shared, "me": id == me,
 	}
+	if !s.allows(ctx, id, me, "profile_photo") {
+		out["user"].(map[string]any)["avatar_key"] = nil
+	}
 	if connected {
-		out["user"].(map[string]any)["bio"] = u.Bio
-		out["user"].(map[string]any)["status"] = u.Status
-		out["user"].(map[string]any)["status_emoji"] = u.StatusEmoji
+		if s.allows(ctx, id, me, "about") {
+			out["user"].(map[string]any)["bio"] = u.Bio
+			out["user"].(map[string]any)["status"] = u.Status
+			out["user"].(map[string]any)["status_emoji"] = u.StatusEmoji
+		}
 		var friends, posts int
 		s.DB.QueryRow(ctx, `SELECT count(*) FROM friendships WHERE (user_a=$1 OR user_b=$1) AND status='accepted'`, id).Scan(&friends)
 		s.DB.QueryRow(ctx, `SELECT count(*) FROM posts WHERE author_id=$1 AND visibility <> 'private'`, id).Scan(&posts)

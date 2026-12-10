@@ -169,7 +169,10 @@ export default function ChatRoomScreen() {
       if (gif) return setViewer({ uri: gif, video: false });
       if (m.kind !== 'image' && m.kind !== 'video' && m.kind !== 'file') return;
       const uri = m.local_uri ?? (await localMedia(m.media_key!, extFor(m.meta.mime ?? (m.kind === 'video' ? 'video/mp4' : 'image/jpeg'))));
-      if (m.kind === 'file') return Sharing.shareAsync(uri, { mimeType: m.meta.mime });
+      if (m.kind === 'file') {
+        if (room?.members.find((x) => x.id === m.sender_id)?.no_save) return Alert.alert('Not allowed', 'The sender does not allow their files to be saved.');
+        return Sharing.shareAsync(uri, { mimeType: m.meta.mime });
+      }
       setViewer({ uri, video: m.kind === 'video' });
     } catch {
       Alert.alert('Could not open', m.kind === 'snap' ? 'Snaps can only be opened once.' : 'Check your connection and try again.');

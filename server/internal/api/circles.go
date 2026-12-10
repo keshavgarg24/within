@@ -364,21 +364,17 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 		uids[i] = out[i].User.ID
 	}
 	online := s.onlineMap(uids)
-	if hr, err := s.DB.Query(r.Context(), `SELECT user_id FROM user_settings WHERE user_id = ANY($1::uuid[]) AND NOT show_online`, ids(uids)); err == nil {
-		for hr.Next() {
-			var u uuid.UUID
-			if hr.Scan(&u) == nil && u != userID(r) {
-				online[u] = false
-			}
-		}
-		hr.Close()
-	}
 	places, err := s.visiblePlaces(r.Context(), userID(r), userID(r))
 	if err != nil {
 		return err
 	}
 	for i := range out {
-		out[i].Online = online[out[i].User.ID]
+		// each person's privacy choices decide whether the viewer learns they are online, and their status
+		id := out[i].User.ID
+		out[i].Online = online[id] && s.allows(r.Context(), id, userID(r), "online")
+		if !s.allows(r.Context(), id, userID(r), "about") {
+			out[i].User.Bio, out[i].User.Status = "", ""
+		}
 		if l := out[i].Location; l != nil && (out[i].Bubble == nil || out[i].User.ID == userID(r)) {
 			out[i].Place = placeAt(places, l.Lat, l.Lng)
 		}

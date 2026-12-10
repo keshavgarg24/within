@@ -377,3 +377,34 @@ func TestMessagesCannotPointPhonesAtStrangers(t *testing.T) {
 	a.mustCall("POST", "/v1/rooms/"+room+"/messages", map[string]any{"kind": "sticker", "meta": map[string]any{"sticker": map[string]string{"pack": "noto", "id": "../../x"}}}, 400, nil)
 	a.send(room, map[string]any{"kind": "sticker", "meta": map[string]any{"sticker": map[string]string{"pack": "noto", "id": "1f600"}}})
 }
+
+func TestAboutAndOnlineChoicesApplyOutsideChatToo(t *testing.T) {
+	e := newEnv(t)
+	a, b, cid := family(t, e)
+	b.mustCall("PATCH", "/v1/me", map[string]any{"bio": "private words", "status": "busy"}, 200, nil)
+	read := func() (string, string) {
+		var members []struct {
+			User struct{ ID, Bio, Status string }
+		}
+		a.mustCall("GET", "/v1/circles/"+cid+"/members", nil, 200, &members)
+		for _, m := range members {
+			if m.User.ID == b.id.String() {
+				return m.User.Bio, m.User.Status
+			}
+		}
+		t.Fatal("member missing")
+		return "", ""
+	}
+	if bio, _ := read(); bio != "private words" {
+		t.Fatalf("bio %q", bio)
+	}
+	b.mustCall("PUT", "/v1/privacy/rules/about", map[string]any{"audience": "nobody"}, 204, nil)
+	if bio, status := read(); bio != "" || status != "" {
+		t.Fatalf("about leaked in the member list: %q %q", bio, status)
+	}
+	var profile struct{ User map[string]any }
+	a.mustCall("GET", "/v1/users/"+b.id.String()+"/profile", nil, 200, &profile)
+	if _, ok := profile.User["bio"]; ok {
+		t.Fatalf("about leaked in the profile: %v", profile.User)
+	}
+}
