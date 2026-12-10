@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -129,6 +130,9 @@ func (s *Server) createPost(w http.ResponseWriter, r *http.Request) error {
 	ps, err := scanPosts(rows)
 	if err != nil || len(ps) != 1 {
 		return err
+	}
+	if in.Visibility != "private" {
+		s.background(func(ctx context.Context) { s.announceContent(ctx, me, "post", "/feed", in.CircleID) })
 	}
 	writeJSON(w, 201, ps[0])
 	return nil
@@ -333,6 +337,7 @@ func (s *Server) createStory(w http.ResponseWriter, r *http.Request) error {
 		RETURNING id,created_at,expires_at`, me, st.MediaKey, st.Caption).Scan(&st.ID, &st.CreatedAt, &st.ExpiresAt); err != nil {
 		return err
 	}
+	s.background(func(ctx context.Context) { s.announceContent(ctx, me, "story", "/chat", nil) })
 	writeJSON(w, 201, st)
 	return nil
 }
