@@ -38,8 +38,8 @@ type Server struct {
 	Places *places.Client
 	// Calls reaches the media server; nil switches calling off.
 	Calls CallEngine
-	// GIFKey is a GIPHY API key; empty switches GIF search off.
-	GIFKey string
+	// GIF holds the GIPHY keys; with none set, GIF search is off.
+	GIF GIFKeys
 
 	// PublicURL is the address people reach the server at (links in emails and share pages).
 	PublicURL string

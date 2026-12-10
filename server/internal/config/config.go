@@ -10,11 +10,11 @@ import (
 )
 
 type Config struct {
-	SFUURL, SFUSecret string // the mediasoup process; empty SFU_URL switches calling off
-	GIFKey            string // GIPHY API key; empty switches GIF search off
-	Addr              string
-	DSN               string
-	JWTSecret         []byte
+	SFUURL, SFUSecret                string // the mediasoup process; empty SFU_URL switches calling off
+	GIFKey, GIFKeyIOS, GIFKeyAndroid string // GIPHY keys (spare, iPhone app, Android app); none set switches GIF search off
+	Addr                             string
+	DSN                              string
+	JWTSecret                        []byte
 
 	APNsKeyPath string // path to the .p8 file
 	APNsKeyID   string
@@ -50,6 +50,8 @@ func Load() (Config, error) {
 		SFUURL:        os.Getenv("SFU_URL"),
 		SFUSecret:     os.Getenv("SFU_SECRET"),
 		GIFKey:        os.Getenv("GIPHY_API_KEY"),
+		GIFKeyIOS:     os.Getenv("GIPHY_API_KEY_IOS"),
+		GIFKeyAndroid: os.Getenv("GIPHY_API_KEY_ANDROID"),
 		DSN:           os.Getenv("DATABASE_URL"),
 		JWTSecret:     []byte(os.Getenv("JWT_SECRET")),
 		APNsKeyPath:   os.Getenv("APNS_KEY_PATH"),

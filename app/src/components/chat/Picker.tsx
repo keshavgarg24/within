@@ -30,6 +30,7 @@ function SavedSticker({ mediaKey, size }: { mediaKey: string; size: number }) {
 }
 
 type Gif = { id: string; url: string; preview: string; w: number; h: number };
+const gifCache = new Map<string, Gif[]>(); // for as long as the app is open
 
 export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { height: number; onEmoji(e: string): void; onSend?(d: Draft): void; onBackspace?(): void; emojiOnly?: boolean }) {
   const t = useTheme();
@@ -51,10 +52,18 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
   }, [tab, pack]);
   useEffect(() => {
     if (tab !== 'gif') return;
+    // GIPHY allows few requests an hour: wait for a pause in typing, ignore single letters, and reuse answers
+    const term = q.trim().toLowerCase();
+    if (term.length === 1) return;
+    const hit = gifCache.get(term);
+    if (hit) return setGifs(hit);
     const timer = setTimeout(() => {
       setGifNote('');
-      api.get<Gif[]>(`/v1/gifs?q=${encodeURIComponent(q.trim())}`).then(setGifs).catch((e) => setGifNote(e.message));
-    }, 300);
+      api.get<Gif[]>(`/v1/gifs?q=${encodeURIComponent(term)}`).then((list) => {
+        gifCache.set(term, list);
+        setGifs(list);
+      }).catch((e) => setGifNote(e.message));
+    }, term ? 700 : 0);
     return () => clearTimeout(timer);
   }, [tab, q]);
 
