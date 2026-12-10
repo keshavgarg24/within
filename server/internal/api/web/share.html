@@ -4,23 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>Live location · within</title>
+<title>Live location · Within</title>
+<meta property="og:title" content="Live location on Within">
+<meta property="og:description" content="Someone is sharing where they are with you for a while.">
+<meta property="og:image" content="/site/og.png">
+<meta name="theme-color" content="#a63d60">
+<link rel="icon" href="/site/icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   *{box-sizing:border-box}html,body{height:100%;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f4f2f5;color:#1d1b22}
   #map{position:absolute;inset:0}
-  .card{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:1000;background:#fff;border-radius:22px;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:460px;margin:0 auto}
-  .brand{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;z-index:1000;background:#a63d60;color:#fff;border-radius:999px;padding:8px 16px;font-weight:800;letter-spacing:-.3px}
-  h1{font-size:20px;margin:0 0 4px}.sub{color:#6c6a74;font-size:14px;margin:0}
-  .row{display:flex;gap:14px;margin-top:10px;font-size:14px;color:#1d1b22}.pill{background:#f4f2f5;border-radius:999px;padding:4px 10px}
-  .dot{width:18px;height:18px;border-radius:50%;background:#a63d60;border:3px solid #fff;box-shadow:0 0 0 6px rgba(166,61,96,.25)}
-  .gone{display:grid;place-items:center;height:100%;text-align:center;padding:24px}
+  .brand{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;z-index:1000;background:#a63d60;border-radius:16px;padding:10px 16px;box-shadow:0 6px 18px rgba(42,15,26,.28);display:flex;align-items:center;text-decoration:none}
+  .brand img{width:86px;display:block}
+  .card{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:1000;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 12px 40px rgba(42,15,26,.22);max-width:440px;margin:0 auto}
+  .who{display:flex;gap:13px;align-items:center;padding:16px 18px 6px}
+  .face{width:48px;height:48px;border-radius:50%;background:#a63d60;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;flex:none}
+  h1{font-size:19px;margin:0;letter-spacing:-.2px}.sub{color:#6d6068;font-size:14px;margin:2px 0 0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;padding:8px 18px 14px;font-size:13px}.pill{background:#f7e9ef;color:#7e2b47;font-weight:600;border-radius:999px;padding:5px 11px}
+  .foot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #eadfe3;padding:11px 18px;font-size:13px;color:#6d6068}.foot a{color:#a63d60;font-weight:700;text-decoration:none}
+  .dot{width:20px;height:20px;border-radius:50%;background:#a63d60;border:3px solid #fff;box-shadow:0 0 0 7px rgba(166,61,96,.25)}
+  .gone{display:grid;place-items:center;height:100%;text-align:center;padding:24px}.gone img{width:120px;background:#a63d60;border-radius:18px;padding:14px 18px;margin-bottom:18px}
 </style>
 </head>
 <body>
-<div class="brand">within</div>
+<a class="brand" href="/" aria-label="Within"><img src="/site/logo.svg" alt="within"></a>
 <div id="map"></div>
-<div class="card" id="card"><h1 id="name">Loading…</h1><p class="sub" id="sub"></p><div class="row" id="row"></div></div>
+<div class="card" id="card">
+  <div class="who"><div class="face" id="face" aria-hidden="true"></div><div><h1 id="name">Loading…</h1><p class="sub" id="sub"></p></div></div>
+  <div class="row" id="row"></div>
+  <div class="foot"><span>Shared privately with Within</span><a href="/">What is Within?</a></div>
+</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function(){
@@ -29,13 +42,14 @@
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
   var marker=null, trail=null, first=true;
   function ago(t){var s=Math.max(0,(Date.now()-new Date(t))/1000);if(s<45)return'just now';if(s<3600)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
-  function end(msg){document.body.innerHTML='<div class="gone"><div><h1>'+msg+'</h1><p class="sub">The link has ended or was turned off.</p></div></div>'}
+  function end(msg){document.body.innerHTML='<div class="gone"><div><img src="/site/logo.svg" alt="within"><h1>'+msg+'</h1><p class="sub">The link has ended or was turned off.</p></div></div>'}
   function tick(){
     fetch('/public/share/'+token,{cache:'no-store'}).then(function(r){
       if(r.status===404||r.status===410){end('This link is no longer active');return null}
       if(!r.ok)return null; return r.json()}).then(function(d){
       if(!d)return;
       document.getElementById('name').textContent=d.name+(d.moving?' is on the move':'');
+      document.getElementById('face').textContent=(d.name||'?').charAt(0).toUpperCase();
       document.getElementById('sub').textContent=d.location?('Updated '+ago(d.location.ts)):'Waiting for a location…';
       var row=document.getElementById('row');row.innerHTML='';
       function pill(t){var e=document.createElement('span');e.className='pill';e.textContent=t;row.appendChild(e)}
@@ -43,7 +57,7 @@
       pill('Ends '+new Date(d.expires_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
       if(!d.location)return;
       var ll=[d.location.lat,d.location.lng];
-      if(!marker){marker=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="dot"></div>',iconSize:[18,18]})}).addTo(map)}else{marker.setLatLng(ll)}
+      if(!marker){marker=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="dot"></div>',iconSize:[20,20]})}).addTo(map)}else{marker.setLatLng(ll)}
       if(d.trail&&d.trail.length>1){var pts=d.trail.map(function(p){return[p[0],p[1]]});if(!trail){trail=L.polyline(pts,{color:'#a63d60',weight:4,opacity:.8}).addTo(map)}else{trail.setLatLngs(pts)}}
       if(first){map.setView(ll,15);first=false}else{map.panTo(ll,{animate:true})}
     }).catch(function(){});
