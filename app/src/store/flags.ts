@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '@/lib/api';
+import { useBrand } from './brand';
 import { useSeason, type Season } from './season';
 
 type Remote = { flags: Record<string, boolean>; season: Season | null; config: Record<string, string> };
@@ -20,6 +21,7 @@ export const useFlags = create<State>((set, get) => ({
   apply(r) {
     set({ flags: { ...get().flags, ...(r.flags ?? {}) }, config: { ...get().config, ...(r.config ?? {}) } });
     if (r.season !== undefined) useSeason.getState().set(r.season);
+    if (r.config) useBrand.getState().apply(r.config);
   },
   async loadPublic() {
     try {

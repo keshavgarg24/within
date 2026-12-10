@@ -46,6 +46,13 @@ PL=$(aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Value
   --query 'PrefixLists[0].PrefixListId' --output text)
 echo "   vpc=$VPC subnet=$SUBNET az=$AZ prefix-list=$PL"
 
+# keep the image the running server was built from; only a brand-new stack takes the latest one
+AMI=$(aws ec2 describe-instances --filters Name=tag:aws:cloudformation:stack-name,Values="$STACK" Name=instance-state-name,Values=running,stopped \
+  --query 'Reservations[0].Instances[0].ImageId' --output text 2>/dev/null || true)
+if [ -z "$AMI" ] || [ "$AMI" = None ]; then
+  AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --query Parameter.Value --output text)
+fi
+
 echo "== stack ($STACK)"
 # A stack that failed on first creation sits in ROLLBACK_COMPLETE and cannot be updated: remove it first.
 if [ "$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)" = ROLLBACK_COMPLETE ]; then
@@ -56,7 +63,7 @@ fi
 ORIGIN_SECRET=$(aws ssm get-parameter --name "$PFX/ORIGIN_SECRET" --with-decryption --query Parameter.Value --output text)
 aws cloudformation deploy --stack-name "$STACK" --template-file template.yaml \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
-  --parameter-overrides VpcId="$VPC" SubnetId="$SUBNET" AvailabilityZone="$AZ" CloudFrontPrefixListId="$PL" \
+  --parameter-overrides AmiId="$AMI" VpcId="$VPC" SubnetId="$SUBNET" AvailabilityZone="$AZ" CloudFrontPrefixListId="$PL" \
     OriginSecret="$ORIGIN_SECRET" ParamPrefix="$PFX"
 # Links in emails and the public share page need the address people reach the server at.
 URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)

@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -87,5 +89,38 @@ func TestFlagsSeasonsAndAdminGrants(t *testing.T) {
 	e.db.QueryRow(context.Background(), `SELECT is_admin FROM users WHERE id=$1`, later.id).Scan(&isAdmin)
 	if isAdmin {
 		t.Fatal("admin rights were not removed")
+	}
+}
+
+func TestBrandingUpload(t *testing.T) {
+	e := newEnv(t)
+	boss, u := e.register("brandboss"), e.register("branduser")
+	e.makeAdmin(boss)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...)
+	put := func(token string, body []byte) int {
+		req, _ := http.NewRequest("PUT", e.ts.URL+"/v1/admin/brand/logo", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if c := put(u.access, png); c != 403 {
+		t.Fatalf("a normal user changed the logo: %d", c)
+	}
+	if c := put(boss.access, []byte("<svg onload=alert(1)>")); c != 400 {
+		t.Fatalf("a non-image was accepted: %d", c)
+	}
+	if c := put(boss.access, png); c != 204 {
+		t.Fatalf("upload: %d", c)
+	}
+	var cfg struct {
+		Config map[string]string `json:"config"`
+	}
+	e.call("GET", "/v1/config", "", nil, &cfg)
+	if cfg.Config["logo_version"] == "" {
+		t.Fatal("the app was not told about the new logo")
 	}
 }

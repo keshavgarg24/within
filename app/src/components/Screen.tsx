@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { space, TAB_BAR_SPACE, type, useTheme } from '@/theme';
+import { Pressable, Text, View } from 'react-native';
+import { ScreenFrame } from '@/components/ScreenFrame';
+import { space, type, useTheme } from '@/theme';
 
 export function Header({ title, back, right }: { title: string; back?: boolean; right?: ReactNode }) {
   const t = useTheme();
@@ -21,44 +21,16 @@ export function Header({ title, back, right }: { title: string; back?: boolean; 
   );
 }
 
-/** A scrolling screen with a header. `tabs` adds bottom padding so content clears the floating tab bar. */
-export function Screen({
-  title,
-  back,
-  right,
-  tabs,
-  children,
-  refreshing,
-  onRefresh,
-}: {
-  title: string;
-  back?: boolean;
-  right?: ReactNode;
-  tabs?: boolean;
-  children: ReactNode;
-  refreshing?: boolean;
-  onRefresh?: () => void;
-}) {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
+/** Older screens use this name; it is the same frame as everywhere else, so they look alike. */
+export function Screen({ title, back, right, children, refreshing, onRefresh }: { title: string; back?: boolean; right?: ReactNode; tabs?: boolean; children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <Header title={title} back={back} right={right} />
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: tabs ? TAB_BAR_SPACE + 24 : insets.bottom + 24, gap: space.md }}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.accent} /> : undefined}
-      >
-        {children}
-      </ScrollView>
-    </View>
+    <ScreenFrame title={title} back={!!back} modal={!back} right={right} refreshing={refreshing} onRefresh={onRefresh} keyboard>
+      {children}
+    </ScreenFrame>
   );
 }
 
-export function SectionTitle({ children }: { children: ReactNode }) {
-  const t = useTheme();
-  return <Text style={[type.small, { color: t.textDim, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: space.md, marginLeft: 4 }]}>{children}</Text>;
-}
+export { SectionTitle } from '@/components/ui';
 
 export function IconButton({ icon, onPress, label }: { icon: keyof typeof Ionicons.glyphMap; onPress: () => void; label: string }) {
   const t = useTheme();

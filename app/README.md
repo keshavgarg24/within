@@ -35,4 +35,4 @@ up: updates must be signed with the same key. Push on Android needs `google-serv
 - `src/lib` API client, realtime socket, tracking, push, places search, units, app lock, Google sign-in.
 - `src/store` auth, settings, live positions, toasts. Nothing is stored on the phone except sign-in tokens and
   the app-lock switch; all data lives in the cloud.
-- `app-intents/` Swift App Intents for Siri (iOS only).
+- `app-intents/` Swift: Siri answers from the server without opening the app, and Apple place search (iOS only).

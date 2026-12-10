@@ -1,43 +1,52 @@
-# Within
+# within
 
-A private app for families and friends: live location spaces, safe-arrival alerts, drive reports, SOS and crash
-alerts, chat, stories and a feed. Not published to any store; installed directly on our own phones.
+Know your people got there. A private app for families and friends: live location in spaces, arrival and departure
+alerts, drive reports, SOS and crash alerts, chat, stories and a feed. Built for our own phones; not in any store.
 
-| Folder | What |
+[![server](https://github.com/keshavgarg24/within/actions/workflows/server.yml/badge.svg)](https://github.com/keshavgarg24/within/actions/workflows/server.yml)
+[![app](https://github.com/keshavgarg24/within/actions/workflows/app.yml/badge.svg)](https://github.com/keshavgarg24/within/actions/workflows/app.yml)
+
+## Repository
+```
+app/                    Expo / React Native app (iOS and Android)
+  src/app/              screens, one file per route
+  src/components/       UI kit, brand, map, chat
+  src/lib/  src/store/  API client, tracking, push; app state
+  app-intents/          Swift: Siri answers and Apple place search (iOS)
+  plugins/  scripts/    native config plugins; brand image generator
+server/                 Go service
+  cmd/within/           entry point
+  internal/api/         HTTP and WebSocket handlers, jobs, admin console (web/)
+  internal/…            auth, db (migrations), geo, hub, mail, media, places, push
+  deploy/aws/           CloudFormation and release scripts
+docs/                   architecture, setup checklist, design notes
+.github/workflows/      tests and builds; deploy of main to AWS
+.githooks/              commit identity and secret checks (git config core.hooksPath .githooks)
+```
+
+## Features
+- **Spaces:** roles, join approval, invite codes and QR, pause or blur your location, per-space rules.
+- **Safety:** SOS, crash detection, check-ins, safe walks, meet-ups with everyone's travel time, live links.
+- **Driving:** trips, stays, speed alerts, weekly reports.
+- **Social:** chat with replies, reactions, edits and view-once photos; stories and a feed.
+- **iPhone:** Siri ("Where is Ayushi in Within?"), widgets, Live Activities, Apple place search.
+- **Accounts:** email verification, password reset, Google sign-in, data export, deletion with a 7 day grace period.
+- **Admin console** (`/admin`): users, spaces, reports, limits, email and push logs, broadcasts, feature flags,
+  festival looks, logo and launch screen, app notices, administrators.
+
+## Working on it
+| Part | Start here |
 |---|---|
-| `server/` | Go API + realtime server, admin console, deploy scripts (`server/deploy/aws`) |
-| `app/` | React Native (Expo) app for iOS and Android |
-| `docs/` | [architecture](docs/ARCHITECTURE.md), design notes |
-| `.github/workflows/` | CI (tests, typecheck, bundle) and CD (deploy to AWS on push to `main`) |
+| Server: run, test, configure | [server/README.md](server/README.md) |
+| App: build for iPhone and Android | [app/README.md](app/README.md) |
+| One-time setup (AWS, push, Google, GitHub) | [docs/SETUP.md](docs/SETUP.md) |
+| How it fits together | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-Brand colour `#a63d60`. Git hooks (`git config core.hooksPath .githooks`) enforce the committer identity and block secrets.
+## Delivery
+A push to `main` that touches `server/` is tested with the race detector, then built and released to AWS through a
+short-lived GitHub OIDC role and smoke tested. A push that touches `app/` is type checked, tested, bundled and built
+into an Android APK.
 
-## What it does
-Spaces with roles, join approval and invite codes/QR; real-time map with stays and drives timeline; place alerts;
-driving reports and speed alerts; SOS, crash detection, check-ins and safe walks; meetups with everyone's ETA;
-live links for people without the app; chat with replies, reactions, edits and snaps; stories and feed; Siri
-shortcuts, widgets, Live Activities; rich push (iOS + Android) with quiet hours and per-topic choices; email via
-SES (verify, reset, invites, digest); accounts with Google sign-in, session list, data export and 7-day deletion;
-per-user limits with "ask for more"; an admin console at `/admin`.
-
-## Run things
-- Server: see [server/README.md](server/README.md) (tests, config, deploy).
-- App: see [app/README.md](app/README.md) (iPhone and Android builds).
-
-## CI/CD
-Every push to `main` touching `server/` runs tests, then deploys to AWS (build, S3, Systems Manager) and smoke-tests it.
-Pull requests run tests only. GitHub needs one repository variable: `AWS_ROLE_ARN` (see `server/deploy/aws/README.md`).
-The app workflow typechecks and bundles for both platforms.
-
-## Branches
-`main` is the shared code. `ios` and `android` hold platform-specific native pieces (App Intents, widgets, Live
-Activities for iOS; Gradle signing and FCM for Android) and are kept merged from `main`.
-
-## Secrets you provide (never committed)
-| What | Where it goes |
-|---|---|
-| Google OAuth client IDs | server `GOOGLE_CLIENT_IDS` (SSM) and app build env `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID` |
-| Firebase service-account JSON | server `FCM_CREDENTIALS` (SSM) |
-| `google-services.json` | `app/google-services.json` (git-ignored) before an Android build |
-| Android release keystore | `~/.within-keys` (generated on first Android build, back it up) |
-| APNs key | server SSM, already set for sandbox builds |
+## Secrets
+None are committed. Server secrets live in AWS Parameter Store; `google-services.json` and signing keys stay on the
+build machine.

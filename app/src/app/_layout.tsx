@@ -13,6 +13,7 @@ import { Session } from '@/components/Session';
 import { Toasts } from '@/components/Toasts';
 import { RemoteBanner } from '@/components/RemoteBanner';
 import { useAuth } from '@/store/auth';
+import { useBrand } from '@/store/brand';
 import { useFlags } from '@/store/flags';
 import { useTheme } from '@/theme';
 
@@ -27,7 +28,7 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
-    useFlags.getState().loadPublic();
+    useBrand.getState().restore().then(() => useFlags.getState().loadPublic());
     bootstrap();
   }, [bootstrap]);
 

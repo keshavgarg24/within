@@ -151,6 +151,17 @@ func (s *Server) appConfig(ctx context.Context) map[string]string {
 			out[k] = v
 		}
 	}
+	rows.Close()
+	if b, err := s.DB.Query(ctx, `SELECT kind,version FROM brand_assets`); err == nil {
+		defer b.Close()
+		for b.Next() {
+			var kind string
+			var version int
+			if b.Scan(&kind, &version) == nil {
+				out[kind+"_version"] = strconv.Itoa(version)
+			}
+		}
+	}
 	return out
 }
 
@@ -332,7 +343,7 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true}
+var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true}
 
 func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, s.appConfig(r.Context()))

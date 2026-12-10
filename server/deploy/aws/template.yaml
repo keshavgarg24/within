@@ -11,8 +11,10 @@ Parameters:
   OriginSecret:           { Type: String, NoEcho: true, MinLength: 24, Description: 'Header value CloudFront sends so only it can reach the server' }
   ParamPrefix:            { Type: String, Default: /within/prod }
   AmiId:
-    Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Type: 'AWS::EC2::Image::Id'
+    Description: >-
+      Machine image of the server. deploy.sh keeps the running server's image, so an infrastructure update never
+      replaces the instance just because Amazon published a newer one.
 
 Resources:
   MediaBucket:

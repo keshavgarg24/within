@@ -17,9 +17,15 @@ struct AppShortcuts: AppShortcutsProvider {
     )
     AppShortcut(
       intent: FindPersonIntent(),
-      phrases: ["Where is \(\.$person) in \(.applicationName)", "Find \(\.$person) with \(.applicationName)", "Find someone with \(.applicationName)"],
-      shortTitle: "Find Someone",
+      phrases: ["Where is \(\.$person) in \(.applicationName)", "Where is \(\.$person) on \(.applicationName)", "Ask \(.applicationName) where \(\.$person) is", "Find \(\.$person) with \(.applicationName)"],
+      shortTitle: "Where Is",
       systemImageName: "location.fill"
+    )
+    AppShortcut(
+      intent: ArrivalIntent(),
+      phrases: ["When will \(\.$person) get home with \(.applicationName)", "Ask \(.applicationName) when \(\.$person) gets home"],
+      shortTitle: "Get Home Time",
+      systemImageName: "house.fill"
     )
     AppShortcut(
       intent: FollowMeIntent(),

@@ -36,8 +36,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -60,9 +60,8 @@ jobs:
   deploy:
     name: Deploy to AWS
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -70,14 +69,15 @@ jobs:
       id-token: write   # OIDC: GitHub proves its identity to AWS, so no AWS keys are stored in GitHub
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          # not a secret: AWS only lets this repository's main branch use it (see deploy/aws/cicd.yaml)
+          role-to-assume: ${{ vars.AWS_ROLE_ARN || 'arn:aws:iam::872284741367:role/within-github-deploy' }}
           aws-region: ap-southeast-2
       - name: Release to AWS (build, upload, install, smoke test)
         run: server/deploy/aws/release.sh

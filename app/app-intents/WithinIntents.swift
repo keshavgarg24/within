@@ -1,15 +1,15 @@
 import AppIntents
 internal import ExpoAppIntents
 
+/// Answered by the server, without opening the app.
 struct CheckInIntent: AppIntent {
   static let title: LocalizedStringResource = "Check In"
   static let description = IntentDescription("Tell your space you are safe.")
-  static let openAppWhenRun: Bool = true
+  static let openAppWhenRun: Bool = false
 
-  @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    await AppIntentDispatcher.shared.dispatch(name: "checkIn")
-    return .result(dialog: "Checking you in.")
+    let answer = await SiriAPI.say("/v1/siri/checkin", method: "POST")
+    return .result(dialog: "\(answer)")
   }
 }
 
@@ -26,20 +26,39 @@ struct SOSIntent: AppIntent {
   }
 }
 
+/// "Where is Ayushi in Within?" Spoken from the server's answer: the place, since when, and battery.
 struct FindPersonIntent: AppIntent {
-  static let title: LocalizedStringResource = "Find Someone"
-  static let description = IntentDescription("Show a space member on the map.")
-  static let openAppWhenRun: Bool = true
+  static let title: LocalizedStringResource = "Where Is Someone"
+  static let description = IntentDescription("Hear where a space member is.")
+  static let openAppWhenRun: Bool = false
 
   @Parameter(title: "Person", requestValueDialog: "Who are you looking for?")
   var person: PersonEntity
 
-  static var parameterSummary: some ParameterSummary { Summary("Find \(\.$person)") }
+  static var parameterSummary: some ParameterSummary { Summary("Where is \(\.$person)") }
 
-  @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    await AppIntentDispatcher.shared.dispatch(name: "findPerson", params: ["id": .string(person.id)])
-    return .result(dialog: "Showing \(person.name).")
+    let id = person.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-"))) ?? ""
+    let answer = await SiriAPI.say("/v1/siri/where/\(id)")
+    return .result(dialog: "\(answer)")
+  }
+}
+
+/// "When will Ayushi get home with Within?"
+struct ArrivalIntent: AppIntent {
+  static let title: LocalizedStringResource = "Time To Get Home"
+  static let description = IntentDescription("Hear how long until someone gets home.")
+  static let openAppWhenRun: Bool = false
+
+  @Parameter(title: "Person", requestValueDialog: "Who do you mean?")
+  var person: PersonEntity
+
+  static var parameterSummary: some ParameterSummary { Summary("When will \(\.$person) get home") }
+
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    let id = person.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-"))) ?? ""
+    let answer = await SiriAPI.say("/v1/siri/eta/\(id)?to=home")
+    return .result(dialog: "\(answer)")
   }
 }
 

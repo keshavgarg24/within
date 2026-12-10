@@ -165,6 +165,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET "+v+"/rooms/{id}/search", s.authed(s.searchMessages))
 	// admin
 	m.HandleFunc("GET "+v+"/config", s.wrap(s.publicConfig))
+	m.HandleFunc("PUT "+v+"/admin/brand/{kind}", s.admin(s.adminPutBrand))
+	m.HandleFunc("DELETE "+v+"/admin/brand/{kind}", s.admin(s.adminDeleteBrand))
 	m.HandleFunc("GET "+v+"/admin/flags", s.admin(s.adminFlags))
 	m.HandleFunc("PUT "+v+"/admin/flags/{key}", s.admin(s.adminPutFlag))
 	m.HandleFunc("DELETE "+v+"/admin/flags/{key}", s.admin(s.adminDeleteFlag))
@@ -199,6 +201,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	// public pages
 	m.HandleFunc("GET /admin", s.adminPageHandler)
 	m.HandleFunc("GET /assets/mail/{name}", mailAsset)
+	m.HandleFunc("GET /assets/brand/{kind}", s.brandImage)
 	m.HandleFunc("GET /privacy", legal("Privacy policy", privacyBody))
 	m.HandleFunc("GET /terms", legal("Terms of use", termsBody))
 	m.HandleFunc("GET /s/{token}", s.sharePageHandler)
