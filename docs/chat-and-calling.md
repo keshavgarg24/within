@@ -42,7 +42,7 @@ Code: `server/internal/api/chat*.go`, `groups.go`, `privacy.go`, `calls.go`; `se
 ## Going live
 
 1. **Merge into `main`.** CI runs the tests and deploys the API and the media server. Database migration `010` runs
-   when the API starts; it only adds to the schema.
+   when the API starts; it adds columns and tables and removes no data.
 2. **Open the call ports, once.** Run `server/deploy/aws/deploy.sh` from your machine (it updates the security group;
    the running instance is kept). Without this, calls ring but no audio flows.
 3. **GIF search (optional).** Create a free key at developers.giphy.com and store it:
