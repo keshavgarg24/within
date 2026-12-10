@@ -235,6 +235,16 @@ func (s *Server) adminUserAction(action string) handlerFunc {
 				s.maybeGrantAdmin(ctx, email)
 			}
 		case "admin":
+			if !in.Admin {
+				var email string
+				s.DB.QueryRow(ctx, `SELECT lower(email) FROM users WHERE id=$1`, id).Scan(&email)
+				for _, a := range s.AdminEmails {
+					if strings.EqualFold(a, email) {
+						return bad("this address is a permanent administrator set in the server settings")
+					}
+				}
+				s.DB.Exec(ctx, `DELETE FROM admin_grants WHERE email=$1`, email)
+			}
 			s.DB.Exec(ctx, `UPDATE users SET is_admin=$2 WHERE id=$1`, id, in.Admin)
 			s.forgetUserSessions(ctx, id)
 		}

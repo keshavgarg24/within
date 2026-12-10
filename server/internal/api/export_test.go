@@ -15,3 +15,6 @@ func (s *Server) SharingMatesForTest(ctx context.Context, u uuid.UUID) ([]uuid.U
 func (s *Server) ForgetUserSessionsForTest(ctx context.Context, u uuid.UUID) {
 	s.forgetUserSessions(ctx, u)
 }
+
+// SyncAdminsForTest runs the administrator sync job once.
+func (s *Server) SyncAdminsForTest(ctx context.Context) error { return s.syncAdmins(ctx) }

@@ -126,6 +126,7 @@ func (s *Server) maybeGrantAdmin(ctx context.Context, email string) {
 			s.forgetUserSessions(ctx, uid)
 			s.audit2(ctx, &uid, "admin_granted", map[string]any{"via": "settings"})
 		}
+		s.DB.Exec(ctx, `DELETE FROM admin_grants WHERE email=lower($1)`, email) // an invitation is used once
 	}
 }
 

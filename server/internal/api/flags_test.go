@@ -65,6 +65,24 @@ func TestFlagsSeasonsAndAdminGrants(t *testing.T) {
 	if err := e.db.QueryRow(context.Background(), `SELECT is_admin FROM users WHERE id=$1`, later.id).Scan(&isAdmin); err != nil || !isAdmin {
 		t.Fatalf("the pending admin grant did not apply: %v %v", isAdmin, err)
 	}
+	// taking admin away through the user page must stick: the sync job must not hand it back
+	boss.mustCall("POST", "/v1/admin/admins", map[string]any{"email": "later@example.com"}, 200, nil)
+	boss.mustCall("POST", "/v1/admin/users/"+later.id.String()+"/admin", map[string]any{"admin": false}, 204, nil)
+	if err := e.srv.SyncAdminsForTest(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.db.QueryRow(context.Background(), `SELECT is_admin FROM users WHERE id=$1`, later.id).Scan(&isAdmin)
+	if isAdmin {
+		t.Fatal("the sync job re-granted admin rights that were taken away")
+	}
+	boss.mustCall("POST", "/v1/admin/admins", map[string]any{"email": "later@example.com"}, 200, nil) // a fresh invitation applies
+	if err := e.srv.SyncAdminsForTest(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.db.QueryRow(context.Background(), `SELECT is_admin FROM users WHERE id=$1`, later.id).Scan(&isAdmin)
+	if !isAdmin {
+		t.Fatal("a new invitation did not apply")
+	}
 	boss.mustCall("DELETE", "/v1/admin/admins", map[string]any{"email": "later@example.com"}, 204, nil)
 	e.db.QueryRow(context.Background(), `SELECT is_admin FROM users WHERE id=$1`, later.id).Scan(&isAdmin)
 	if isAdmin {

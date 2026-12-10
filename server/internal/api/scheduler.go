@@ -437,25 +437,36 @@ func (s *Server) unreadNudge(ctx context.Context) error {
 }
 
 // syncAdmins applies the configured and invited administrators to accounts that exist and have verified their email,
-// so a grant takes effect without that person having to do anything.
+// so a grant takes effect without that person having to do anything. Invitations are single use: once applied the
+// invitation is removed, so taking admin rights away later is not undone by this job. Administrators named in the
+// server settings stay permanent by design.
 func (s *Server) syncAdmins(ctx context.Context) error {
 	emails := make([]string, 0, len(s.AdminEmails))
 	for _, a := range s.AdminEmails {
 		emails = append(emails, strings.ToLower(strings.TrimSpace(a)))
 	}
-	rows, err := s.DB.Query(ctx, `UPDATE users SET is_admin=true WHERE email_verified AND NOT is_admin
-		AND (lower(email)=ANY($1::text[]) OR lower(email) IN (SELECT email FROM admin_grants)) RETURNING id`, emails)
-	if err != nil {
+	var granted []uuid.UUID
+	collect := func(q string, args ...any) error {
+		rows, err := s.DB.Query(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var u uuid.UUID
+			if rows.Scan(&u) == nil {
+				granted = append(granted, u)
+			}
+		}
+		return rows.Err()
+	}
+	if err := collect(`UPDATE users SET is_admin=true WHERE email_verified AND NOT is_admin AND lower(email)=ANY($1::text[]) RETURNING id`, emails); err != nil {
 		return err
 	}
-	var granted []uuid.UUID
-	for rows.Next() {
-		var u uuid.UUID
-		if rows.Scan(&u) == nil {
-			granted = append(granted, u)
-		}
+	if err := collect(`WITH g AS (UPDATE users SET is_admin=true WHERE email_verified AND NOT is_admin AND lower(email) IN (SELECT email FROM admin_grants) RETURNING id, lower(email) AS e),
+		d AS (DELETE FROM admin_grants WHERE email IN (SELECT e FROM g)) SELECT id FROM g`); err != nil {
+		return err
 	}
-	rows.Close()
 	for _, u := range granted {
 		s.forgetUserSessions(ctx, u)
 		s.audit2(ctx, &u, "admin_granted", map[string]any{"via": "sync"})
