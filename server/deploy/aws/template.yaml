@@ -6,7 +6,7 @@ Parameters:
   SubnetId:               { Type: 'AWS::EC2::Subnet::Id' }
   AvailabilityZone:       { Type: 'AWS::EC2::AvailabilityZone::Name' }
   CloudFrontPrefixListId: { Type: String, Description: 'Managed prefix list com.amazonaws.global.cloudfront.origin-facing' }
-  InstanceType:           { Type: String, Default: t4g.medium }
+  InstanceType:           { Type: String, Default: t4g.small }
   DomainName:             { Type: String, Default: '', Description: 'Custom address, e.g. within.example.com (needs CertificateArn)' }
   CertificateArn:         { Type: String, Default: '', Description: 'ACM certificate in us-east-1 for DomainName' }
   DataVolumeGiB:          { Type: Number, Default: 20, MinValue: 10 }
