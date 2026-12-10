@@ -18,6 +18,12 @@ get() { echo "$JSON" | jq -r --arg n "$PARAM_PREFIX/$1" '.Parameters[] | select(
   # Simple values only (no newlines): everything except the multi-line key files.
   echo "$JSON" | jq -r --arg p "$PARAM_PREFIX/" '.Parameters[] | select(.Name != ($p+"APNS_KEY") and .Name != ($p+"FCM_JSON"))
       | select(.Value | contains("\n") | not) | (.Name | ltrimstr($p)) + "=" + .Value'
+  # database and cache memory follow the size of the machine, so a bigger instance is used without editing anything
+  if [ "$(awk '/MemTotal/{print $2}' /proc/meminfo)" -gt 3000000 ]; then
+    printf 'PG_SHARED_BUFFERS=768MB\nPG_CACHE=2GB\nPG_WORK_MEM=8MB\nREDIS_MAXMEMORY=384mb\n'
+  else
+    printf 'PG_SHARED_BUFFERS=320MB\nPG_CACHE=900MB\nPG_WORK_MEM=4MB\nREDIS_MAXMEMORY=256mb\n'
+  fi
   echo "SFU_URL=http://127.0.0.1:4443"
   echo "SFU_SECRET=$SFU_SECRET"
   echo "ADDR=:80"
