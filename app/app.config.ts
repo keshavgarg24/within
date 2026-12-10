@@ -1,8 +1,8 @@
 import { existsSync } from 'fs';
 import type { ExpoConfig } from 'expo/config';
 
-// Single backend: the CloudFront address of the AWS deployment (override with EXPO_PUBLIC_API_URL for experiments).
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://d1o85dde8qymgc.cloudfront.net';
+// Single backend: the AWS deployment at its own address (override with EXPO_PUBLIC_API_URL for experiments).
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://within.keshavgarg.com';
 const BRAND = '#a63d60';
 const SPLASH = '#a63d60';
 
