@@ -12,13 +12,14 @@ import { useChats } from '@/lib/chat/store';
 import { changes, PROFILES, type Change, type Profile } from '@/lib/privacy/profiles';
 import { applyProfile, savePrivacy, usePrivacy } from '@/lib/privacy/store';
 import { radius, type, useTheme } from '@/theme';
+import { BIOMETRY } from '@/lib/biometry';
 
 type Rules = { rules: Record<string, { audience: string }> };
 
 const HELP = {
   screenshots: ['Block screenshots', 'Android blocks screenshots and screen recording. iPhone hides the app in recordings and the app switcher, and newer iOS versions blank screenshots. No app can stop someone photographing the screen with another camera.'],
   blur: ['Blur photos', 'Photos and videos stay blurred in chats until you tap them, so nobody reads them over your shoulder.'],
-  relock: ['Lock again after', 'How long you can leave Within before locked and hidden chats ask for Face ID or your passcode again.'],
+  relock: ['Lock again after', `How long you can leave Within before locked and hidden chats ask for your ${BIOMETRY} or passcode again.`],
   archive: ['Archive quiet chats', 'Chats with nothing new for this long move to Archived when you open the app. Pinned and unread chats stay.'],
   schedule: ['Scheduled profile', 'Switches to a profile during these hours. It takes effect when you open the app: nothing runs in the background.'],
   encryption: ['How your data is protected', 'Messages travel encrypted and are stored encrypted on the server and on this phone. They are not end-to-end encrypted, so the service could technically read them. Deleting for everyone removes the message from the service and from phones that next connect; copies people saved or photographed remain.'],
@@ -125,7 +126,7 @@ export default function PrivacyCenter() {
 
       <SectionTitle>On this phone</SectionTitle>
       <Group>
-        {lock.available ? <Row icon="finger-print" title="Lock the app" subtitle="Face ID or passcode to open Within" right={<Toggle value={lock.enabled} onChange={(v) => void lock.setEnabled(v)} />} /> : null}
+        {lock.available ? <Row icon="finger-print" title="Lock the app" subtitle={`${BIOMETRY} or passcode to open Within`} right={<Toggle value={lock.enabled} onChange={(v) => void lock.setEnabled(v)} />} /> : null}
         <Row icon="scan" title="Block screenshots" right={picker('screenshots', { allow: 'Off', chats: 'In chats', app: 'Whole app' }[privacy.screenshots], () => choose('Block screenshots', [['Off', 'allow'], ['In chats', 'chats'], ['Whole app', 'app']], privacy.screenshots, (screenshots) => savePrivacy({ screenshots })))} />
         <Row icon="water" title="Blur photos until tapped" right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Toggle value={privacy.blurMedia} onChange={(blurMedia) => savePrivacy({ blurMedia })} />{info('blur')}</View>} />
         <Row icon="lock-closed" title="Lock again after" right={picker('relock', privacy.relockMinutes === 0 ? 'Leaving' : `${privacy.relockMinutes} min`, () => choose('Lock again after', [['Leaving the app', 0], ['1 minute', 1], ['5 minutes', 5], ['30 minutes', 30]], privacy.relockMinutes, (relockMinutes) => savePrivacy({ relockMinutes })))} />

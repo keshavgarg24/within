@@ -7,10 +7,11 @@ import { usePrivacy } from '@/lib/privacy/store';
 import { previewText, roomTitle, tickFor } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
-import { useTheme } from '@/theme';
+import { useTheme, z } from '@/theme';
 import { Ticks } from './Bubble';
 import { ChatAvatar } from './ChatAvatar';
 import { Sheet, type SheetItem } from './Sheet';
+import { BIOMETRY } from '@/lib/biometry';
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -45,16 +46,16 @@ export function ChatRow({ room, onPress, onLongPress }: { room: ChatRoom; onPres
 
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={250} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: pressed ? t.surfaceAlt : 'transparent' })}>
-      <ChatAvatar room={room} me={me} />
+      <ChatAvatar room={room} me={me} size={z(50)} />
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontSize: 16, fontWeight: unread ? '700' : '600' }}>{roomTitle(room, me)}</Text>
+          <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontSize: z(17), fontWeight: unread ? '700' : '600' }}>{roomTitle(room, me)}</Text>
           {room.call_id ? <Ionicons name="call" size={14} color={t.success} /> : null}
           {last ? <Text style={{ color: unread ? t.accent : t.textDim, fontSize: 12 }}>{when(last.created_at)}</Text> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           {last && last.sender_id === me && !typing && !['system', 'call'].includes(last.kind) && room.mine.preview === 'full' ? <Ticks tick={tickFor(last, room, me)} dim={t.textDim} /> : null}
-          <Text numberOfLines={1} style={{ flex: 1, color: typing ? t.accent : unread ? t.text : t.textDim, fontSize: 14 }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: typing ? t.accent : unread ? t.text : t.textDim, fontSize: z(15) }}>
             {typing ? (typing[1].kind === 'recording' ? 'recording audio…' : 'typing…') : preview}
           </Text>
           {room.mine.locked ? <Ionicons name="lock-closed" size={13} color={t.textDim} /> : null}
@@ -103,7 +104,7 @@ export function ChatList({ rooms }: { rooms: ChatRoom[] }) {
       { label: 'Mute', icon: 'notifications-off-outline', onPress: () => page('mute') },
       { label: room.unread || r.marked_unread ? 'Mark as read' : 'Mark as unread', icon: 'mail-unread-outline', onPress: () => set(room.id, { marked_unread: !(room.unread || r.marked_unread) }) },
       { label: r.archived ? 'Unarchive' : 'Archive', icon: 'archive-outline', onPress: () => set(room.id, { archived: !r.archived }) },
-      { label: r.locked ? 'Remove lock' : 'Lock with Face ID or passcode', icon: r.locked ? 'lock-open-outline' : 'lock-closed-outline', onPress: () => set(room.id, { locked: !r.locked }) },
+      { label: r.locked ? 'Remove lock' : `Lock with ${BIOMETRY} or passcode`, icon: r.locked ? 'lock-open-outline' : 'lock-closed-outline', onPress: () => set(room.id, { locked: !r.locked }) },
       { label: r.hidden ? 'Unhide' : 'Hide in the secret folder', icon: 'eye-off-outline', onPress: () => set(room.id, { hidden: !r.hidden }) },
       { label: 'What the list shows', icon: 'chatbox-ellipses-outline', onPress: () => page('preview') },
       { label: 'Add to folder', icon: 'folder-outline', onPress: () => page('folder') },

@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { useAppLock } from '@/lib/appLock';
 import { useAuth } from '@/store/auth';
 import { useSettings } from '@/store/settings';
+import { BIOMETRY } from '@/lib/biometry';
 
 type Blocked = { id: string; username: string; display_name: string };
 
@@ -29,7 +30,7 @@ export default function Privacy() {
       <Segmented<'everyone' | 'circles' | 'nobody'> options={[{ id: 'everyone', label: 'Everyone' }, { id: 'circles', label: 'My spaces' }, { id: 'nobody', label: 'Nobody' }]} value={s.friend_requests} onChange={(v) => swallow(s.patch({ friend_requests: v }))} />
       {lock.available ? (
         <Group>
-          <Row icon="finger-print" title="Lock the app" subtitle="Ask for Face ID or your passcode when opening Within" right={<Toggle value={lock.enabled} onChange={(v) => void lock.setEnabled(v)} />} />
+          <Row icon="finger-print" title="Lock the app" subtitle={`Ask for your ${BIOMETRY} or passcode when opening Within`} right={<Toggle value={lock.enabled} onChange={(v) => void lock.setEnabled(v)} />} />
         </Group>
       ) : null}
       <SectionTitle>Blocked people</SectionTitle>

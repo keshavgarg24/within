@@ -16,6 +16,7 @@ import { setRoomPrefs, syncChats, useChats } from '@/lib/chat/store';
 import { roomTitle } from '@/lib/chat/text';
 import type { ChatRoom, RoomMember } from '@/lib/chat/types';
 import { type, useTheme } from '@/theme';
+import { BIOMETRY } from '@/lib/biometry';
 
 const TIMERS: [string, number][] = [['Off', 0], ['24 hours', 86_400], ['7 days', 604_800], ['90 days', 7_776_000]];
 const SLOW: [string, number][] = [['Off', 0], ['10 seconds', 10], ['30 seconds', 30], ['1 minute', 60], ['5 minutes', 300], ['1 hour', 3600]];
@@ -107,7 +108,7 @@ export default function ChatInfo() {
       <Group>
         <Row icon="notifications-off" title="Mute" subtitle={room.mine.muted_until ? 'Muted' : 'Notifications on'} right={<Toggle value={!!room.mine.muted_until} onChange={(v) => prefs({ mute_minutes: v ? -1 : 0 })} />} />
         {group ? <Row icon="at" title="Notify only when mentioned" right={<Toggle value={room.mine.mentions_only} onChange={(v) => prefs({ mentions_only: v })} />} /> : null}
-        <Row icon="lock-closed" title="Lock chat" subtitle="Face ID or passcode to open" right={<Toggle value={room.mine.locked} onChange={(v) => prefs({ locked: v })} />} />
+        <Row icon="lock-closed" title="Lock chat" subtitle={`${BIOMETRY} or passcode to open`} right={<Toggle value={room.mine.locked} onChange={(v) => prefs({ locked: v })} />} />
         <Row icon="eye-off" title="Hide chat" subtitle="Only in the secret folder" right={<Toggle value={room.mine.hidden} onChange={(v) => prefs({ hidden: v })} />} />
         <Row icon="chatbox-ellipses" title="Previews" subtitle={{ full: 'Name and message', name: 'Name only', none: 'Nothing' }[room.mine.preview]} onPress={() => choose('What lists and notifications show', [['Name and message', 'full'], ['Name only', 'name'], ['Nothing', 'none']], room.mine.preview, (preview) => prefs({ preview }))} />
         <Row icon="scan" title="Block screenshots here" subtitle="As far as your phone allows" right={<Toggle value={!!(room.mine.look as { secure?: boolean }).secure} onChange={(v) => prefs({ look: { ...room.mine.look, secure: v } as ChatRoom['mine']['look'] })} />} />

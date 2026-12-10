@@ -11,6 +11,7 @@ import { archiveLocked, hasSecretCode, setArchiveLocked, setSecretCode, unlock }
 import { setPrefs, syncChats, useChats } from '@/lib/chat/store';
 import type { ChatPrefs } from '@/lib/chat/types';
 import { usePeople } from '@/store/people';
+import { BIOMETRY } from '@/lib/biometry';
 
 type Audience = 'everyone' | 'contacts' | 'only' | 'except' | 'nobody';
 type Privacy = { rules: Record<string, { audience: Audience; people: string[] }>; overrides: Record<string, Record<string, boolean>> };
@@ -114,7 +115,7 @@ export default function ChatPrivacy() {
 
           <SectionTitle>Locks on this phone</SectionTitle>
           <Group>
-            <Row icon="lock-closed" title="Lock the archive" subtitle="Face ID or passcode to open archived chats" right={<Toggle value={archive} onChange={async (v) => { if (await unlock('archive-setting', 'Change the archive lock')) { await setArchiveLocked(v); setArchive(v); } }} />} />
+            <Row icon="lock-closed" title="Lock the archive" subtitle={`${BIOMETRY} or passcode to open archived chats`} right={<Toggle value={archive} onChange={async (v) => { if (await unlock('archive-setting', 'Change the archive lock')) { await setArchiveLocked(v); setArchive(v); } }} />} />
             <Row icon="finger-print" title="App lock and blocked people" onPress={() => router.push('/settings/privacy')} />
           </Group>
 
