@@ -6,6 +6,8 @@ struct CheckInIntent: AppIntent {
   static let title: LocalizedStringResource = "Check In"
   static let description = IntentDescription("Tell your space you are safe.")
   static let openAppWhenRun: Bool = false
+  // a locked phone in someone else's hand must not reveal where family are, or send "I am safe" for you
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
     let answer = await SiriAPI.say("/v1/siri/checkin", method: "POST")
@@ -31,6 +33,8 @@ struct FindPersonIntent: AppIntent {
   static let title: LocalizedStringResource = "Where Is Someone"
   static let description = IntentDescription("Hear where a space member is.")
   static let openAppWhenRun: Bool = false
+  // a locked phone in someone else's hand must not reveal where family are, or send "I am safe" for you
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   @Parameter(title: "Person", requestValueDialog: "Who are you looking for?")
   var person: PersonEntity
@@ -49,6 +53,8 @@ struct ArrivalIntent: AppIntent {
   static let title: LocalizedStringResource = "Time To Get Home"
   static let description = IntentDescription("Hear how long until someone gets home.")
   static let openAppWhenRun: Bool = false
+  // a locked phone in someone else's hand must not reveal where family are, or send "I am safe" for you
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
   @Parameter(title: "Person", requestValueDialog: "Who do you mean?")
   var person: PersonEntity

@@ -2,8 +2,8 @@ import Foundation
 import Security
 
 /// The narrow key Siri uses to ask the server questions. It only works on the Siri endpoints, is replaced by the app
-/// each time it opens, and is removed on sign-out. Kept in the Keychain, readable after the first unlock so Siri can
-/// answer while the phone is locked in a pocket.
+/// each time it opens, and is removed on sign-out. Kept in the Keychain, readable only while the phone is unlocked
+/// (the Siri intents ask for an unlock first).
 enum SiriStore {
   private static let service = "com.keshavgarg.within.siri"
 
@@ -16,7 +16,7 @@ enum SiriStore {
     SecItemDelete(query() as CFDictionary)
     var item = query()
     item[kSecValueData as String] = data
-    item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     SecItemAdd(item as CFDictionary, nil)
   }
 
