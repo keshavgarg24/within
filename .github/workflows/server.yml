@@ -51,7 +51,12 @@ jobs:
         env:
           WITHIN_TEST_DSN: postgres://postgres:within@localhost:55432/within?sslmode=disable
           WITHIN_TEST_REDIS: redis://localhost:56379/1
-        run: go test -race -count=1 -coverprofile=coverage.out ./...
+        run: |
+          set -o pipefail
+          go test -race -count=1 -coverprofile=coverage.out ./... 2>&1 | tee test.log
+      - name: Show what failed
+        if: failure()
+        run: grep -E -- "--- FAIL|^FAIL|^panic|_test\.go:[0-9]+|DATA RACE" test.log | head -9 | sed "s/^/::error::/" || true
       - name: Coverage summary
         run: go tool cover -func=coverage.out | tail -1
       - name: Cross-compile for the instance (linux/arm64)
