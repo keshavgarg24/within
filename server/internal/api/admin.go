@@ -101,7 +101,7 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) error {
 		"push_android":      s.Push != nil && s.Push.Android != nil,
 		"google_configured": s.Google != nil,
 		"calls_configured":  s.Calls != nil,
-		"gif_configured":    s.GIFKey != "",
+		"gif_configured":    s.GIF.Any(),
 		"calls_24h":         one(`SELECT count(*) FROM calls WHERE created_at > now() - interval '24 hours'`),
 		"devices_ios":       one(`SELECT count(DISTINCT user_id) FROM devices WHERE platform='ios'`),
 		"devices_android":   one(`SELECT count(DISTINCT user_id) FROM devices WHERE platform='android'`),

@@ -3,10 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -610,82 +608,5 @@ func (s *Server) sendSticker(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, 201, m)
-	return nil
-}
-
-// ---- GIF search ----
-
-// searchGIFs proxies GIPHY so the API key stays on the server and GIPHY never sees who is searching.
-func (s *Server) searchGIFs(w http.ResponseWriter, r *http.Request) error {
-	if s.GIFKey == "" {
-		return &httpErr{503, "GIF search is not set up"}
-	}
-	if !s.allow("gif:"+userID(r).String(), 90, time.Minute) {
-		return tooMany()
-	}
-	q := clip(r.URL.Query().Get("q"), 60)
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	offset = min(max(offset, 0), 400)
-	v := url.Values{"api_key": {s.GIFKey}, "limit": {"24"}, "offset": {strconv.Itoa(offset)}, "rating": {"pg-13"}, "bundle": {"messaging_non_clips"}}
-	endpoint := "https://api.giphy.com/v1/gifs/trending"
-	if q != "" {
-		endpoint = "https://api.giphy.com/v1/gifs/search"
-		v.Set("q", q)
-	}
-	type gif struct {
-		ID      string `json:"id"`
-		URL     string `json:"url"`
-		Preview string `json:"preview"`
-		W       int    `json:"w"`
-		H       int    `json:"h"`
-	}
-	cacheKey := "gif:" + q + ":" + strconv.Itoa(offset)
-	out := []gif{}
-	if s.cacheGet(cacheKey, &out) {
-		writeJSON(w, 200, out)
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+v.Encode(), nil)
-	if err != nil {
-		return err
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return &httpErr{502, "GIF search is unavailable"} // the error text would contain the key: do not log it
-	}
-	defer res.Body.Close()
-	var body struct {
-		Data []struct {
-			ID     string `json:"id"`
-			Images map[string]struct {
-				URL    string `json:"url"`
-				Webp   string `json:"webp"`
-				Width  string `json:"width"`
-				Height string `json:"height"`
-			} `json:"images"`
-		} `json:"data"`
-	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&body) != nil {
-		return &httpErr{502, "GIF search is unavailable"}
-	}
-	for _, g := range body.Data {
-		big, small := g.Images["fixed_width"], g.Images["fixed_width_small"]
-		u, p := big.Webp, small.Webp
-		if u == "" {
-			u = big.URL
-		}
-		if p == "" {
-			p = u
-		}
-		wd, _ := strconv.Atoi(big.Width)
-		ht, _ := strconv.Atoi(big.Height)
-		if u != "" {
-			out = append(out, gif{ID: g.ID, URL: u, Preview: p, W: wd, H: ht})
-		}
-	}
-	s.cacheSet(cacheKey, out, 10*time.Minute)
-	writeJSON(w, 200, out)
 	return nil
 }
