@@ -57,7 +57,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.Handle("GET /metrics", s.loopbackOnly(promhttp.Handler()))
 	s.routes(mux)
-	return s.observe(s.originGuard(secure(mux)))
+	return s.observe(s.originGuard(secure(compress(mux))))
 }
 
 // readyz verifies the dependencies this instance needs to serve traffic.

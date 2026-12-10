@@ -51,3 +51,9 @@ export async function matchesSecretCode(code: string) {
 
 export const archiveLocked = async () => (await SecureStore.getItemAsync(ARCHIVE)) === '1';
 export const setArchiveLocked = (v: boolean) => (v ? SecureStore.setItemAsync(ARCHIVE, '1') : SecureStore.deleteItemAsync(ARCHIVE));
+
+/** The secret code and archive lock belong to the account that set them: forget them on sign-out. */
+export async function clearLocks() {
+  openUntil = new Set();
+  await Promise.all([SecureStore.deleteItemAsync(CODE), SecureStore.deleteItemAsync(ARCHIVE)]).catch(() => {});
+}

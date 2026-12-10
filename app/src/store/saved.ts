@@ -15,3 +15,9 @@ export const useSaved = create<{ ids: number[]; toggle(id: number): void }>((set
     },
   };
 });
+
+/** Forgets the bookmarks when the account signs out. */
+export async function clearSaved() {
+  useSaved.setState({ ids: [] });
+  await SecureStore.deleteItemAsync(KEY).catch(() => {});
+}

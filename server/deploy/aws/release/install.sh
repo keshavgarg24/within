@@ -35,6 +35,8 @@ fi
 systemctl daemon-reload
 systemctl enable within-data within within-backup.timer >/dev/null
 systemctl start within-data
+# apply any change to the database or cache settings (containers are recreated only when their settings changed)
+/opt/within/load-env.sh && docker compose -f /opt/within/compose.yml --env-file /run/within/env up -d --wait
 systemctl restart within
 if [ "$SFU_OK" = 1 ]; then # a media server problem must never stop the rest of the app from deploying
   systemctl enable within-sfu >/dev/null
