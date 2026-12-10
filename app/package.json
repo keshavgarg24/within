@@ -23,6 +23,7 @@
     "expo": "~58.1.2",
     "expo-alternate-app-icons": "^11.0.0",
     "expo-app-intents": "~0.5.21",
+    "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-battery": "~58.0.4",
     "expo-blur": "~58.0.6",
