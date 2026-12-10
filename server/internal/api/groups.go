@@ -487,6 +487,9 @@ func (s *Server) patchRoomMember(w http.ResponseWriter, r *http.Request) error {
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
+	if in.Role != nil && *in.Role == "member" {
+		s.revokeFloor(r.Context(), id, target)
+	}
 	if in.Role != nil {
 		s.system(r.Context(), id, userID(r), "role", *in.Role, target)
 	}

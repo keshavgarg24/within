@@ -347,4 +347,20 @@ func TestQuotesRetriesAndMutingCannotBeAbused(t *testing.T) {
 	if back.CanSpeak {
 		t.Fatal("rejoining gave a silenced person the floor again")
 	}
+
+	// a demoted admin loses the floor in a live broadcast, during it and on rejoining
+	a.mustCall("POST", "/v1/calls/"+call.ID+"/leave", nil, 204, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/leave", nil, 204, nil)
+	role := "/v1/rooms/" + g.ID + "/members/" + b.id.String()
+	a.mustCall("PATCH", role, map[string]any{"role": "admin"}, 204, nil)
+	a.mustCall("POST", "/v1/calls", map[string]any{"room_id": g.ID, "mode": "broadcast"}, 201, &call)
+	a.mustCall("POST", "/v1/calls/"+call.ID+"/join", nil, 200, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/join", nil, 200, nil)
+	a.mustCall("PATCH", role, map[string]any{"role": "member"}, 204, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/rtc", map[string]any{"op": "produce", "data": map[string]any{}}, 403, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/leave", nil, 204, nil)
+	b.mustCall("POST", "/v1/calls/"+call.ID+"/join", nil, 200, &back)
+	if back.CanSpeak {
+		t.Fatal("a demoted admin got the floor back")
+	}
 }

@@ -344,8 +344,13 @@ func (s *Server) joinCall(w http.ResponseWriter, r *http.Request) error {
 		if p.ID == me {
 			already = p.State == "joined"
 			// someone who was silenced stays silenced when they come back
+			// In a one-to-many call a grant of the floor lasts only while the person stays in it.
 			if !host {
-				canSpeak = p.CanSpeak
+				if d.Mode == "broadcast" {
+					canSpeak = p.State == "joined" && p.CanSpeak
+				} else {
+					canSpeak = p.CanSpeak
+				}
 			}
 		}
 		if p.State == "joined" {
@@ -581,6 +586,22 @@ func (s *Server) leaveRoomCall(ctx context.Context, room, user uuid.UUID) {
 			slog.Warn("leave room call", "err", err)
 		}
 	}
+}
+
+// revokeFloor takes the microphone back from someone who stopped being an admin during a live broadcast.
+func (s *Server) revokeFloor(ctx context.Context, room, user uuid.UUID) {
+	var id uuid.UUID
+	err := s.DB.QueryRow(ctx, `UPDATE call_participants p SET can_speak=false FROM calls c WHERE c.id=p.call_id AND c.room_id=$1 AND c.ended_at IS NULL
+		AND c.mode='broadcast' AND c.created_by<>$2 AND p.user_id=$2 RETURNING c.id`, room, user).Scan(&id)
+	if err != nil {
+		return
+	}
+	if s.Calls != nil {
+		if _, err := s.Calls.Do(ctx, "silence", id, user, nil); err != nil && !errors.Is(err, errCallGone) {
+			slog.Warn("call silence", "err", err)
+		}
+	}
+	s.callUpdated(ctx, id, user)
 }
 
 // endIfOver closes a call that nobody can still take part in.
