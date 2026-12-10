@@ -706,7 +706,7 @@ func TestGroupChatManagement(t *testing.T) {
 		t.Fatalf("a member renamed the group: %d", c)
 	}
 	a.mustCall("PATCH", "/v1/rooms/"+room.ID, map[string]any{"name": "Trip 2027"}, 204, nil)
-	a.mustCall("POST", "/v1/rooms/"+room.ID+"/members", map[string]any{"user_ids": []uuid.UUID{c.id}}, 204, nil)
+	a.mustCall("POST", "/v1/rooms/"+room.ID+"/members", map[string]any{"user_ids": []uuid.UUID{c.id}}, 200, nil)
 	b.mustCall("PUT", "/v1/rooms/"+room.ID+"/prefs", map[string]any{"mute_minutes": 60, "pinned": true}, 204, nil)
 	a.mustCall("POST", "/v1/rooms/"+room.ID+"/messages", map[string]any{"body": "packing list", "client_id": "g1"}, 201, nil)
 	e.srv.Wait()

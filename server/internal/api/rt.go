@@ -178,6 +178,17 @@ func (s *Server) publishLoop(ctx context.Context) {
 }
 
 // Start runs background loops (cross-instance subscription, janitor) until ctx is cancelled.
+// background runs work that should not delay the response; Wait covers it.
+func (s *Server) background(f func(ctx context.Context)) {
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		f(ctx)
+	}()
+}
+
 func (s *Server) Start(ctx context.Context) {
 	ready := make(chan struct{})
 	go s.subscribe(ctx, ready)
@@ -190,6 +201,8 @@ func (s *Server) Start(ctx context.Context) {
 	}
 	go s.mailLoop(ctx)
 	go s.Scheduler(ctx)
+	go s.scheduledLoop(ctx)
+	go s.callReaperLoop(ctx)
 	for _, e := range s.AdminEmails {
 		s.maybeGrantAdmin(ctx, e)
 	}

@@ -1,0 +1,29 @@
+# The call media server (mediasoup). It runs on Docker's own network, so it cannot reach the database or the
+# instance's AWS credentials; only the media ports are public and the control port stays on localhost.
+name: within-sfu
+services:
+  sfu:
+    image: node:22-trixie-slim
+    init: true
+    user: node
+    working_dir: /app
+    command: ["node", "index.mjs"]
+    restart: unless-stopped
+    env_file: /run/within/sfu.env
+    environment:
+      SFU_HOST: 0.0.0.0
+      SFU_PORT: "4443"
+      RTC_PORT: "40000"
+      WORKERS: "2"
+      TCP_FALLBACK_PORT: "443" # for networks that block everything but the web ports
+    ports:
+      - "127.0.0.1:4443:4443"
+      - "40000-40001:40000-40001/udp"
+      - "40000-40001:40000-40001/tcp"
+      - "443:443/tcp"
+    volumes: ["/opt/within/sfu:/app:ro"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 640m

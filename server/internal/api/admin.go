@@ -25,7 +25,7 @@ func (s *Server) adminPageHandler(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	w.Write(adminPage)
 }
 
@@ -100,6 +100,11 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) error {
 		"push_ios":          s.Push != nil && s.Push.IOS != nil,
 		"push_android":      s.Push != nil && s.Push.Android != nil,
 		"google_configured": s.Google != nil,
+		"calls_configured":  s.Calls != nil,
+		"gif_configured":    s.GIFKey != "",
+		"calls_24h":         one(`SELECT count(*) FROM calls WHERE created_at > now() - interval '24 hours'`),
+		"devices_ios":       one(`SELECT count(DISTINCT user_id) FROM devices WHERE platform='ios'`),
+		"devices_android":   one(`SELECT count(DISTINCT user_id) FROM devices WHERE platform='android'`),
 	}
 	writeJSON(w, 200, out)
 	return nil
@@ -459,76 +464,6 @@ func (s *Server) adminAuditLog(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) adminJobs(w http.ResponseWriter, r *http.Request) error {
 	return s.jsonRows(w, r, `SELECT name,last_run_at,last_ok,last_error,runs FROM job_runs ORDER BY name`)
-}
-
-// adminBroadcast sends an announcement to everyone, a circle or chosen people.
-func (s *Server) adminBroadcast(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		Title    string      `json:"title"`
-		Body     string      `json:"body"`
-		All      bool        `json:"all"`
-		CircleID *uuid.UUID  `json:"circle_id"`
-		UserIDs  []uuid.UUID `json:"user_ids"`
-		Emails   []string    `json:"emails"`
-		Push     bool        `json:"push"`
-		Email    bool        `json:"email"`
-	}
-	if err := decode(w, r, &in); err != nil {
-		return err
-	}
-	in.Title, in.Body = clip(in.Title, 80), clip(in.Body, 500)
-	if in.Title == "" || in.Body == "" || (!in.Push && !in.Email) {
-		return bad("a title, a message and at least one channel are required")
-	}
-	me := userID(r)
-	if !s.allow("broadcast:"+me.String(), 10, time.Hour) {
-		return tooMany()
-	}
-	var users []uuid.UUID
-	var rows interface {
-		Next() bool
-		Scan(...any) error
-		Close()
-	}
-	var err error
-	switch {
-	case in.All:
-		rows, err = s.DB.Query(r.Context(), `SELECT id FROM users WHERE suspended_at IS NULL AND deletion_due_at IS NULL LIMIT 5000`)
-	case in.CircleID != nil:
-		rows, err = s.DB.Query(r.Context(), `SELECT user_id FROM circle_members WHERE circle_id=$1`, *in.CircleID)
-	case len(in.Emails) > 0:
-		lower := make([]string, 0, len(in.Emails))
-		for _, e := range in.Emails {
-			lower = append(lower, strings.ToLower(strings.TrimSpace(e)))
-		}
-		rows, err = s.DB.Query(r.Context(), `SELECT id FROM users WHERE lower(email) = ANY($1::text[]) LIMIT 500`, lower)
-	case len(in.UserIDs) > 0:
-		rows, err = s.DB.Query(r.Context(), `SELECT id FROM users WHERE id = ANY($1::uuid[])`, ids(in.UserIDs))
-	default:
-		return bad("choose who should receive it")
-	}
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var u uuid.UUID
-		if rows.Scan(&u) == nil {
-			users = append(users, u)
-		}
-	}
-	rows.Close()
-	for _, u := range users {
-		if in.Push {
-			s.notifyUser(r.Context(), u, "broadcast", map[string]any{"title": in.Title, "body": in.Body},
-				pushNote(in.Title, in.Body, "broadcast", map[string]string{"type": "broadcast"}))
-		}
-		if in.Email {
-			s.sendMailToUser(r.Context(), u, "broadcast", mailTips, map[string]any{"Title": in.Title, "Body": in.Body})
-		}
-	}
-	s.adminAudit(r, "broadcast", nil, map[string]any{"title": in.Title, "recipients": len(users), "push": in.Push, "email": in.Email})
-	writeJSON(w, 200, map[string]any{"recipients": len(users)})
-	return nil
 }
 
 var _ = push.LevelActive

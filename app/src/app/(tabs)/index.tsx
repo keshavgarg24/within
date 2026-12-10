@@ -21,7 +21,7 @@ import { currentPoint, requestTracking, startTracking, trackingPermission, Track
 import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
 import { useUi } from '@/store/ui';
-import { TAB_INSET, type, useTheme } from '@/theme';
+import { TAB_INSET, type, useTheme, z } from '@/theme';
 
 type Section = 'people' | 'pets' | 'places' | 'lists' | 'events';
 const SECTIONS: [Section, IconName, string][] = [
@@ -113,25 +113,25 @@ export default function Circles() {
       <CircleHeader circles={circles} circle={circle} />
 
       {circle ? (
-        <View style={{ position: 'absolute', right: 14, top: insets.top + 60 }}>
-          <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Space chat" style={{ width: 46, height: 46, borderRadius: 14 }}>
-            <Ionicons name="chatbubble-ellipses-outline" size={21} color={t.text} />
+        <View style={{ position: 'absolute', right: 14, top: insets.top + z(60) }}>
+          <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Space chat" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+            <Ionicons name="chatbubble-ellipses-outline" size={z(21)} color={t.text} />
           </Glass>
         </View>
       ) : null}
 
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 14, right: 14, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: 14 }, floating]}>
-        <SosButton size={60} />
+        <SosButton />
         <View style={{ gap: 10 }}>
-          <Glass onPress={recentre} label="Show my location" style={{ width: 46, height: 46, borderRadius: 14 }}>
-            <Ionicons name="locate" size={21} color={t.text} />
+          <Glass onPress={recentre} label="Show my location" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+            <Ionicons name="locate" size={z(21)} color={t.text} />
           </Glass>
-          <Glass onPress={() => setLayers(true)} label="Map type and details" style={{ width: 46, height: 46, borderRadius: 14 }}>
-            <Ionicons name="layers-outline" size={21} color={t.text} />
+          <Glass onPress={() => setLayers(true)} label="Map type and details" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+            <Ionicons name="layers-outline" size={z(21)} color={t.text} />
           </Glass>
           {circle ? (
-            <Glass onPress={() => router.push({ pathname: '/place', params: { circle: circle.id } } as never)} label="Add a place" style={{ width: 46, height: 46, borderRadius: 14 }}>
-              <Ionicons name="add" size={24} color={t.text} />
+            <Glass onPress={() => router.push({ pathname: '/place', params: { circle: circle.id } } as never)} label="Add a place" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+              <Ionicons name="add" size={z(23)} color={t.text} />
             </Glass>
           ) : null}
         </View>
@@ -152,7 +152,7 @@ export default function Circles() {
                 {SECTIONS.map(([id, icon, label]) => {
                   const on = section === id;
                   return (
-                    <Pressable key={id} onPress={() => setSection(id)} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ flex: 1, height: 46, borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: on ? t.accentSoft : 'transparent' }}>
+                    <Pressable key={id} onPress={() => setSection(id)} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ flex: 1, height: z(45), borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: on ? t.accentSoft : 'transparent' }}>
                       <Ionicons name={icon} size={18} color={on ? t.accent : t.textDim} />
                       <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: on ? '700' : '500', color: on ? t.accent : t.textDim }}>{label}</Text>
                     </Pressable>

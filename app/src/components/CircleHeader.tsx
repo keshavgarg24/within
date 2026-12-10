@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUi } from '@/store/ui';
-import { radius, shadow, type, useTheme } from '@/theme';
+import { radius, shadow, type, useTheme, z } from '@/theme';
 import type { Circle } from '@/types';
 import { Glass } from './Glass';
 
@@ -26,17 +26,17 @@ export function CircleHeader({ circles, circle }: { circles?: Circle[]; circle?:
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 4, left: 14, right: 14, zIndex: 20 }}>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Glass onPress={() => router.push('/settings')} label="Settings" style={{ width: 46, height: 46, borderRadius: 14 }}>
-          <Ionicons name="settings-outline" size={21} color={t.text} />
+        <Glass onPress={() => router.push('/settings')} label="Settings" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+          <Ionicons name="settings-outline" size={z(21)} color={t.text} />
         </Glass>
         <View style={{ flex: 1 }}>
-          <Glass onPress={() => setOpen((v) => !v)} label="Choose space" style={{ height: 46, borderRadius: 14, flexDirection: 'row', paddingHorizontal: 16, justifyContent: 'space-between' }}>
+          <Glass onPress={() => setOpen((v) => !v)} label="Choose space" style={{ height: z(44), borderRadius: 14, flexDirection: 'row', paddingHorizontal: 16, justifyContent: 'space-between' }}>
             <Text numberOfLines={1} style={[type.h2, { color: t.text, flexShrink: 1 }]}>{circle?.name ?? 'No space yet'}</Text>
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.text} />
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={z(18)} color={t.text} />
           </Glass>
         </View>
-        <Glass onPress={() => router.push('/notifications')} label="Inbox" style={{ width: 46, height: 46, borderRadius: 14 }}>
-          <Ionicons name="mail-outline" size={21} color={t.text} />
+        <Glass onPress={() => router.push('/notifications')} label="Inbox" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+          <Ionicons name="mail-outline" size={z(21)} color={t.text} />
           {unread ? <View style={{ position: 'absolute', top: 12, right: 12, width: 10, height: 10, borderRadius: 5, backgroundColor: t.danger }} /> : null}
         </Glass>
       </View>

@@ -27,6 +27,7 @@ var typeCategory = map[string]string{
 	"join": "circle", "member_left": "circle", "join_request": "circle", "join_approved": "circle", "role": "circle",
 	"pet_care": "circle", "list": "circle", "gathering": "circle", "journey_start": "circle", "journey_end": "circle",
 	"sharing": "circle", "circle_update": "circle", "removed": "circle",
+	"new_post": "social", "new_story": "social",
 	"reminder": "reminders", "message_nudge": "reminders", "digest": "digest", "broadcast": "announcements",
 	"account": "account", "limit": "account",
 }
@@ -47,11 +48,23 @@ func categoryOf(n push.Notification) string {
 	return "circle"
 }
 
+// androidChannel maps a category to the Android channel that shows it. "news" and "friends" replace two channels that
+// were created silent: a channel's loudness cannot be changed once a phone has it.
+func androidChannel(cat string) string {
+	switch cat {
+	case "announcements":
+		return "news"
+	case "social":
+		return "friends"
+	}
+	return cat
+}
+
 func levelFor(cat string) string {
 	switch cat {
 	case "safety":
 		return push.LevelTimeSensitive
-	case "social", "digest", "announcements":
+	case "digest":
 		return push.LevelPassive
 	}
 	return push.LevelActive
@@ -123,7 +136,7 @@ func inQuietHours(tz string, qs, qe *int16, now time.Time) bool {
 func (s *Server) processPush(ctx context.Context, j pushJob) {
 	n := j.n
 	cat := categoryOf(n)
-	n.Channel = cat
+	n.Channel = androidChannel(cat)
 	if n.Category == "" {
 		n.Category = iosAction[n.Data["type"]]
 	}
@@ -135,8 +148,12 @@ func (s *Server) processPush(ctx context.Context, j pushJob) {
 	}
 	logs := &pgx.Batch{}
 	note := func(uid uuid.UUID, platform, status, errText string) {
-		logs.Queue(`INSERT INTO push_log(user_id,category,kind,title,body,platform,status,error) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			uid, cat, n.Data["type"], clip(n.Title, 120), clip(n.Body, 300), platform, status, clip(errText, 300))
+		var campaign *uuid.UUID
+		if id, err := uuid.Parse(n.Data["campaign"]); err == nil {
+			campaign = &id
+		}
+		logs.Queue(`INSERT INTO push_log(user_id,category,kind,title,body,platform,status,error,campaign_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			uid, cat, n.Data["type"], clip(n.Title, 120), clip(n.Body, 300), platform, status, clip(errText, 300), campaign)
 	}
 	defer func() {
 		if logs.Len() > 0 {
@@ -238,7 +255,8 @@ func (s *Server) badges(ctx context.Context, users []uuid.UUID) map[uuid.UUID]in
 	rows, err := s.DB.Query(ctx, `SELECT u,
 		(SELECT count(*) FROM notifications n WHERE n.user_id=u AND NOT n.read)
 		+ (SELECT count(*) FROM messages m JOIN room_members rm ON rm.room_id=m.room_id AND rm.user_id=u
-		   WHERE m.id > rm.last_read_id AND m.sender_id <> u AND (m.expires_at IS NULL OR m.expires_at > now()))
+		   WHERE m.id > rm.last_read_id AND m.sender_id <> u AND m.deleted_at IS NULL AND m.kind <> 'system'
+		   AND NOT rm.hidden AND (m.expires_at IS NULL OR m.expires_at > now()))
 		FROM unnest($1::uuid[]) AS u`, ids(users))
 	if err != nil {
 		return out

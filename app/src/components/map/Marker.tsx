@@ -19,7 +19,7 @@ export function PersonMarker({ p, onImage }: { p: MapPerson; onImage?(): void })
         </View>
       ) : null}
       <View style={[{ padding: 4, borderRadius: 38, backgroundColor: ring }, shadow]}>
-        <Avatar name={p.name} avatarKey={p.avatarKey} size={58} onImage={onImage} />
+        <Avatar name={p.name} avatarKey={p.avatarKey} size={46} onImage={onImage} />
         {p.battery >= 0 ? (
           <View style={{ position: 'absolute', left: -3, bottom: 0, width: 22, height: 22, borderRadius: 8, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={p.charging ? 'battery-charging' : low ? 'battery-dead' : p.battery > 60 ? 'battery-full' : 'battery-half'} size={15} color={low ? t.danger : t.success} />
@@ -34,8 +34,8 @@ export function PersonMarker({ p, onImage }: { p: MapPerson; onImage?(): void })
 export function PlaceDot({ icon }: { icon: string }) {
   const t = useTheme();
   return (
-    <View style={[{ width: 30, height: 30, borderRadius: 15, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }, shadow]}>
-      <Ionicons name={placeIcon(icon)} size={17} color={t.accent} />
+    <View style={[{ width: 28, height: 28, borderRadius: 14, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }, shadow]}>
+      <Ionicons name={placeIcon(icon)} size={15} color={t.accent} />
     </View>
   );
 }

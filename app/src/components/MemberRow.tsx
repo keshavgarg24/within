@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { address } from '@/lib/geo';
 import { ago, motion, since } from '@/lib/format';
-import { shadow, type, useTheme } from '@/theme';
+import { shadow, type, useTheme, z } from '@/theme';
 import type { Member } from '@/types';
 import { Avatar } from './Avatar';
 
@@ -42,9 +42,9 @@ export function MemberRow({ m, isMe, onPress }: { m: Member; isMe: boolean; onPr
   const t = useTheme();
   const where = useWhere(m);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', gap: 16, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', gap: z(14), alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
       <View style={{ alignItems: 'center' }}>
-        <Avatar name={m.user.display_name} avatarKey={m.user.avatar_key} size={72} square />
+        <Avatar name={m.user.display_name} avatarKey={m.user.avatar_key} size={z(58)} square />
         <View style={{ marginTop: -12 }}>
           <Battery m={m} />
         </View>

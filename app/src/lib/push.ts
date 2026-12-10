@@ -21,7 +21,7 @@ Notifications.setNotificationHandler({
   },
 });
 
-export type PushData = { type?: string; user_id?: string; circle_id?: string; room_id?: string; meetup_id?: string; event_id?: string };
+export type PushData = { link?: string; type?: string; user_id?: string; circle_id?: string; room_id?: string; meetup_id?: string; event_id?: string };
 
 /** Custom keys arrive in different places for APNs, FCM and local notifications. */
 export function pushData(raw: unknown): PushData {
@@ -48,6 +48,8 @@ export function pushData(raw: unknown): PushData {
 
 /** Where tapping a notification should go. */
 export function routeFor(d: PushData): string | null {
+  // a notification from the team may name a screen; only screens inside the app are accepted
+  if (d.link && ['/', '/chat', '/feed', '/safety', '/driving', '/notifications', '/settings', '/settings/chat-privacy'].includes(d.link)) return d.link;
   switch (d.type) {
     case 'crash_check':
       return '/sos?mode=crash';
@@ -78,6 +80,10 @@ export function routeFor(d: PushData): string | null {
       return '/driving';
     case 'checkin_request':
       return '/safety?do=checkin';
+    case 'new_post':
+      return '/feed';
+    case 'new_story':
+      return '/chat';
   }
   if (d.room_id) return `/chat/${d.room_id}`;
   if (d.user_id) return `/member/${d.user_id}`;
@@ -99,11 +105,11 @@ const CHANNELS: [string, string, string, Notifications.AndroidImportance][] = [
   ['places', 'Places and meetups', 'Arrivals, departures and meetups', Notifications.AndroidImportance.HIGH],
   ['driving', 'Driving', 'Drives and fast driving', Notifications.AndroidImportance.DEFAULT],
   ['messages', 'Messages', 'Chat messages and reactions', Notifications.AndroidImportance.HIGH],
-  ['social', 'Friends and feed', 'Requests, likes and comments', Notifications.AndroidImportance.LOW],
+  ['friends', 'Friends and feed', 'Requests, posts, likes and comments', Notifications.AndroidImportance.DEFAULT],
   ['circle', 'Space activity', 'People joining, journeys, events and lists', Notifications.AndroidImportance.DEFAULT],
   ['reminders', 'Reminders', 'Upcoming events', Notifications.AndroidImportance.DEFAULT],
   ['digest', 'Weekly digest', 'Your week with Within', Notifications.AndroidImportance.LOW],
-  ['announcements', 'News and tips', 'Product news', Notifications.AndroidImportance.LOW],
+  ['news', 'News and tips', 'Announcements from Within', Notifications.AndroidImportance.DEFAULT],
   ['general', 'Within', 'Everything else', Notifications.AndroidImportance.DEFAULT],
 ];
 

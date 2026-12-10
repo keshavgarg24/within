@@ -1,0 +1,15 @@
+[Unit]
+Description=Within call media server
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=+/opt/within/load-env.sh
+ExecStart=/usr/bin/docker compose -f /opt/within/sfu-compose.yml up -d
+ExecStop=/usr/bin/docker compose -f /opt/within/sfu-compose.yml stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

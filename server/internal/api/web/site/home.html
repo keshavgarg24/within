@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Within · stay close to your people</title>
+<meta name="description" content="Within is a private app for families and friends: a shared live map, safety alerts, chat and voice calls.">
+<meta property="og:title" content="Within · stay close to your people">
+<meta property="og:description" content="A private map, chat and safety app for your family and friends.">
+<meta property="og:image" content="{{.Base}}/site/og.png">
+<meta name="theme-color" content="#a63d60">
+<link rel="icon" href="/site/icon.png">
+<link rel="apple-touch-icon" href="/site/icon.png">
+<style>
+:root{--rose:#a63d60;--ink:#1a161c;--dim:#6b6470;--line:#ece7ea;--paper:#faf8f9}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+a{color:var(--rose)}
+.wrap{max-width:980px;margin:0 auto;padding:0 22px}
+header{background:var(--rose);color:#fff;padding:22px 0 76px}
+header nav{display:flex;justify-content:space-between;align-items:center}
+header nav img{width:118px;height:auto;display:block}
+header nav a{color:#fff;opacity:.85;text-decoration:none;margin-left:18px;font-size:14px}
+h1{font-size:clamp(32px,6vw,54px);line-height:1.08;letter-spacing:-1.2px;margin:64px 0 16px;max-width:14ch}
+header p{font-size:18px;max-width:46ch;opacity:.9}
+.get{display:inline-block;margin-top:30px;background:#fff;color:var(--rose);border-radius:14px;padding:13px 22px;font-weight:650;text-decoration:none}
+main{padding:52px 0}
+.grid{display:grid;gap:34px 40px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.grid svg{width:26px;height:26px;stroke:var(--rose);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h2{font-size:17px;margin:10px 0 4px}
+.grid p{color:var(--dim);font-size:15px}
+.download{margin-top:64px;border-top:1px solid var(--line);padding-top:38px}
+.download h2{font-size:26px;letter-spacing:-.4px;margin-bottom:8px}
+.download p{max-width:56ch;color:var(--dim)}
+ol{margin:16px 0 0 18px;color:var(--dim)}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:14px;color:var(--dim)}
+footer a{margin-right:18px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav>
+      <img src="/site/logo.svg" alt="within" width="118" height="40">
+      <div><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+    </nav>
+    <h1>Stay close to the people who matter.</h1>
+    <p>Within is a private app for your family and friends. See each other on one map, chat and call, and know when someone gets home safe.</p>
+    <a class="get" href="#download">Get the app</a>
+  </div>
+</header>
+<main class="wrap">
+  <div class="grid">
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <h2>A shared live map</h2>
+      <p>Only the people in your spaces can see you. Pause sharing, or show just an approximate area, whenever you like.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8c-1.3 0-2.6-.3-3.7-.9L4 20l1.4-4.6A8 8 0 1 1 21 11.5z"/></svg>
+      <h2>Chat and voice calls</h2>
+      <p>Messages, voice notes, stickers, groups with topics and polls, and clear audio calls.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+      <h2>Safety when it counts</h2>
+      <p>SOS, crash alerts, arrival notices and journeys that tell your people if you are overdue.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      <h2>Privacy you control</h2>
+      <p>Decide who sees what, person by person. Lock or hide chats. No ads, and your data is never sold.</p>
+    </div>
+  </div>
+  <section class="download" id="download">
+    <h2>Download the app</h2>
+    {{if .Note}}<p>{{.Note}}</p>{{else}}
+    <p>Within is not in the app stores yet. The app is shared directly with invited families and friends.</p>
+    <ol>
+      <li>Ask the person who invited you to send you the app.</li>
+      <li>Install it and sign up with your email or Google account.</li>
+      <li>Enter their invite code to join your space.</li>
+    </ol>{{end}}
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a>{{if .Support}}<a href="mailto:{{.Support}}">{{.Support}}</a>{{end}}
+  </div>
+</footer>
+</body>
+</html>

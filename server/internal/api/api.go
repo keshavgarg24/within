@@ -36,6 +36,10 @@ type Server struct {
 	Google *Google     // nil disables Google sign-in
 	Mail   mail.Sender // nil: emails are recorded as skipped
 	Places *places.Client
+	// Calls reaches the media server; nil switches calling off.
+	Calls CallEngine
+	// GIFKey is a GIPHY API key; empty switches GIF search off.
+	GIFKey string
 
 	// PublicURL is the address people reach the server at (links in emails and share pages).
 	PublicURL string
@@ -56,6 +60,8 @@ type Server struct {
 	// MailInterval spaces outgoing emails (SES sandbox allows one per second).
 	MailInterval time.Duration
 
+	autoFrom, autoTo int // local hours automatic notifications may be sent in
+
 	pubq  chan []byte
 	pushq chan pushJob
 	// matesBypass: users whose sharing cache must not be used because an invalidation failed (user id -> until).
@@ -64,7 +70,7 @@ type Server struct {
 }
 
 func New(db *pgxpool.Pool, rdb *redis.Client, secret []byte, h *hub.Hub, p *push.Router, m media.Presigner) *Server {
-	s := &Server{DB: db, Redis: rdb, Tokens: auth.Tokens{Secret: secret}, Hub: h, Push: p, Media: m, Inst: uuid.NewString(), pubq: make(chan []byte, 8192), pushq: make(chan pushJob, 4096),
+	s := &Server{autoFrom: 10, autoTo: 19, DB: db, Redis: rdb, Tokens: auth.Tokens{Secret: secret}, Hub: h, Push: p, Media: m, Inst: uuid.NewString(), pubq: make(chan []byte, 8192), pushq: make(chan pushJob, 4096),
 		PublicURL: "http://localhost:8080", Places: places.NewClient(nil)}
 	if p != nil {
 		p.OnBadToken = func(tok string) {

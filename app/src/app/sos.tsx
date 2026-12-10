@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -61,14 +60,18 @@ export default function Sos() {
   return (
     <View style={{ flex: 1, backgroundColor: RED, padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, justifyContent: 'space-between' }}>
       <View style={{ alignItems: 'center', gap: 16 }}>
-        <Ionicons name="warning" size={56} color="#fff" />
+        <Text allowFontScaling={false} style={{ color: '#ffffffcc', fontSize: 15, fontWeight: '800', letterSpacing: 4 }}>SOS</Text>
         <Text style={{ color: '#fff', fontSize: 30, fontWeight: '900', textAlign: 'center' }}>
           {state === 'sent' ? 'Your spaces are alerted' : state === 'failed' ? 'Could not send' : crash ? 'Are you OK?' : 'Sending SOS'}
         </Text>
         <Text style={{ color: '#ffffffdd', fontSize: 17, textAlign: 'center' }}>
           {state === 'sent' ? 'They received your location.' : state === 'failed' ? 'Check your connection, or call for help below.' : 'Your spaces get your location when the timer ends.'}
         </Text>
-        {state === 'counting' ? <Text style={{ color: '#fff', fontSize: 110, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{left}</Text> : null}
+        {state === 'counting' ? (
+          <View style={{ width: 190, height: 190, borderRadius: 95, borderWidth: 6, borderColor: '#ffffff40', alignItems: 'center', justifyContent: 'center', marginTop: 8 }}>
+            <Text allowFontScaling={false} style={{ color: '#fff', fontSize: 84, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{left}</Text>
+          </View>
+        ) : null}
       </View>
       <View style={{ gap: 12 }}>
         {contacts.slice(0, 3).map((c) => (

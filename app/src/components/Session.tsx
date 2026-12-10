@@ -5,6 +5,10 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
+import { initCalls } from '@/lib/call/engine';
+import { watchPrivacyRules } from '@/lib/privacy/store';
+import { startChats, useChats } from '@/lib/chat/store';
+import { previewText, roomTitle } from '@/lib/chat/text';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
 import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
@@ -94,7 +98,6 @@ export function Session() {
           join_request: ['Join request', `${name} asked to join`, 'person-add'],
           story_react: ['Story reaction', `${name} reacted ${d?.data?.emoji ?? ''} to your story`, 'happy'],
           limit: ['Limit request', String(d?.data?.status ? `Your request was ${d.data.status}` : 'About your limits'), 'speedometer'],
-          broadcast: [String(d?.data?.title ?? 'Within'), String(d?.data?.body ?? ''), 'megaphone'],
           role: ['Space role', 'Your role in a space changed', 'ribbon'],
           removed: ['Removed from space', String(d?.data?.circle ?? ''), 'exit'],
           join_approved: ['Join request', d?.data?.approved ? 'You were let in' : 'Your request was declined', 'people'],
@@ -106,11 +109,20 @@ export function Session() {
       }),
     );
 
+    startChats(me.id).catch((e) => console.warn('chat database', e));
+    off.push(initCalls());
+    off.push(watchPrivacyRules());
     off.push(
       realtime.on('msg', (d: any, f) => {
-        if (f.u === me.id || useUi.getState().activeRoom === d.room_id) return;
-        const body = d.kind === 'snap' ? 'Sent you a snap' : d.kind === 'image' ? 'Sent a photo' : String(d.body ?? '');
-        push({ title: 'New message', body, icon: 'chatbubble-ellipses', href: `/chat/${d.room_id}` });
+        const room = useChats.getState().rooms[d.room_id];
+        if (f.u === me.id || useUi.getState().activeRoom === d.room_id || d.kind === 'system' || d.meta?.silent) return;
+        // hidden and muted chats stay quiet; others show only as much as the person chose
+        if (room?.mine.hidden || (room?.mine.muted_until && !d.mentions?.includes(me.id))) return;
+        const content = useChats.getState().prefs.notification_content;
+        const preview = room?.mine.preview ?? 'full';
+        const show = content === 'full' && preview === 'full';
+        const named = content !== 'hidden' && preview !== 'none';
+        push({ title: room && named ? roomTitle(room, me.id) : 'New message', body: show ? previewText(d) : 'New message', icon: 'chatbubble-ellipses', href: `/chat/${d.room_id}` });
       }),
     );
 
@@ -181,7 +193,8 @@ async function refreshSystem(myId: string) {
   try {
     const boot = await api.get<{ circles: Circle[]; unread_notifications: number; badge: number; flags?: Record<string, boolean>; season?: Season | null; config?: Record<string, string> }>('/v1/bootstrap');
     useFlags.getState().apply({ flags: boot.flags, season: boot.season, config: boot.config });
-    followSeasonIcon(boot.season?.icon);
+    // the console can pin one icon; otherwise the festival calendar decides
+    followSeasonIcon(boot.config?.app_icon || boot.season?.icon);
     useUi.getState().setUnread(boot.unread_notifications);
     syncBadge(boot.badge);
     const circles = boot.circles;

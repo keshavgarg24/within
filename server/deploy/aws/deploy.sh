@@ -60,13 +60,22 @@ if [ "$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks
   aws cloudformation delete-stack --stack-name "$STACK"
   aws cloudformation wait stack-delete-complete --stack-name "$STACK"
 fi
+# The custom address is attached once its certificate has been issued (it needs the DNS records first).
+DOMAIN="${DOMAIN:-within.keshavgarg.com}"
+CERT=$(aws acm list-certificates --region us-east-1 --certificate-statuses ISSUED \
+  --query "CertificateSummaryList[?DomainName=='$DOMAIN'].CertificateArn | [0]" --output text)
+if [ -z "$CERT" ] || [ "$CERT" = None ]; then
+  echo "   certificate for $DOMAIN is not issued yet: deploying without the custom address"; CERT=""
+fi
 ORIGIN_SECRET=$(aws ssm get-parameter --name "$PFX/ORIGIN_SECRET" --with-decryption --query Parameter.Value --output text)
 aws cloudformation deploy --stack-name "$STACK" --template-file template.yaml \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides AmiId="$AMI" VpcId="$VPC" SubnetId="$SUBNET" AvailabilityZone="$AZ" CloudFrontPrefixListId="$PL" \
-    OriginSecret="$ORIGIN_SECRET" ParamPrefix="$PFX"
+    OriginSecret="$ORIGIN_SECRET" ParamPrefix="$PFX" InstanceType="${INSTANCE_TYPE:-t4g.medium}" \
+    DomainName="${CERT:+$DOMAIN}" CertificateArn="$CERT"
 # Links in emails and the public share page need the address people reach the server at.
 URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+[ -n "$CERT" ] && URL="https://$DOMAIN"
 [ -n "$URL" ] && put PUBLIC_URL String "$URL" overwrite
 echo "== release"
 exec ./release.sh

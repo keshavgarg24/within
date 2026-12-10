@@ -1,61 +1,105 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { brandImage, useBrand } from '@/store/brand';
 import { useSeason } from '@/store/season';
 import { SPLASH } from '@/theme';
-import { Emblem } from './Emblem';
+import { FestivalTouch, isBehind, VH, VW, VX, VY } from './Emblem';
+import logo from './logo.json';
 
-const DRAW_AT = 450;
-const MIN_MS = 1900;
-const EXIT_MS = 380;
+// "within" fades in and settles, "in" flips over into the pin-and-bubble mark while the word glides to stay centred,
+// then the screen fades into the app. Opacity and transforms only, on the native driver, so it stays smooth while
+// the app is still starting.
+const FADE_IN = 350;
+const HOLD_WORD = 400;
+const FLIP = 550;
+const HOLD_LOGO = 450;
+const FADE_OUT = 250;
 
 /**
  * The only launch screen. The system's own launch screen is the same flat colour with nothing on it, so there is no
- * jump: the word appears, the ring draws round the n, and the screen fades into the app.
- * (The exit is timed from JavaScript: an animation callback would run on the UI thread and must not call into the app.)
+ * jump. The festival touch, and a logo, picture, colour or line set in the admin console, are honoured.
  */
 export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): void }) {
-  const [minPassed, setMinPassed] = useState(false);
-  const exit = useSharedValue(0);
+  const { width: screen } = useWindowDimensions();
+  const width = Math.min(screen * 0.62, 340);
+  const height = (width * VH) / VW;
   const season = useSeason((s) => s.active);
-  const brandColors = useBrand((s) => s.colors);
+  const colors = useBrand((s) => s.colors);
   const tagline = useBrand((s) => s.tagline);
   const picture = useBrand((s) => s.splashVersion);
-  const background = brandColors?.[0] ?? SPLASH; // festivals keep the colours and only add a small touch
+  const uploaded = useBrand((s) => s.logoVersion);
   const line = season?.greeting || tagline;
+  const touch = season?.icon;
+
+  const appear = useRef(new Animated.Value(0)).current;
+  const flip = useRef(new Animated.Value(0)).current;
+  const exit = useRef(new Animated.Value(0)).current;
+  const [played, setPlayed] = useState(false);
 
   useEffect(() => {
-    const id = setTimeout(() => setMinPassed(true), MIN_MS);
-    return () => clearTimeout(id);
+    const intro = Animated.sequence([
+      Animated.timing(appear, { toValue: 1, duration: FADE_IN, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.delay(HOLD_WORD),
+      Animated.timing(flip, { toValue: 1, duration: FLIP, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
+      Animated.delay(HOLD_LOGO),
+    ]);
+    intro.start(({ finished }) => finished && setPlayed(true));
+    return () => intro.stop();
   }, []);
 
+  // leave once the animation has played and the app has something to show
   useEffect(() => {
-    if (!ready || !minPassed) return;
-    exit.value = withTiming(1, { duration: EXIT_MS, easing: Easing.out(Easing.quad) });
-    const id = setTimeout(onDone, EXIT_MS + 30);
-    return () => clearTimeout(id);
-  }, [ready, minPassed]);
+    if (!played || !ready) return;
+    Animated.timing(exit, { toValue: 1, duration: FADE_OUT, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => onDone());
+  }, [played, ready]);
 
-  const style = useAnimatedStyle(() => ({ opacity: 1 - exit.value }));
+  const step = (output: number[]) => flip.interpolate({ inputRange: [0, 0.499, 0.5, 1], outputRange: output });
+  const turn = (output: string[]) => [{ perspective: 900 }, { rotateX: flip.interpolate({ inputRange: [0, 0.5, 1], outputRange: output }) }];
+  // plain "in" is narrower than the bubble: start shifted right by half the difference and glide to centre
+  const glide = flip.interpolate({ inputRange: [0, 1], outputRange: [((VX + VW - 3 - logo.inWidth) / 2) * (width / VW), 0] });
+
+  const layer = (children: React.ReactNode) => (
+    <Svg width={width} height={height} viewBox={`${VX} ${VY} ${VW} ${VH}`}>
+      {children}
+    </Svg>
+  );
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 100, backgroundColor: background }, style]} onLayout={() => SplashScreen.hideAsync().catch(() => {})}>
+    <Animated.View
+      style={[StyleSheet.absoluteFill, { zIndex: 100, backgroundColor: colors?.[0] ?? SPLASH, opacity: exit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
+      onLayout={() => SplashScreen.hideAsync().catch(() => {})}
+    >
       <StatusBar style="light" />
       {picture > 0 ? <Image source={{ uri: brandImage('splash', picture) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" /> : null}
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Animated.View entering={FadeIn.duration(320)}>
-          <Emblem height={46} animated delay={DRAW_AT} season={season?.icon} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel="within">
+        <Animated.View style={{ width, height, opacity: appear, transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
+          {touch && isBehind(touch) ? <Animated.View style={[StyleSheet.absoluteFill, { opacity: flip }]}><FestivalTouch season={touch} width={width} /></Animated.View> : null}
+          {uploaded > 0 ? (
+            <Image source={{ uri: brandImage('logo', uploaded) }} style={{ width, height }} contentFit="contain" cachePolicy="disk" />
+          ) : (
+            <Animated.View style={{ width, height, transform: [{ translateX: glide }] }}>
+              {layer(<Path d={logo.word} fill="#fff" />)}
+              <Animated.View style={[StyleSheet.absoluteFill, { opacity: step([1, 1, 0, 0]), transform: turn(['0deg', '90deg', '90deg']) }]}>
+                {layer(<Path d={logo.in} fill="#fff" />)}
+              </Animated.View>
+              <Animated.View style={[StyleSheet.absoluteFill, { opacity: step([0, 0, 1, 1]), transform: turn(['-90deg', '-90deg', '0deg']) }]}>
+                {layer(
+                  <>
+                    <Path d={logo.mark} fill="#fff" fillRule="evenodd" />
+                    <Path d={logo.dots} fill="#fff" />
+                  </>,
+                )}
+              </Animated.View>
+            </Animated.View>
+          )}
+          {touch && !isBehind(touch) ? <Animated.View style={[StyleSheet.absoluteFill, { opacity: flip }]}><FestivalTouch season={touch} width={width} /></Animated.View> : null}
         </Animated.View>
-        <View style={{ height: 40, justifyContent: 'center' }}>
-          {line ? (
-            <Animated.Text entering={FadeIn.delay(900).duration(500)} style={{ color: '#ffffffb8', fontSize: 14, letterSpacing: 0.4 }}>
-              {line}
-            </Animated.Text>
-          ) : null}
+        <View style={{ height: 40, marginTop: 10, justifyContent: 'center' }}>
+          {line ? <Animated.Text style={{ color: '#ffffffb8', fontSize: 14, letterSpacing: 0.4, opacity: flip }}>{line}</Animated.Text> : null}
         </View>
       </View>
     </Animated.View>

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ActivityIndicator, Pressable, StyleProp, Text, ViewStyle } from 'react-native';
-import { radius, space, useTheme } from '@/theme';
+import { space, useTheme, z } from '@/theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 type Variant = 'primary' | 'accent' | 'soft' | 'ghost' | 'danger' | 'outline';
@@ -29,7 +29,7 @@ export function Button({
   const t = useTheme();
   const bg = { primary: t.primary, accent: '#a63d60', soft: t.primarySoft, ghost: 'transparent', danger: t.danger, outline: 'transparent' }[variant];
   const fg = { primary: t.onPrimary, accent: '#fff', soft: t.text, ghost: t.accent, danger: '#fff', outline: t.text }[variant];
-  const h = { lg: 54, md: 46, sm: 38 }[size];
+  const h = z({ lg: 52, md: 45, sm: 37 }[size]);
   const off = disabled || loading;
   return (
     <Pressable
@@ -59,8 +59,8 @@ export function Button({
         style,
       ]}
     >
-      {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={size === 'sm' ? 17 : 20} color={fg} /> : null}
-      {!loading && <Text style={{ color: fg, fontSize: size === 'sm' ? 14 : 16, fontWeight: '700' }}>{title}</Text>}
+      {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={z(size === 'sm' ? 17 : 20)} color={fg} /> : null}
+      {!loading && <Text style={{ color: fg, fontSize: z(size === 'sm' ? 14.5 : 16.5), fontWeight: '700' }}>{title}</Text>}
     </Pressable>
   );
 }

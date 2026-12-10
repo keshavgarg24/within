@@ -4,6 +4,7 @@ import (
 	"context"
 	"hash/fnv"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -343,7 +344,13 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true}
+var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true,
+	"app_icon": true, "update_message": true, "download_note": true}
+
+// appIcons are the home-screen icons built into the app; "" follows the festival calendar.
+var appIcons = map[string]bool{"": true, "default": true, "new_year": true, "republic": true, "holi": true, "independence": true, "diwali": true, "christmas": true}
+
+var versionNumber = regexp.MustCompile(`^(\d{1,3}(\.\d{1,3}){0,2})?$`)
 
 func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, s.appConfig(r.Context()))
@@ -355,9 +362,21 @@ func (s *Server) adminPutConfig(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(w, r, &in); err != nil {
 		return err
 	}
-	for k, v := range in {
+	for k, v := range in { // validate everything before saving anything
 		if !configKeys[k] {
 			return bad("unknown setting " + k)
+		}
+		v = strings.TrimSpace(v)
+		in[k] = v
+		switch {
+		case k == "app_icon" && !appIcons[v]:
+			return bad("unknown app icon")
+		case (k == "min_version_ios" || k == "min_version_android") && !versionNumber.MatchString(v):
+			return bad("a version looks like 0.5 or 1.2.0")
+		case k == "support_email" && v != "":
+			if _, ok := normEmail(v); !ok {
+				return bad("enter a valid support email")
+			}
 		}
 		if _, err := s.DB.Exec(r.Context(), `INSERT INTO app_config(key,value) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=now()`, k, clip(v, 400)); err != nil {
 			return err

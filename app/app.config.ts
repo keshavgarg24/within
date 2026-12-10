@@ -4,7 +4,7 @@ import type { ExpoConfig } from 'expo/config';
 // Single backend: the CloudFront address of the AWS deployment (override with EXPO_PUBLIC_API_URL for experiments).
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://d1o85dde8qymgc.cloudfront.net';
 const BRAND = '#a63d60';
-const SPLASH = '#a2405f';
+const SPLASH = '#a63d60';
 
 // Google sign-in is switched on by providing the OAuth client IDs (see README: Google sign-in).
 const G_IOS = process.env.GOOGLE_IOS_CLIENT_ID ?? '';
@@ -17,7 +17,7 @@ const config: ExpoConfig = {
   name: 'Within',
   slug: 'within',
   scheme: 'within',
-  version: '0.3.0',
+  version: '0.5.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic', // follows the phone's light/dark setting
@@ -25,12 +25,14 @@ const config: ExpoConfig = {
     bundleIdentifier: 'com.keshavgarg.within',
     appleTeamId: 'WZJ85J7B92',
     supportsTablet: false,
+    // opaque light, dark and tinted artwork, so every surface (including notifications) shows the real icon
+    icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     entitlements: {
       // SOS, crash and arrival alerts break through Focus modes.
       'com.apple.developer.usernotifications.time-sensitive': true,
     },
     infoPlist: {
-      UIBackgroundModes: ['location', 'remote-notification', 'fetch'],
+      UIBackgroundModes: ['location', 'remote-notification', 'fetch', 'audio', 'voip'],
       NSLocationWhenInUseUsageDescription: 'Within shows where you are on the map for the people in your spaces.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'Within shares your location with your spaces in the background so they can see you are safe, and alerts them when you arrive or leave places.',
@@ -40,7 +42,7 @@ const config: ExpoConfig = {
       NSCameraUsageDescription: 'Within uses the camera for snaps, stories and profile photos.',
       NSPhotoLibraryUsageDescription: 'Within lets you choose photos for posts, stories and your profile picture.',
       NSFaceIDUsageDescription: 'Within can ask for Face ID before opening, to keep your family\'s locations private.',
-      NSMicrophoneUsageDescription: 'Within uses the microphone for voice messages and videos.',
+      NSMicrophoneUsageDescription: 'Within uses the microphone for calls, voice messages and videos.',
       LSApplicationQueriesSchemes: ['tel', 'sms', 'maps', 'comgooglemaps'],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -49,7 +51,7 @@ const config: ExpoConfig = {
     package: 'com.consumer.within',
     // Firebase config enables push on Android; the build works without it (no push).
     ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: SPLASH },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', monochromeImage: './assets/monochrome-icon.png', backgroundColor: SPLASH },
     permissions: [
       'ACCESS_FINE_LOCATION',
       'ACCESS_COARSE_LOCATION',
@@ -59,11 +61,21 @@ const config: ExpoConfig = {
       'POST_NOTIFICATIONS',
       'CAMERA',
       'RECORD_AUDIO',
+      'MANAGE_OWN_CALLS',
+      'BLUETOOTH_CONNECT',
     ],
   },
   plugins: [
     'expo-router',
     './plugins/android-release',
+    // chat: encrypted local database with full-text search
+    ['expo-sqlite', { useSQLCipher: true, enableFTS: true }],
+    ['expo-audio', { microphonePermission: 'Within uses the microphone for calls, voice messages and videos.' }],
+    'expo-video',
+    // calls: media engine, then the system call screen and VoIP push
+    ['@config-plugins/react-native-webrtc', { microphonePermission: 'Within uses the microphone for calls and voice messages.', cameraPermission: 'Within uses the camera for snaps, stories and profile photos.' }],
+    ['expo-callkit-telecom', { microphonePermission: 'Within uses the microphone for calls and voice messages.', cameraPermission: false, supportsVideo: false, incomingCallTimeout: 45 }],
+    ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'expo-secure-store',
     'expo-image',
     'expo-font',

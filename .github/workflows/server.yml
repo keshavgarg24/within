@@ -59,6 +59,14 @@ jobs:
         run: grep -E -- "--- FAIL|^FAIL|^panic|_test\.go:[0-9]+|DATA RACE" test.log | head -9 | sed "s/^/::error::/" || true
       - name: Coverage summary
         run: go tool cover -func=coverage.out | tail -1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/sfu/package-lock.json
+      - name: Call media server (two-person signalling test)
+        working-directory: server/sfu
+        run: npm ci && npm test
       - name: Cross-compile for the instance (linux/arm64)
         run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/within
 

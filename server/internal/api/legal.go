@@ -1,57 +1,115 @@
 package api
 
 import (
-	"fmt"
+	"embed"
+	"html/template"
 	"net/http"
-
+	"path"
 	"strings"
+
 	"within/server/internal/mail"
 )
 
-const legalHead = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>%s · Within</title><style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#1c1b1f}h1{font-size:28px}h2{margin-top:28px;font-size:18px}a{color:#a63d60}</style></head><body>`
+// The public website: the home page and the two documents Google and Apple ask every app to publish.
 
-const privacyBody = `<h1>Privacy policy</h1>
-<p>Within is a private app for families and friends to share where they are. This explains what we keep and why.</p>
-<h2>What we collect</h2>
-<p>Your name, username and email; the locations you choose to share (with the circles you pick); messages, photos and stories you send; the device details needed to deliver notifications (push token, battery level, phone model, app version).</p>
-<h2>Who sees it</h2>
-<p>Only the people in the circles you share with, and the friends you chat with. Nothing is sold or used for advertising. Location, messages and photos are never shown to anyone else. The few people who run the service can see account and technical details to keep it working and safe.</p>
-<h2>Your control</h2>
-<p>You can pause sharing, share only an approximate area, block people, and turn each kind of notification on or off. You can export your data and delete your account from Settings, then Account.</p>
-<h2>Keeping and deleting</h2>
-<p>Location history is kept for a limited time and then removed. When you delete your account it is scheduled for deletion in 7 days (sign in again to cancel); after that your profile, locations, messages, photos and memberships are erased.</p>
-<h2>Services we use</h2>
-<p>Amazon Web Services (hosting, storage, email), Apple and Google push services (notifications), and open map data providers to find places and work out routes. Place searches are sent to these providers without your name.</p>
-<h2>Children</h2>
-<p>Parents manage circles for their own family. If you believe a child's data was added without a parent's consent, contact us and we will remove it.</p>
-<h2>Contact</h2>
-<p>Questions or requests: write to the person who invited you, or to the address on the Within sign-in email.</p>`
+//go:embed web/site
+var siteFiles embed.FS
 
-const termsBody = `<h1>Terms of use</h1>
-<p>By using Within you agree to the following.</p>
-<h2>Use it kindly</h2>
-<p>Only share locations of people who know and agree. Do not use Within to follow, harass or monitor someone without their consent. Accounts used that way are removed.</p>
-<h2>Not an emergency service</h2>
-<p>SOS and crash alerts notify your circle. They do not contact emergency services. In an emergency call your local number first. Location and alerts can be delayed or missed when a phone is off, offline or has restricted settings.</p>
-<h2>Your content</h2>
-<p>You own what you post. You allow Within to store and show it to the people you chose. Do not post anything unlawful or abusive.</p>
-<h2>Availability</h2>
-<p>Within is provided as is, without guarantees. Features and limits may change; you can ask for higher limits in the app.</p>
-<h2>Ending</h2>
-<p>You can delete your account at any time. We can suspend accounts that break these terms.</p>`
+var homeTemplate = template.Must(template.ParseFS(siteFiles, "web/site/home.html"))
 
-func legal(title, body string) http.HandlerFunc {
-	page := []byte(fmt.Sprintf(legalHead, title) + body + `</body></html>`)
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Write(page)
+func publicHeaders(h http.Header, cache string) {
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", cache)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+}
+
+func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
+	cfg := s.appConfig(r.Context())
+	publicHeaders(w.Header(), "public, max-age=300")
+	if err := homeTemplate.Execute(w, map[string]string{"Base": s.PublicURL, "Note": cfg["download_note"], "Support": cfg["support_email"]}); err != nil {
+		return
 	}
 }
 
-// mailAsset serves the banner images used in emails. Only the files embedded above are reachable.
+// siteAsset serves the website's pictures. Only the files embedded above are reachable.
+func siteAsset(w http.ResponseWriter, r *http.Request) {
+	name := path.Base(r.PathValue("name"))
+	types := map[string]string{".png": "image/png", ".svg": "image/svg+xml"}
+	ct, ok := types[path.Ext(name)]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := siteFiles.ReadFile("web/site/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(b)
+}
+
+func robots(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain")
+	w.Write([]byte("User-agent: *\nDisallow: /admin\nDisallow: /s/\nDisallow: /v1/\n"))
+}
+
+var legalTemplate = template.Must(template.New("legal").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · Within</title><link rel="icon" href="/site/icon.png">
+<style>body{font:16px/1.65 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;max-width:680px;margin:0 auto;padding:28px 20px 60px;color:#1c1b1f}
+h1{font-size:30px;letter-spacing:-.5px;margin:26px 0 4px}h2{margin:28px 0 6px;font-size:18px}a{color:#a63d60}.top{font-size:14px}.dim{color:#6b6470;font-size:14px}</style></head>
+<body><div class="top"><a href="/">← Within</a></div><h1>{{.Title}}</h1><p class="dim">Last updated 11 December 2026</p>{{.Body}}
+<h2>Contact</h2><p>{{if .Support}}Write to <a href="mailto:{{.Support}}">{{.Support}}</a>.{{else}}Write to the person who invited you to Within, or reply to any email Within sent you.{{end}}</p></body></html>`))
+
+const privacyBody template.HTML = `<p>Within is a private app for families and friends to share where they are and stay in touch. This explains what we keep, why, and what you control.</p>
+<h2>What we collect</h2>
+<p>Your name, username and email address; the locations you choose to share, with the spaces you pick; the messages, voice notes, photos, files, posts and stories you send; your privacy and notification choices; and the details needed to deliver notifications and calls (push tokens, phone model, app version, battery level).</p>
+<h2>Signing in with Google</h2>
+<p>If you choose "Continue with Google", Google tells us your name, email address, profile picture and a Google account identifier. We use them only to create your account and sign you in. We do not read your Gmail, contacts, Drive or any other Google data, and we never sell this information or use it for advertising. Within's use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements.</p>
+<h2>Who sees it</h2>
+<p>Only the people in the spaces you share with and the people you chat with, within the privacy choices you set. Nothing is sold or used for advertising. The few people who run the service can see account and technical details to keep it working and safe.</p>
+<h2>How it is protected</h2>
+<p>Data is encrypted while travelling and on our servers' disks, and the chat history on your phone is stored in an encrypted database. Messages and calls are not end-to-end encrypted: the service can technically read stored messages, and does not do so except where needed to act on a report or a legal obligation.</p>
+<h2>Calls</h2>
+<p>Call audio passes through our server to the other people in the call. It is not recorded or stored.</p>
+<h2>Your control</h2>
+<p>You can pause location sharing or share only an approximate area; choose who sees when you are online, your receipts, photo and status; lock, hide, archive or clear chats; set messages to disappear; block people; turn each kind of notification on or off; and export or delete your data from Settings.</p>
+<h2>Keeping and deleting</h2>
+<p>Location history is kept for a limited time and then removed. Disappearing messages and stories are removed when they expire. When you delete your account it is scheduled for deletion in 7 days (sign in again to cancel); after that your profile, locations, messages, media and memberships are erased. Copies other people saved on their own phones are theirs and cannot be removed by us.</p>
+<h2>Services we use</h2>
+<p>Amazon Web Services (hosting, storage, email), Apple and Google push services (notifications and calls), Google sign-in, open map data providers to find places and routes, GIPHY for GIF search and Google Fonts for animated emoji. Place and GIF searches are sent without your name.</p>
+<h2>Children</h2>
+<p>Parents manage spaces for their own family. If you believe a child's data was added without a parent's consent, contact us and we will remove it.</p>`
+
+const termsBody template.HTML = `<p>By using Within you agree to the following.</p>
+<h2>Use it kindly</h2>
+<p>Only share the location of people who know and agree. Do not use Within to follow, harass or monitor someone without their consent. Accounts used that way are removed.</p>
+<h2>Your account</h2>
+<p>Keep your password and phone secure. You are responsible for what is sent from your account.</p>
+<h2>Not an emergency service</h2>
+<p>SOS and crash alerts notify your own people. They do not contact emergency services. In an emergency call your local number first. Location, messages, calls and alerts can be delayed or missed when a phone is off, offline or has restricted settings.</p>
+<h2>Your content</h2>
+<p>You own what you send and post. You allow Within to store it and show it to the people you chose. Do not send anything unlawful or abusive.</p>
+<h2>Availability</h2>
+<p>Within is provided as is, without guarantees. Features and limits may change.</p>
+<h2>Ending</h2>
+<p>You can delete your account at any time. We can suspend accounts that break these terms.</p>`
+
+func (s *Server) legal(title string, body template.HTML) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		publicHeaders(w.Header(), "public, max-age=600")
+		if err := legalTemplate.Execute(w, map[string]any{"Title": title, "Body": body, "Support": s.appConfig(r.Context())["support_email"]}); err != nil {
+			return
+		}
+	}
+}
+
+// mailAsset serves the banner images used in emails. Only the files embedded in the mail package are reachable.
 func mailAsset(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if strings.ContainsAny(name, "/\\") || !strings.HasSuffix(name, ".png") {

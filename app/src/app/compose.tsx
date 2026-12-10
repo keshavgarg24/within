@@ -1,33 +1,43 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { Button, TextField } from '@/components/ui';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScreenFrame } from '@/components/ScreenFrame';
+import { Button, Segmented } from '@/components/ui';
 import { api, uploadMedia } from '@/lib/api';
-import { radius, space, useTheme } from '@/theme';
+import { preparePhoto } from '@/lib/chat/media';
+import { radius, useTheme, z } from '@/theme';
+
+const MAX_PHOTOS = 10;
 
 export default function Compose() {
   const t = useTheme();
   const router = useRouter();
   const [caption, setCaption] = useState('');
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [photos, setPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [visibility, setVisibility] = useState<'connections' | 'private'>('connections');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const pick = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (!r.canceled && r.assets[0]) setPhoto(r.assets[0]);
+  const pick = async (camera = false) => {
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return setErr('Allow the camera in Settings to take photos.');
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, allowsMultipleSelection: !camera, selectionLimit: MAX_PHOTOS - photos.length };
+    const r = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+    if (r.assets) setPhotos((p) => [...p, ...r.assets].slice(0, MAX_PHOTOS));
   };
 
   const post = async () => {
     setBusy(true);
     setErr(null);
     try {
-      const media_keys = photo ? [await uploadMedia(photo.uri, photo.mimeType ?? 'image/jpeg', 'post')] : [];
-      await api.post('/v1/posts', { caption, media_keys, visibility });
+      const media_keys: string[] = [];
+      for (const a of photos) {
+        const small = await preparePhoto(a.uri, a.width, a.height);
+        media_keys.push(await uploadMedia(small.uri, 'image/jpeg', 'post'));
+      }
+      await api.post('/v1/posts', { caption: caption.trim(), media_keys, visibility });
       router.back();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not post');
@@ -36,21 +46,30 @@ export default function Compose() {
     }
   };
 
+  const tile = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void) => (
+    <Pressable onPress={onPress} accessibilityLabel={label} style={{ width: z(112), height: z(140), borderRadius: radius.md, backgroundColor: t.surface, borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+      <Ionicons name={icon} size={z(26)} color={t.accent} />
+      <Text style={{ color: t.textDim, fontSize: z(13) }}>{label}</Text>
+    </Pressable>
+  );
+
   return (
-    <Screen title="New post">
-      <Pressable onPress={pick} style={{ height: 260, borderRadius: radius.lg, backgroundColor: t.surface, borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        {photo ? <Image source={{ uri: photo.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Text style={{ color: t.accent, fontWeight: '700' }}>Choose a photo</Text>}
-      </Pressable>
-      <TextField label="Caption" value={caption} onChangeText={setCaption} multiline style={{ height: 96, paddingTop: 14 }} />
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {(['connections', 'private'] as const).map((v) => (
-          <Pressable key={v} onPress={() => setVisibility(v)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: visibility === v ? t.primary : t.primarySoft }}>
-            <Text style={{ color: visibility === v ? t.onPrimary : t.accent, fontWeight: '700' }}>{v === 'connections' ? 'Friends & spaces' : 'Only me'}</Text>
-          </Pressable>
+    <ScreenFrame title="New post" modal keyboard footer={<Button title="Post" variant="accent" onPress={post} loading={busy} disabled={!photos.length && !caption.trim()} />}>
+      <TextInput value={caption} onChangeText={setCaption} placeholder="What's happening?" placeholderTextColor={t.textDim} multiline maxLength={2000} accessibilityLabel="Caption" style={{ minHeight: z(96), color: t.text, fontSize: z(18), textAlignVertical: 'top' }} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {photos.map((a, i) => (
+          <View key={a.uri}>
+            <Image source={{ uri: a.uri }} style={{ width: z(112), height: z(140), borderRadius: radius.md }} contentFit="cover" />
+            <Pressable onPress={() => setPhotos(photos.filter((_, j) => j !== i))} accessibilityLabel="Remove photo" hitSlop={8} style={{ position: 'absolute', top: 5, right: 5, width: 24, height: 24, borderRadius: 12, backgroundColor: '#000000a0', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="close" size={15} color="#fff" />
+            </Pressable>
+          </View>
         ))}
-      </View>
+        {photos.length < MAX_PHOTOS ? tile('images-outline', 'Photos', () => void pick()) : null}
+        {photos.length < MAX_PHOTOS ? tile('camera-outline', 'Camera', () => void pick(true)) : null}
+      </ScrollView>
+      <Segmented<'connections' | 'private'> options={[{ id: 'connections', label: 'Friends and spaces' }, { id: 'private', label: 'Only me' }]} value={visibility} onChange={setVisibility} />
       {err ? <Text style={{ color: t.danger }}>{err}</Text> : null}
-      <Button title="Post" onPress={post} loading={busy} disabled={!photo && !caption.trim()} style={{ marginTop: space.md }} />
-    </Screen>
+    </ScreenFrame>
   );
 }

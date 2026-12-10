@@ -34,6 +34,8 @@ func (s *Server) jobs() []job {
 		{"admin_sync", 2 * time.Minute, s.syncAdmins},
 		{"unread_nudge", 15 * time.Minute, s.unreadNudge},
 		{"season_greetings", 30 * time.Minute, s.seasonGreetings},
+		{"campaigns", 15 * time.Second, s.SendDueCampaigns},
+		{"automations", 20 * time.Minute, s.RunAutomations},
 		{"cleanup", time.Hour, func(ctx context.Context) error { s.cleanup(ctx); return nil }},
 	}
 }

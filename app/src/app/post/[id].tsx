@@ -27,7 +27,7 @@ export default function PostComments() {
     <Screen title="Post" back refreshing={comments.loading} onRefresh={() => { post.refetch(); comments.refetch(); }}>
       {post.data ? (
         <View style={{ marginHorizontal: -space.lg }}>
-          <PostCard post={post.data} onChange={(next) => (next ? post.setData(() => next) : router.back())} />
+          <PostCard post={post.data} onChange={(_, next) => (next ? post.setData(() => next) : router.back())} />
         </View>
       ) : null}
       {comments.data?.length === 0 ? <Empty art="chat" title="No comments yet" body="Be the first to say something." /> : null}

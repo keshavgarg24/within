@@ -5,7 +5,7 @@ import { Avatar } from '@/components/Avatar';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Banner, Button, Card, Group, Row, SectionTitle } from '@/components/ui';
 import { useAuth } from '@/store/auth';
-import { useFlag } from '@/store/flags';
+import { useFlag, useFlags } from '@/store/flags';
 import { useSettings } from '@/store/settings';
 import { type, useTheme } from '@/theme';
 
@@ -17,6 +17,7 @@ export default function Settings() {
   const units = useSettings((s) => s.units);
   const linksOn = useFlag('live_links');
   const limitsOn = useFlag('limit_requests');
+  const support = useFlags((s) => s.config.support_email);
 
   const confirmSignOut = () =>
     Alert.alert('Sign out?', 'Location sharing and alerts stop on this phone until you sign in again.', [
@@ -38,7 +39,7 @@ export default function Settings() {
       <Group>
         <Row icon="person-circle" title="Account" subtitle="Email, password, Google, devices" onPress={() => router.push('/settings/account')} />
         <Row icon="notifications" title="Notifications" subtitle="What reaches you, and when" onPress={() => router.push('/settings/alerts')} />
-        <Row icon="lock-closed" title="Privacy and safety" subtitle="Who sees what, app lock, blocked people" onPress={() => router.push('/settings/privacy')} />
+        <Row icon="shield-checkmark" title="Privacy centre" subtitle="Profiles, locks, screenshots, who sees what" onPress={() => router.push('/settings/privacy-center')} />
         {limitsOn ? <Row icon="speedometer" title="Plan and limits" subtitle="Spaces, members, places" onPress={() => router.push('/settings/limits')} /> : null}
       </Group>
       <SectionTitle>People</SectionTitle>
@@ -56,6 +57,7 @@ export default function Settings() {
       <SectionTitle>About</SectionTitle>
       <Group>
         <Row icon="shield-checkmark" title="Privacy policy" onPress={() => Linking.openURL(`${Constants.expoConfig?.extra?.apiUrl}/privacy`)} />
+        {support ? <Row icon="help-circle" title="Help and support" subtitle={support} onPress={() => Linking.openURL(`mailto:${support}`)} /> : null}
         <Row icon="document-text" title="Terms" onPress={() => Linking.openURL(`${Constants.expoConfig?.extra?.apiUrl}/terms`)} />
         {me.is_admin ? <Row icon="construct" title="Admin console" onPress={() => Linking.openURL(`${Constants.expoConfig?.extra?.apiUrl}/admin`)} /> : null}
       </Group>
