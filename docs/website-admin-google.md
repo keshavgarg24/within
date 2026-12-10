@@ -1,15 +1,13 @@
 # Website, admin console and Google sign-in
 
 ## Addresses
-Once the custom domain is attached everything is served from `https://within.keshavgarg.com`:
+Everything is served from `https://within.keshavgarg.com`:
 home page `/`, privacy `/privacy`, terms `/terms`, admin console `/admin`.
 
 ## Custom domain
-1. DNS records (the domain's DNS is at Vercel): a CAA record allowing `amazon.com`, the ACM validation CNAME, and
-   `within` CNAME to the CloudFront address.
-2. When the certificate in us-east-1 shows *Issued*, run `server/deploy/aws/deploy.sh`. It attaches the address and
-   sets `PUBLIC_URL`.
-3. Set the same address as `API_URL` in `app/app.config.ts` before the next app build.
+DNS is at Vercel (CAA allowing `amazon.com`, the ACM validation CNAME, `within` CNAME to CloudFront); the certificate
+is in ACM us-east-1 and renews itself while the validation CNAME stays. `server/deploy/aws/deploy.sh` keeps the
+address attached.
 
 ## Admin console
 - **Send notification**: now or later; by platform, inactivity or email; quiet, normal or urgent; opens a chosen screen.

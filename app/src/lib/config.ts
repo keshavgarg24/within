@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 
-export const API_URL: string = (Constants.expoConfig?.extra?.apiUrl as string) ?? 'https://d1o85dde8qymgc.cloudfront.net';
+export const API_URL: string = (Constants.expoConfig?.extra?.apiUrl as string) ?? 'https://within.keshavgarg.com';
 export const WS_URL = API_URL.replace(/^http/, 'ws') + '/v1/ws';
 
 // Android basemaps (iOS uses Apple Maps). Light and dark follow the phone setting.

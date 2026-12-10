@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { API_URL } from '@/lib/config';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { AuthShell } from '@/components/auth/AuthShell';
@@ -79,7 +80,7 @@ export default function SignUp() {
       {googleEnabled ? <GoogleButton label="Sign up with Google" onPress={google} loading={busy === 'google'} /> : null}
       <Text style={[type.tiny, { color: t.textDim, textAlign: 'center' }]}>
         By continuing you agree to keep other people's locations private.{' '}
-        <Text style={{ color: t.accent }} onPress={() => Linking.openURL('https://d1o85dde8qymgc.cloudfront.net/privacy').catch(() => {})}>
+        <Text style={{ color: t.accent }} onPress={() => Linking.openURL(`${API_URL}/privacy`).catch(() => {})}>
           How we protect your data
         </Text>
       </Text>
