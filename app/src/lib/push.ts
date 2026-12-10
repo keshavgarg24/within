@@ -156,7 +156,11 @@ export async function registerForPush(): Promise<'ok' | 'denied' | 'unsupported'
   if (perm.status !== 'granted') return 'denied';
   await registerCategories();
   await Notifications.registerTaskAsync(BG_PUSH_TASK).catch(() => {});
-  token = String((await Notifications.getDevicePushTokenAsync()).data);
+  try {
+    token = String((await Notifications.getDevicePushTokenAsync()).data);
+  } catch {
+    return 'unsupported'; // e.g. an Android build without Firebase configured
+  }
   await api.put('/v1/me/device', { platform: Platform.OS === 'ios' ? 'ios' : 'android', push_token: token });
   return 'ok';
 }

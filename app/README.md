@@ -1,26 +1,38 @@
-# Within app (React Native / Expo)
+# Within app (Expo / React Native)
 
-Expo SDK 54, React Native 0.81, React 19.1, Expo Router, MapLibre (free OpenStreetMap basemaps), Zustand.
+Expo SDK 58, React Native 0.88, React 19, Expo Router. iOS uses Apple Maps; Android uses MapLibre with free tiles.
 
-**Why SDK 54 and not 55:** the Mac has Xcode 16.2. Expo SDK 55 modules that handle permissions (`expo-location`,
-`expo-notifications`, `expo-image-picker`, `expo-image`) do not compile with it (they need Swift 6.2 / Xcode 26), and
-Within needs all of them. SDK 54 supports Xcode 16.2 officially. Moving to SDK 55 later requires a newer Xcode.
+## Requirements
+Node 22 (`nvm use 22.22.1`), Xcode for iOS, JDK 17 and the Android SDK for Android. No emulator is needed: builds go
+straight to a phone or produce an APK.
 
-## Run on the iPhone
+## iPhone
 ```bash
-nvm use 20.19.4
 npm install
-npm run prebuild:ios && (cd ios && pod install)   # export LANG=en_US.UTF-8 first
-npm run ios            # builds with Xcode and installs on the connected iPhone
-npm start              # Metro dev server for live reload
+npx expo prebuild --platform ios && (cd ios && pod install)    # export LANG=en_US.UTF-8 first
+xcodebuild -workspace ios/Within.xcworkspace -scheme Within -configuration Release \
+  -destination id=<device id> -allowProvisioningUpdates DEVELOPMENT_TEAM=WZJ85J7B92
+xcrun devicectl device install app --device <device id> <path to Within.app>
 ```
-Bundle id `com.keshavgarg.within`, team `WZJ85J7B92`, development signing only. Never archived or uploaded.
+
+## Android (APK, no emulator)
+```bash
+npx expo prebuild --platform android --no-install
+echo "sdk.dir=$HOME/Library/Android/sdk" > android/local.properties
+cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew assembleRelease
+# -> android/app/build/outputs/apk/release/app-release.apk  (copy to the phone and open it)
+```
+The release APK is signed with the key in `~/.within-keys` (see `plugins/android-release.js`). Keep that folder backed
+up: updates must be signed with the same key. Push on Android needs `google-services.json` (Firebase) in this folder.
+
+## Optional features, switched on by build environment
+- `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID`: Google sign-in (the button appears only when set).
+- `EXPO_PUBLIC_API_URL`: a different backend (default is the AWS address in `app.config.ts`).
 
 ## Structure
-- `src/app` screens (Expo Router): `(auth)` welcome/sign in/up, `(tabs)` Map, Family, Chat, Feed, Me, plus circle, chat room, compose, stories, friends, notifications.
-- `src/components` UI kit, floating tab bar, in-app toasts, session manager (socket, push, tracking).
-- `src/lib` API client with token refresh, realtime socket, location tracking (foreground + background task), push registration.
-- `src/store` auth, live positions, toasts, people.
-- `src/theme` brand `#a63d60`, light/dark following the phone.
-
-Backend: the CloudFront address in `app.config.ts` (`extra.apiUrl`).
+- `src/app` screens: `(auth)`, `(tabs)` Map, Driving, Safety, Chat, Feed; circle, chat, profile, settings, onboarding.
+- `src/components` UI kit (`ui/`), brand (logo, splash, backdrop, illustrations), map, bottom sheet.
+- `src/lib` API client, realtime socket, tracking, push, places search, units, app lock, Google sign-in.
+- `src/store` auth, settings, live positions, toasts. Nothing is stored on the phone except sign-in tokens and
+  the app-lock switch; all data lives in the cloud.
+- `app-intents/` Swift App Intents for Siri (iOS only).

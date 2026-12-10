@@ -5,7 +5,7 @@ realtime fan-out, presence, rate limits, session cache and geofence state. App-o
 
 ## Test
 ```bash
-docker compose -f deploy/dev-compose.yml up -d
+docker compose -f deploy/dev-compose.yml up -d      # or any Postgres 16 + Redis 7 on these ports
 WITHIN_TEST_DSN='postgres://postgres:within@localhost:55432/within?sslmode=disable' \
 WITHIN_TEST_REDIS='redis://localhost:56379/1' go test -race -count=1 ./...
 ```
@@ -64,3 +64,17 @@ See `deploy/aws/README.md`. `deploy/aws/deploy.sh` creates everything and ships 
 
 `PATCH /v1/me` also accepts `phone`, which only circle members receive. `POST /v1/location` returns `watched`.
 
+
+## More configuration
+| Variable | Purpose |
+|---|---|
+| `PUBLIC_URL` | public address, used in emails, share pages and unsubscribe links |
+| `ADMIN_EMAILS` | accounts with these emails get the admin console (`/admin`) |
+| `MAIL_FROM`, `MAIL_REGION`, `MAIL_CONFIG_SET`, `MAIL_PER_SECOND` | SES sending |
+
+## Public pages
+`/admin` (console, needs an admin account), `/s/{token}` (live link), `/privacy`, `/terms`.
+
+## Account lifecycle
+Delete schedules removal in 7 days (sign in to cancel); the scheduler then erases database rows and S3 media.
+Users can export their data. Admin actions are audit-logged.

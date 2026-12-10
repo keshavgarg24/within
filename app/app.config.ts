@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import type { ExpoConfig } from 'expo/config';
 
 // Single backend: the CloudFront address of the AWS deployment (override with EXPO_PUBLIC_API_URL for experiments).
@@ -45,6 +46,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.keshavgarg.within',
+    // Firebase config enables push on Android; the build works without it (no push).
+    ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BRAND },
     permissions: [
       'ACCESS_FINE_LOCATION',
@@ -59,6 +62,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    './plugins/android-release',
     'expo-secure-store',
     'expo-image',
     'expo-font',
