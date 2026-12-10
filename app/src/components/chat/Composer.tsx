@@ -16,7 +16,7 @@ import type { ChatMessage, ChatRoom, Draft, Meta } from '@/lib/chat/types';
 import { realtime } from '@/lib/realtime';
 import { useFlag } from '@/store/flags';
 import { usePeople } from '@/store/people';
-import { BRAND, useTheme } from '@/theme';
+import { BRAND, useTheme, z } from '@/theme';
 import { Picker } from './Picker';
 import { Sheet, type SheetItem } from './Sheet';
 import { useVoiceRecorder } from './VoiceNote';
@@ -238,7 +238,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   }
 
   const context = editing ?? replyTo;
-  const round = { width: 44, height: 44, borderRadius: 22, backgroundColor: BRAND, alignItems: 'center', justifyContent: 'center' } as const;
+  const round = { width: z(45), height: z(45), borderRadius: z(23), backgroundColor: BRAND, alignItems: 'center', justifyContent: 'center' } as const;
 
   return (
     <View style={{ backgroundColor: t.surface, borderTopWidth: 1, borderTopColor: t.border }}>
@@ -279,33 +279,42 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
           </View>
         ) : (
           <>
-            <Pressable
-              onPress={() => {
-                if (panel) input.current?.focus();
-                else Keyboard.dismiss();
-                setPanel(!panel);
-              }}
-              accessibilityLabel={panel ? 'Show keyboard' : 'Emoji, stickers and GIFs'}
-              style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Ionicons name={panel ? 'keypad-outline' : 'happy-outline'} size={25} color={t.textDim} />
-            </Pressable>
-            <TextInput
-              ref={input}
-              value={text}
-              onChangeText={change}
-              onFocus={() => setPanel(false)}
-              onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
-              placeholder={room.settings.disappear_seconds ? 'Disappearing message' : 'Message'}
-              placeholderTextColor={t.textDim}
-              multiline
-              style={{ flex: 1, maxHeight: 130, minHeight: 44, borderRadius: 22, paddingHorizontal: 15, paddingTop: 12, paddingBottom: 11, backgroundColor: t.bg, color: t.text, fontSize: 16 }}
-            />
-            {!editing ? (
-              <Pressable onPress={() => setSheet('attach')} accessibilityLabel="Attach" style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="attach" size={26} color={t.textDim} />
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.bg, borderRadius: z(23), paddingHorizontal: 4, borderWidth: 1, borderColor: t.border }}>
+              <Pressable
+                onPress={() => {
+                  if (panel) input.current?.focus();
+                  else Keyboard.dismiss();
+                  setPanel(!panel);
+                }}
+                accessibilityLabel={panel ? 'Show keyboard' : 'Emoji, stickers and GIFs'}
+                style={{ width: z(38), height: z(43), alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name={panel ? 'keypad-outline' : 'happy-outline'} size={z(24)} color={t.textDim} />
               </Pressable>
-            ) : null}
+              <TextInput
+                ref={input}
+                value={text}
+                onChangeText={change}
+                onFocus={() => setPanel(false)}
+                onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
+                placeholder={room.settings.disappear_seconds ? 'Disappearing message' : 'Message'}
+                placeholderTextColor={t.textDim}
+                multiline
+                style={{ flex: 1, maxHeight: 130, minHeight: z(43), paddingHorizontal: 4, paddingTop: z(11), paddingBottom: z(10), color: t.text, fontSize: z(17) }}
+              />
+              {!editing ? (
+                <>
+                  <Pressable onPress={() => setSheet('attach')} accessibilityLabel="Attach" style={{ width: z(36), height: z(43), alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="attach" size={z(24)} color={t.textDim} />
+                  </Pressable>
+                  {!text ? (
+                    <Pressable onPress={() => void photo('camera')} accessibilityLabel="Take a photo" style={{ width: z(36), height: z(43), alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="camera-outline" size={z(23)} color={t.textDim} />
+                    </Pressable>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
           </>
         )}
         {text.trim() || editing ? (

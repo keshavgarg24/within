@@ -292,7 +292,7 @@ export default function ChatRoomScreen() {
         ) : query !== null ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 }}>
             {headerIcon('arrow-back', 'Close search', () => { setQuery(null); setHits([]); })}
-            <TextInput autoFocus value={query} onChangeText={(v) => { setQuery(v); searchMessages(v, id).then(setHits).catch(() => {}); }} placeholder="Search this chat" placeholderTextColor={t.textDim} style={{ flex: 1, color: t.text, fontSize: 17 }} />
+            <TextInput autoFocus value={query} onChangeText={(v) => { setQuery(v); searchMessages(v, id).then((h) => setHits(h.filter((x) => !lockedMessages.includes(x.id)))).catch(() => {}); }} placeholder="Search this chat" placeholderTextColor={t.textDim} style={{ flex: 1, color: t.text, fontSize: 17 }} />
           </View>
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 6 }}>
@@ -378,6 +378,7 @@ export default function ChatRoomScreen() {
                     selected={selected.includes(m.id)}
                     selecting={selected.length > 0}
                     locked={isLocked(m)}
+                    quoteLocked={!!m.reply_to && lockedMessages.includes(m.reply_to) && !revealed.includes(m.reply_to)}
                     actions={actions}
                   />
                 </View>

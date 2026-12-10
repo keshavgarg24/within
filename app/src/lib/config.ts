@@ -5,8 +5,9 @@ export const WS_URL = API_URL.replace(/^http/, 'ws') + '/v1/ws';
 
 // Android basemaps (iOS uses Apple Maps). Light and dark follow the phone setting.
 export const MAP_STYLE = {
-  light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
-  dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  // OpenFreeMap: free, no key. Liberty is colourful with shops, stations, parks and 3D buildings, like Apple Maps.
+  light: 'https://tiles.openfreemap.org/styles/liberty',
+  dark: 'https://tiles.openfreemap.org/styles/fiord',
 };
 
 export const SATELLITE_STYLE = {

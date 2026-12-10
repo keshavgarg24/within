@@ -36,6 +36,8 @@ export type BubbleProps = {
   selected: boolean;
   selecting: boolean;
   locked?: boolean;
+  /** The message this one quotes is locked on this phone. */
+  quoteLocked?: boolean;
   actions: BubbleActions;
 };
 
@@ -171,7 +173,7 @@ function SwipeToReply({ enabled, onReply, children }: { enabled: boolean; onRepl
   );
 }
 
-export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, starred, highlighted, selected, selecting, locked, actions }: BubbleProps) {
+export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, starred, highlighted, selected, selecting, locked, quoteLocked, actions }: BubbleProps) {
   const t = useTheme();
   const dark = t.scheme === 'dark';
   const mine = m.sender_id === me;
@@ -297,7 +299,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
             {m.meta.reply && !m.deleted && !locked ? (
               <Pressable onPress={() => m.reply_to && actions.jump(m.reply_to)} style={{ margin: 4, marginBottom: 0, padding: 7, borderRadius: 9, backgroundColor: '#80808018', borderLeftWidth: 3, borderLeftColor: colorFor(m.meta.reply.sender_id), minWidth: 160, maxWidth: 270 }}>
                 <Text style={{ color: colorFor(m.meta.reply.sender_id), fontSize: 12, fontWeight: '700' }}>{m.meta.reply.sender_id === me ? 'You' : (room.members.find((x) => x.id === m.meta.reply!.sender_id)?.name ?? 'Someone')}</Text>
-                <Text numberOfLines={2} style={{ color: dim, fontSize: 13 }}>{m.meta.reply.body || (m.meta.reply.kind === 'text' ? 'Disappearing message' : m.meta.reply.kind === 'image' ? 'Photo' : m.meta.reply.kind === 'voice' ? 'Voice message' : 'Message')}</Text>
+                <Text numberOfLines={2} style={{ color: dim, fontSize: 13 }}>{quoteLocked ? 'Locked message' : m.meta.reply.body || (m.meta.reply.kind === 'text' ? 'Disappearing message' : m.meta.reply.kind === 'image' ? 'Photo' : m.meta.reply.kind === 'voice' ? 'Voice message' : 'Message')}</Text>
               </Pressable>
             ) : null}
             {content()}

@@ -22,7 +22,8 @@ export type DevicePrivacy = {
 };
 
 const KEY = 'within.privacy.v1';
-const DEFAULTS: DevicePrivacy = { screenshots: 'allow', blurMedia: false, relockMinutes: 1, autoArchiveDays: 0, schedules: [], profile: 'standard', scheduled: null, lockedMessages: [] };
+// Lock again at once unless the person chooses otherwise (also what applies before their choice has loaded).
+const DEFAULTS: DevicePrivacy = { screenshots: 'allow', blurMedia: false, relockMinutes: 0, autoArchiveDays: 0, schedules: [], profile: 'standard', scheduled: null, lockedMessages: [] };
 
 export const usePrivacy = create<DevicePrivacy>(() => DEFAULTS);
 

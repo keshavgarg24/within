@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CircleHeader } from '@/components/CircleHeader';
-import { SosButton } from '@/components/SosButton';
+import { HoldForSos } from '@/components/SosButton';
 import { Banner, Button, Card, Chip, Group, Row, SectionTitle } from '@/components/ui';
 import { useCircle } from '@/hooks/useCircle';
 import { useQuery } from '@/hooks/useQuery';
@@ -90,13 +90,7 @@ export default function Safety() {
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <CircleHeader circles={circles} circle={circle} />
       <ScrollView style={{ marginTop: insets.top + 60 }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: TAB_BAR_SPACE + 20 }} showsVerticalScrollIndicator={false}>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}>
-          <SosButton size={58} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[type.h2, { color: t.text }]}>Emergency SOS</Text>
-            <Text style={[type.small, { color: t.textDim }]}>10 second countdown, then your spaces get your location.</Text>
-          </View>
-        </Card>
+        <HoldForSos />
         <Group>
           <Row icon="checkmark-circle" tint={t.success} title="I'm safe" subtitle={`Check in with ${circle?.name ?? 'your space'}`} onPress={checkIn} />
           <Row icon="walk" title="Walk me home" subtitle="Share a journey or a safe walk" onPress={() => router.push('/journey')} />

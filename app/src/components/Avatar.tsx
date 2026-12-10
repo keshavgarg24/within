@@ -1,19 +1,19 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { mediaUrl } from '@/lib/api';
+import { localMedia } from '@/lib/chat/media';
 import { BRAND } from '@/theme';
 
 const hues = ['#00A3A3', '#7a4fa3', '#2f7fa8', '#2e8f6b', '#b9772b', '#b24a3a'];
 const colorFor = (s: string) => hues[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length] ?? BRAND;
 
-/** Signed, cached image link for a media key (profile pictures, posts, stories, chat media). */
+/** The picture for a media key, downloaded once and then read from the phone (instant, no data used). */
 export function useMediaUrl(key: string | null | undefined) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     setUrl(null);
-    if (key) mediaUrl(key).then((u) => live && setUrl(u)).catch(() => {});
+    if (key) localMedia(key, '.jpg').then((u) => live && setUrl(u)).catch(() => {});
     return () => {
       live = false;
     };
@@ -39,7 +39,7 @@ export function Avatar({ name, avatarKey, size = 44, ring, square, onImage }: { 
       }}
     >
       {url ? (
-        <Image source={{ uri: url }} style={{ width: size, height: size }} contentFit="cover" transition={150} onLoad={onImage} />
+        <Image source={{ uri: url }} style={{ width: size, height: size }} contentFit="cover" transition={80} onLoad={onImage} />
       ) : (
         <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.38 }} allowFontScaling={false}>
           {initials}
@@ -53,7 +53,7 @@ export function RemoteImage({ imageKey, style, ratio }: { imageKey: string; styl
   const url = useMediaUrl(imageKey);
   return (
     <View style={[{ backgroundColor: '#00000010', overflow: 'hidden', aspectRatio: ratio }, style]}>
-      {url ? <Image source={{ uri: url }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={200} /> : null}
+      {url ? <Image source={{ uri: url }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={100} /> : null}
     </View>
   );
 }
