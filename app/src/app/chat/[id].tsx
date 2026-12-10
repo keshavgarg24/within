@@ -21,6 +21,7 @@ import { unlock } from '@/lib/chat/lock';
 import { localMedia } from '@/lib/chat/media';
 import { discard, extFor, loadOlder, markRead, retry, sendDraft, syncChats, toggleStar, useChats } from '@/lib/chat/store';
 import { gifUrl, previewText, roomTitle, tickFor } from '@/lib/chat/text';
+import { toggleMessageLock, useCaptureGuard, usePrivacy } from '@/lib/privacy/store';
 import type { ChatMessage, Draft } from '@/lib/chat/types';
 import { startCall } from '@/lib/call/engine';
 import { ago, clock, dayLabel } from '@/lib/format';
@@ -42,6 +43,10 @@ export default function ChatRoomScreen() {
   const version = useChats((s) => s.version[id] ?? 0);
   const activity = useChats((s) => s.activity[id]);
   const starred = useChats((s) => s.starred);
+  const lockedMessages = usePrivacy((s) => s.lockedMessages);
+  const guardAll = usePrivacy((s) => s.screenshots === 'chats');
+  useCaptureGuard(`chat:${id}`, guardAll || !!(room?.mine.look as { secure?: boolean } | undefined)?.secure);
+  const [revealed, setRevealed] = useState<number[]>([]); // locked messages opened during this visit
   const [messages, setMessages] = useState<ChatMessage[]>([]); // oldest first
   const [limit, setLimit] = useState(60);
   const [topic, setTopic] = useState<string | null>(null);
@@ -181,11 +186,14 @@ export default function ChatRoomScreen() {
 
   const toggle = (m: ChatMessage) => m.id && setSelected((s) => (s.includes(m.id) ? s.filter((x) => x !== m.id) : [...s, m.id]));
 
+  const isLocked = (m: ChatMessage) => lockedMessages.includes(m.id) && !revealed.includes(m.id);
+
   // a stable object, so bubbles only re-render when their own message changes
   const handlers = useRef<BubbleActions>(null!);
   handlers.current = {
     open: (m) => {
       if (selected.length) return void toggle(m);
+      if (isLocked(m)) return void unlock(`message:${m.id}`, 'Open locked message').then((ok) => ok && setRevealed((r) => [...r, m.id]));
       if (m.state === 'failed') {
         return Alert.alert('Not sent', m.error ?? '', [
           { text: 'Delete', style: 'destructive', onPress: () => void discard(m) },
@@ -194,7 +202,11 @@ export default function ChatRoomScreen() {
       }
       void openMedia(m);
     },
-    menu: (m) => (selected.length ? void toggle(m) : setMenuFor(m)),
+    menu: (m) => {
+      if (selected.length) return void toggle(m);
+      if (!isLocked(m)) return setMenuFor(m);
+      void unlock(`message:${m.id}`, 'Open locked message').then((ok) => ok && (setRevealed((r) => [...r, m.id]), setMenuFor(m)));
+    },
     reply: (m) => setReplyTo(m),
     jump: (target) => void jump(target),
     vote: (m, options) => void api.put(`/v1/messages/${m.id}/vote`, { options }).then(() => syncChats()).catch((e) => Alert.alert('Could not vote', e.message)),
@@ -247,6 +259,7 @@ export default function ChatRoomScreen() {
         onPress: () => void (room.pins.includes(m.id) ? api.del(`/v1/messages/${m.id}/pin`) : api.put(`/v1/messages/${m.id}/pin`, { hours: 168 })).then(() => syncChats()).catch((e) => Alert.alert('Could not pin', e.message)),
       },
       ...(m.kind === 'sticker' && m.media_key ? [{ label: 'Save sticker', icon: 'pricetag-outline', onPress: () => void api.post('/v1/stickers', { key: m.media_key }) } as SheetItem] : []),
+      { label: lockedMessages.includes(m.id) ? 'Remove message lock' : 'Lock this message', icon: 'lock-closed-outline', onPress: () => { toggleMessageLock(m.id); setRevealed((r) => r.filter((x) => x !== m.id)); } },
       ...(mine ? [{ label: 'Info', icon: 'information-circle-outline', onPress: () => setInfoFor(m) } as SheetItem] : []),
       { label: 'Select', icon: 'checkmark-circle-outline', onPress: () => setSelected([m.id]) },
       { label: 'Delete for me', icon: 'trash-outline', danger: true, onPress: () => void api.del(`/v1/messages/${m.id}?for=me`).then(() => syncChats()) },
@@ -307,7 +320,7 @@ export default function ChatRoomScreen() {
         {pinned.length && query === null ? (
           <Pressable onPress={() => void jump(pinned[0]!.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 7, borderTopWidth: 1, borderTopColor: t.border }}>
             <Ionicons name="pin" size={14} color={t.accent} />
-            <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontSize: 13 }}>{previewText(pinned[0]!)}</Text>
+            <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontSize: 13 }}>{lockedMessages.includes(pinned[0]!.id) ? 'Locked message' : previewText(pinned[0]!)}</Text>
             {pinned.length > 1 ? <Text style={{ color: t.textDim, fontSize: 12 }}>{pinned.length}</Text> : null}
           </Pressable>
         ) : null}
@@ -335,7 +348,7 @@ export default function ChatRoomScreen() {
             data={messages}
             keyExtractor={(m) => m.client_id ?? `s${m.id}`}
             getItemType={(m) => m.kind}
-            extraData={[room, starred, selected, highlight]}
+            extraData={[room, starred, selected, highlight, lockedMessages, revealed]}
             maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.15 }}
             onStartReached={older}
             onStartReachedThreshold={0.4}
@@ -364,6 +377,7 @@ export default function ChatRoomScreen() {
                     highlighted={highlight === m.id}
                     selected={selected.includes(m.id)}
                     selecting={selected.length > 0}
+                    locked={isLocked(m)}
                     actions={actions}
                   />
                 </View>

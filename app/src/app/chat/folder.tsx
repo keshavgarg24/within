@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { archiveLocked, unlock } from '@/lib/chat/lock';
 import { useChats } from '@/lib/chat/store';
 import { previewText, roomTitle } from '@/lib/chat/text';
+import { usePrivacy } from '@/lib/privacy/store';
 import type { ChatMessage, Meta } from '@/lib/chat/types';
 import { clock, dayLabel } from '@/lib/format';
 import { radius, type, useTheme } from '@/theme';
@@ -43,7 +44,8 @@ export default function Folder() {
   // text from hidden or locked chats is never listed outside them
   const open = (id: string) => !!rooms[id] && !rooms[id]!.mine.hidden && !rooms[id]!.mine.locked;
   const name = (id: string) => (rooms[id] && !rooms[id]!.mine.hidden ? roomTitle(rooms[id]!, me) : 'a private chat');
-  const stars = (starred.data ?? []).filter((m) => open(m.room_id));
+  const lockedIds = usePrivacy((s) => s.lockedMessages);
+  const stars = (starred.data ?? []).filter((m) => open(m.room_id) && !lockedIds.includes(m.id));
   const card = { backgroundColor: t.surface, borderRadius: radius.md, padding: 14, gap: 4 };
 
   if (!allowed) return <View style={{ flex: 1, backgroundColor: t.bg }} />;

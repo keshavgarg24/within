@@ -132,14 +132,14 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     return { ...base(), kind: 'text', body, ...keptMentions(body, picked), meta: preview ? { link: preview } : undefined, ...extra };
   };
 
-  const submit = async (silent = false) => {
+  const submit = async (silent = false, expiresIn = 0) => {
     if (!text.trim()) return;
     if (editing) {
       onEdit(editing, text.trim());
       clear();
       return;
     }
-    const draft = textDraft(silent ? { meta: { silent: true } } : {});
+    const draft = textDraft({ ...(silent ? { meta: { silent: true } } : {}), ...(expiresIn ? { expires_in: expiresIn } : {}) });
     clear();
     onSend(await draft);
   };
@@ -309,7 +309,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
           </>
         )}
         {text.trim() || editing ? (
-          <Pressable onPress={() => void submit()} onLongPress={() => !editing && setSheet('send')} accessibilityLabel="Send. Long press to schedule or send silently" style={round}>
+          <Pressable onPress={() => void submit()} onLongPress={() => !editing && setSheet('send')} accessibilityLabel="Send. Long press for more ways to send" style={round}>
             <Ionicons name={editing ? 'checkmark' : 'send'} size={20} color="#fff" />
           </Pressable>
         ) : locked && voice.recording ? (
@@ -338,6 +338,8 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         items={[
           { label: 'Schedule for later', icon: 'time-outline', onPress: () => setSheet('schedule') },
           { label: 'Send without a notification', icon: 'notifications-off-outline', onPress: () => void submit(true) },
+          { label: 'Disappear after 1 hour', icon: 'timer-outline', onPress: () => void submit(false, 3600) },
+          { label: 'Disappear after 24 hours', icon: 'timer-outline', onPress: () => void submit(false, 86_400) },
         ]}
       />
       <Sheet

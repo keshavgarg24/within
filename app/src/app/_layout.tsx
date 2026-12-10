@@ -15,6 +15,7 @@ import { Session } from '@/components/Session';
 import { Toasts } from '@/components/Toasts';
 import { RemoteBanner } from '@/components/RemoteBanner';
 import { UpdateGate } from '@/components/UpdateGate';
+import { useCaptureGuard, usePrivacy } from '@/lib/privacy/store';
 import { useAuth } from '@/store/auth';
 import { useBrand } from '@/store/brand';
 import { useSeason } from '@/store/season';
@@ -37,6 +38,7 @@ export default function RootLayout() {
   }, [bootstrap]);
 
   const inApp = status === 'signedIn' && !pending;
+  useCaptureGuard('app', usePrivacy((s) => s.screenshots === 'app') && inApp);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
       <SafeAreaProvider>
@@ -60,6 +62,7 @@ export default function RootLayout() {
               <Stack.Screen name="calls" />
               <Stack.Screen name="call" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
               <Stack.Screen name="settings/chat-privacy" />
+              <Stack.Screen name="settings/privacy-center" />
               <Stack.Screen name="post/[id]" />
               <Stack.Screen name="profile/[id]" />
               <Stack.Screen name="settings/index" />

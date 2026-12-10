@@ -39,7 +39,7 @@ export default function Settings() {
       <Group>
         <Row icon="person-circle" title="Account" subtitle="Email, password, Google, devices" onPress={() => router.push('/settings/account')} />
         <Row icon="notifications" title="Notifications" subtitle="What reaches you, and when" onPress={() => router.push('/settings/alerts')} />
-        <Row icon="lock-closed" title="Privacy and safety" subtitle="Who sees what, app lock, blocked people" onPress={() => router.push('/settings/privacy')} />
+        <Row icon="shield-checkmark" title="Privacy centre" subtitle="Profiles, locks, screenshots, who sees what" onPress={() => router.push('/settings/privacy-center')} />
         {limitsOn ? <Row icon="speedometer" title="Plan and limits" subtitle="Spaces, members, places" onPress={() => router.push('/settings/limits')} /> : null}
       </Group>
       <SectionTitle>People</SectionTitle>

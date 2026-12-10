@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { setRoomPrefs, useChats } from '@/lib/chat/store';
+import { usePrivacy } from '@/lib/privacy/store';
 import { previewText, roomTitle, tickFor } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
@@ -29,6 +30,7 @@ export function ChatRow({ room, onPress, onLongPress }: { room: ChatRoom; onPres
   const activity = useChats((s) => s.activity[room.id]);
   const typing = Object.entries(activity ?? {})[0];
   const unread = room.unread > 0 || room.mine.marked_unread;
+  const lockedMessage = usePrivacy((s) => !!last?.id && s.lockedMessages.includes(last.id));
   const muted = !!room.mine.muted_until && Date.parse(room.mine.muted_until) > Date.now();
 
   let preview = 'Say hello';
@@ -37,6 +39,7 @@ export function ChatRow({ room, onPress, onLongPress }: { room: ChatRoom; onPres
     preview = who + previewText(last);
   }
   // how much a chat shows in the list is the person's choice, separately from locking it
+  if (lockedMessage) preview = 'Locked message';
   if (room.mine.preview === 'none') preview = 'Message hidden';
   else if (room.mine.preview === 'name' && last) preview = 'New message';
 

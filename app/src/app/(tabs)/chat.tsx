@@ -13,6 +13,7 @@ import { searchMessages } from '@/lib/chat/db';
 import { matchesSecretCode, unlock } from '@/lib/chat/lock';
 import { syncChats, useChats } from '@/lib/chat/store';
 import { previewText, roomTitle } from '@/lib/chat/text';
+import { usePrivacy } from '@/lib/privacy/store';
 import type { ChatMessage } from '@/lib/chat/types';
 import { useFlag } from '@/store/flags';
 import { useAuth } from '@/store/auth';
@@ -63,7 +64,8 @@ export default function Chats() {
     }
     if (v.trim().length < 2) return setFound([]);
     const hits = await searchMessages(v).catch(() => []);
-    setFound(hits.filter((m) => rooms[m.room_id] && !rooms[m.room_id]!.mine.hidden && !rooms[m.room_id]!.mine.locked));
+    const locked = usePrivacy.getState().lockedMessages;
+    setFound(hits.filter((m) => rooms[m.room_id] && !rooms[m.room_id]!.mine.hidden && !rooms[m.room_id]!.mine.locked && !locked.includes(m.id)));
   };
 
   const saveNote = async () => {
@@ -158,7 +160,7 @@ export default function Chats() {
           { label: 'Scheduled messages', icon: 'time-outline', onPress: () => router.push('/chat/folder?kind=scheduled') },
           { label: 'Broadcast lists', icon: 'megaphone-outline', onPress: () => router.push('/chat/broadcasts') },
           { label: 'Hidden chats', icon: 'eye-off-outline', onPress: () => void openHidden() },
-          { label: 'Chat privacy', icon: 'shield-checkmark-outline', onPress: () => router.push('/settings/chat-privacy') },
+          { label: 'Privacy centre', icon: 'shield-checkmark-outline', onPress: () => router.push('/settings/privacy-center') },
         ]}
       />
     </View>

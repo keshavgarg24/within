@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { clearMediaCache } from './api';
 import { stopChats } from './chat/store';
+import { clearPrivacy } from './privacy/store';
 import { googleSignOut } from './google';
 import { unregisterPush } from './push';
 import { revokeSiri, updateWidget } from './system';
@@ -18,6 +19,7 @@ export async function wipeLocalSession() {
   await googleSignOut();
   updateWidget({ circle: '', people: [] });
   clearMediaCache();
+  await clearPrivacy();
   await stopChats(true).catch(() => {}); // the local chat database and downloaded media go too
   Image.clearMemoryCache().catch(() => {});
   Image.clearDiskCache().catch(() => {});

@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
 import { initCalls } from '@/lib/call/engine';
+import { watchPrivacyRules } from '@/lib/privacy/store';
 import { startChats, useChats } from '@/lib/chat/store';
 import { previewText, roomTitle } from '@/lib/chat/text';
 import { onCrash } from '@/lib/crash';
@@ -110,6 +111,7 @@ export function Session() {
 
     startChats(me.id).catch((e) => console.warn('chat database', e));
     off.push(initCalls());
+    off.push(watchPrivacyRules());
     off.push(
       realtime.on('msg', (d: any, f) => {
         const room = useChats.getState().rooms[d.room_id];

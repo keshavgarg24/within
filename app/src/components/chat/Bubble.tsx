@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { memo, useRef, type ReactNode } from 'react';
+import { memo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useLocalMedia } from '@/lib/chat/media';
+import { isCached, useLocalMedia } from '@/lib/chat/media';
+import { useChats } from '@/lib/chat/store';
+import { usePrivacy } from '@/lib/privacy/store';
 import { animatedUrl, ANIMATED_PACK } from '@/lib/chat/stickers';
 import { bigEmojiCount, callText, clockTime, gifUrl, systemText, type Tick } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
-import { useTheme } from '@/theme';
+import { useTheme, z } from '@/theme';
 import { StickerArt } from './StickerArt';
 import { VoiceBubble } from './VoiceNote';
 
@@ -33,6 +35,7 @@ export type BubbleProps = {
   highlighted: boolean;
   selected: boolean;
   selecting: boolean;
+  locked?: boolean;
   actions: BubbleActions;
 };
 
@@ -45,22 +48,40 @@ export function Ticks({ tick, dim }: { tick: Tick; dim: string }) {
   return <Ionicons name={tick === 'sent' ? 'checkmark' : 'checkmark-done'} size={15} color={tick === 'read' ? '#2F9BE0' : dim} />;
 }
 
-function Photo({ message, onPress, onLongPress }: { message: ChatMessage; onPress(): void; onLongPress(): void }) {
+function Photo({ message, mine, onPress, onLongPress }: { message: ChatMessage; mine: boolean; onPress(): void; onLongPress(): void }) {
   const ext = message.kind === 'gif' ? '.gif' : '.jpg';
-  const local = useLocalMedia(message.kind === 'video' ? null : message.media_key, message.local_uri, ext);
+  const auto = useChats((s) => s.prefs.auto_download);
+  const blur = usePrivacy((s) => s.blurMedia);
+  const [asked, setAsked] = useState(false);
+  const [seen, setSeen] = useState(false);
+  // with auto-download off, a photo is fetched only once it is tapped (or was fetched before)
+  const wanted = mine || auto || asked || (!!message.media_key && isCached(message.media_key, ext));
+  const local = useLocalMedia(message.kind === 'video' || !wanted ? null : message.media_key, message.local_uri, ext);
   const { w, h, thumb } = message.meta;
   const ratio = Math.min(1.8, Math.max(0.65, w && h ? w / h : 1));
-  const width = ratio >= 1 ? 252 : 216;
+  const width = z(ratio >= 1 ? 264 : 224);
   const uri = gifUrl(message) ?? local;
+  const covered = blur && !seen && !mine;
+  const waiting = !wanted && message.kind === 'image';
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} style={{ margin: 3, borderRadius: 11, overflow: 'hidden', width, aspectRatio: ratio, backgroundColor: '#00000014' }}>
+    <Pressable
+      onPress={() => (waiting ? setAsked(true) : covered ? setSeen(true) : onPress())}
+      onLongPress={onLongPress}
+      accessibilityLabel={waiting ? 'Download photo' : covered ? 'Show photo' : 'Open photo'}
+      style={{ margin: 3, borderRadius: 11, overflow: 'hidden', width, aspectRatio: ratio, backgroundColor: '#00000014' }}
+    >
       {message.kind === 'video' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1c1b20' }}>
           <Ionicons name="play-circle" size={52} color="#fff" />
         </View>
       ) : (
-        <Image source={uri ? { uri } : undefined} placeholder={thumb ? { uri: `data:image/jpeg;base64,${thumb}` } : undefined} placeholderContentFit="cover" contentFit="cover" transition={120} style={{ width: '100%', height: '100%' }} recyclingKey={message.client_id ?? String(message.id)} />
+        <Image source={uri ? { uri } : undefined} blurRadius={covered ? 40 : 0} placeholder={thumb ? { uri: `data:image/jpeg;base64,${thumb}` } : undefined} placeholderContentFit="cover" contentFit="cover" transition={120} style={{ width: '100%', height: '100%' }} recyclingKey={message.client_id ?? String(message.id)} />
       )}
+      {waiting || (covered && message.kind !== 'video') ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={waiting ? 'download' : 'eye-off'} size={30} color="#fff" />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -150,7 +171,7 @@ function SwipeToReply({ enabled, onReply, children }: { enabled: boolean; onRepl
   );
 }
 
-export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, starred, highlighted, selected, selecting, actions }: BubbleProps) {
+export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, starred, highlighted, selected, selecting, locked, actions }: BubbleProps) {
   const t = useTheme();
   const dark = t.scheme === 'dark';
   const mine = m.sender_id === me;
@@ -168,8 +189,8 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
 
   const member = room.members.find((x) => x.id === m.sender_id);
   const role = room.roles.find((r) => member?.role_ids.includes(r.id));
-  const sticker = !m.deleted && m.kind === 'sticker';
-  const big = !m.deleted && m.kind === 'text' && !m.reply_to ? bigEmojiCount(m.body) : 0;
+  const sticker = !m.deleted && !locked && m.kind === 'sticker';
+  const big = !m.deleted && !locked && m.kind === 'text' && !m.reply_to ? bigEmojiCount(m.body) : 0;
   const bare = sticker || big > 0;
   const reactions = new Map<string, number>();
   m.reactions.forEach((r) => reactions.set(r.emoji, (reactions.get(r.emoji) ?? 0) + 1));
@@ -187,6 +208,14 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
   );
 
   const content = () => {
+    if (locked && !m.deleted) {
+      return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingTop: 7 }}>
+          <Ionicons name="lock-closed" size={15} color={dim} />
+          <Text style={{ color: dim, fontStyle: 'italic', fontSize: 15 }}>Locked message · tap to open</Text>
+        </View>
+      );
+    }
     if (m.deleted) {
       return (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingTop: 7 }}>
@@ -203,7 +232,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
     if (big) return <Text style={{ fontSize: big === 1 ? 62 : big === 2 ? 48 : 40 }}>{m.body.trim()}</Text>;
     return (
       <>
-        {m.kind === 'image' || m.kind === 'gif' || m.kind === 'video' ? <Photo message={m} onPress={press} onLongPress={hold} /> : null}
+        {m.kind === 'image' || m.kind === 'gif' || m.kind === 'video' ? <Photo message={m} mine={mine} onPress={press} onLongPress={hold} /> : null}
         {m.kind === 'voice' ? <VoiceBubble message={m} color={color} dim={dim} onPlayed={() => actions.played(m)} /> : null}
         {m.kind === 'poll' && m.meta.poll ? <Poll message={m} me={me} color={color} dim={dim} onVote={(o) => actions.vote(m, o)} /> : null}
         {m.kind === 'file' || m.kind === 'contact' || m.kind === 'location' || m.kind === 'snap' || m.kind === 'call' ? (
@@ -265,7 +294,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
                 <Ionicons name="arrow-redo" size={11} color={dim} /> Forwarded
               </Text>
             ) : null}
-            {m.meta.reply && !m.deleted ? (
+            {m.meta.reply && !m.deleted && !locked ? (
               <Pressable onPress={() => m.reply_to && actions.jump(m.reply_to)} style={{ margin: 4, marginBottom: 0, padding: 7, borderRadius: 9, backgroundColor: '#80808018', borderLeftWidth: 3, borderLeftColor: colorFor(m.meta.reply.sender_id), minWidth: 160, maxWidth: 270 }}>
                 <Text style={{ color: colorFor(m.meta.reply.sender_id), fontSize: 12, fontWeight: '700' }}>{m.meta.reply.sender_id === me ? 'You' : (room.members.find((x) => x.id === m.meta.reply!.sender_id)?.name ?? 'Someone')}</Text>
                 <Text numberOfLines={2} style={{ color: dim, fontSize: 13 }}>{m.meta.reply.body || (m.meta.reply.kind === 'text' ? 'Disappearing message' : m.meta.reply.kind === 'image' ? 'Photo' : m.meta.reply.kind === 'voice' ? 'Voice message' : 'Message')}</Text>

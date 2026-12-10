@@ -86,3 +86,17 @@ export async function makeSticker(uri: string, width: number, height: number) {
   const img = await ctx.renderAsync();
   return (await img.saveAsync({ compress: 0.8, format: SaveFormat.WEBP })).uri;
 }
+
+/** How much space downloaded chat media takes on this phone. */
+export function mediaUsage(): { files: number; bytes: number } {
+  try {
+    const d = new Directory(Paths.document, 'chat-media');
+    if (!d.exists) return { files: 0, bytes: 0 };
+    const files = d.list().filter((x): x is File => x instanceof File);
+    return { files: files.length, bytes: files.reduce((n, f) => n + (f.size ?? 0), 0) };
+  } catch {
+    return { files: 0, bytes: 0 };
+  }
+}
+
+export const isCached = (key: string, ext = '') => cached(key, ext).exists;
