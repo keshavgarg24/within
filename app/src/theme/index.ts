@@ -1,4 +1,7 @@
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
+import { z } from './scale';
+
+export { z, UI_SCALE } from './scale';
 
 export const BRAND = '#a63d60';
 /** The flat colour behind the logo: launch screen, welcome and sign-in. Matches the app icon. */
@@ -66,15 +69,15 @@ export function useTheme(): Palette {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 10, md: 14, lg: 18, pill: 999 } as const;
+export const space = { xs: z(4), sm: z(8), md: z(12), lg: z(16), xl: z(24), xxl: z(32) } as const;
+export const radius = { sm: 10, md: 13, lg: 17, pill: 999 } as const;
 export const type = {
-  title: { fontSize: 28, fontWeight: '700' as const, letterSpacing: -0.5 },
-  h1: { fontSize: 21, fontWeight: '700' as const, letterSpacing: -0.3 },
-  h2: { fontSize: 16, fontWeight: '600' as const, letterSpacing: -0.1 },
-  body: { fontSize: 16, fontWeight: '400' as const },
-  small: { fontSize: 14, fontWeight: '500' as const },
-  tiny: { fontSize: 12, fontWeight: '600' as const },
+  title: { fontSize: z(27), fontWeight: '700' as const, letterSpacing: -0.5 },
+  h1: { fontSize: z(20.5), fontWeight: '700' as const, letterSpacing: -0.3 },
+  h2: { fontSize: z(16.5), fontWeight: '600' as const, letterSpacing: -0.1 },
+  body: { fontSize: z(16.5), fontWeight: '400' as const },
+  small: { fontSize: z(14.5), fontWeight: '500' as const },
+  tiny: { fontSize: z(12.5), fontWeight: '600' as const },
 };
 
 export const shadow = {
@@ -86,4 +89,5 @@ export const shadow = {
 } as const;
 
 export const TAB_BAR_SPACE = 96; // keep content clear of the floating tab bar
-export const TAB_INSET = 64; // height the system tab bar takes above the home indicator
+// height the tab bar takes above the home indicator (Android draws its own floating bar)
+export const TAB_INSET = Platform.OS === 'android' ? 76 : 64;

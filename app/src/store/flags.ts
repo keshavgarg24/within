@@ -19,7 +19,8 @@ export const useFlags = create<State>((set, get) => ({
   flags: {},
   config: {},
   apply(r) {
-    set({ flags: { ...get().flags, ...(r.flags ?? {}) }, config: { ...get().config, ...(r.config ?? {}) } });
+    // the server always sends the whole config, so replace it: a setting that was cleared must disappear here too
+    set({ flags: { ...get().flags, ...(r.flags ?? {}) }, config: r.config ?? get().config });
     if (r.season !== undefined) useSeason.getState().set(r.season);
     if (r.config) useBrand.getState().apply(r.config);
   },

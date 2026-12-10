@@ -97,7 +97,6 @@ export function Session() {
           join_request: ['Join request', `${name} asked to join`, 'person-add'],
           story_react: ['Story reaction', `${name} reacted ${d?.data?.emoji ?? ''} to your story`, 'happy'],
           limit: ['Limit request', String(d?.data?.status ? `Your request was ${d.data.status}` : 'About your limits'), 'speedometer'],
-          broadcast: [String(d?.data?.title ?? 'Within'), String(d?.data?.body ?? ''), 'megaphone'],
           role: ['Space role', 'Your role in a space changed', 'ribbon'],
           removed: ['Removed from space', String(d?.data?.circle ?? ''), 'exit'],
           join_approved: ['Join request', d?.data?.approved ? 'You were let in' : 'Your request was declined', 'people'],
@@ -192,7 +191,8 @@ async function refreshSystem(myId: string) {
   try {
     const boot = await api.get<{ circles: Circle[]; unread_notifications: number; badge: number; flags?: Record<string, boolean>; season?: Season | null; config?: Record<string, string> }>('/v1/bootstrap');
     useFlags.getState().apply({ flags: boot.flags, season: boot.season, config: boot.config });
-    followSeasonIcon(boot.season?.icon);
+    // the console can pin one icon; otherwise the festival calendar decides
+    followSeasonIcon(boot.config?.app_icon || boot.season?.icon);
     useUi.getState().setUnread(boot.unread_notifications);
     syncBadge(boot.badge);
     const circles = boot.circles;

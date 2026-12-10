@@ -14,6 +14,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { Session } from '@/components/Session';
 import { Toasts } from '@/components/Toasts';
 import { RemoteBanner } from '@/components/RemoteBanner';
+import { UpdateGate } from '@/components/UpdateGate';
 import { useAuth } from '@/store/auth';
 import { useBrand } from '@/store/brand';
 import { useSeason } from '@/store/season';
@@ -89,6 +90,7 @@ export default function RootLayout() {
         <OfflineBanner />
         {inApp ? <CallBar /> : null}
         <RemoteBanner />
+        <UpdateGate />
         <Toasts />
         <AppLock />
         {!splashDone ? <AnimatedSplash ready={status !== 'loading'} onDone={() => setSplashDone(true)} /> : null}

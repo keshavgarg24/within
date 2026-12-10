@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ReactNode } from 'react';
 import { Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
-import { radius, space, type, useTheme } from '@/theme';
+import { radius, space, type, useTheme, z } from '@/theme';
 import type { IconName } from './Button';
 
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
@@ -67,11 +67,11 @@ export function Row({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 13, paddingHorizontal: space.lg, opacity: pressed ? 0.7 : 1, minHeight: 56 })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: z(11), paddingHorizontal: space.lg, opacity: pressed ? 0.7 : 1, minHeight: z(53) })}
     >
       {icon ? (
-        <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: color + '1f', alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name={icon} size={19} color={color} />
+        <View style={{ width: z(33), height: z(33), borderRadius: 10, backgroundColor: color + '1f', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={icon} size={z(18)} color={color} />
         </View>
       ) : null}
       <View style={{ flex: 1 }}>
