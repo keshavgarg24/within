@@ -60,11 +60,17 @@ func robots(w http.ResponseWriter, _ *http.Request) {
 }
 
 var legalTemplate = template.Must(template.New("legal").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · Within</title><link rel="icon" href="/site/icon.png">
-<style>body{font:16px/1.65 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;max-width:680px;margin:0 auto;padding:28px 20px 60px;color:#1c1b1f}
-h1{font-size:30px;letter-spacing:-.5px;margin:26px 0 4px}h2{margin:28px 0 6px;font-size:18px}a{color:#a63d60}.top{font-size:14px}.dim{color:#6b6470;font-size:14px}</style></head>
-<body><div class="top"><a href="/">← Within</a></div><h1>{{.Title}}</h1><p class="dim">Last updated 11 December 2026</p>{{.Body}}
-<h2>Contact</h2><p>{{if .Support}}Write to <a href="mailto:{{.Support}}">{{.Support}}</a>.{{else}}Write to the person who invited you to Within, or reply to any email Within sent you.{{end}}</p></body></html>`))
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · Within</title><meta name="theme-color" content="#a63d60"><link rel="icon" href="/site/icon.png">
+<style>*{box-sizing:border-box}body{margin:0;font:17px/1.7 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;color:#1d1419;background:#fbf7f8}
+header{background:#a63d60;color:#fff;padding:22px 24px 46px}.in{max-width:700px;margin:0 auto}
+nav{display:flex;justify-content:space-between;align-items:center}nav img{width:112px;display:block}nav a{color:#fff;text-decoration:none;font-size:15px;margin-left:20px}
+h1{font-size:clamp(34px,6vw,48px);font-weight:300;letter-spacing:-.02em;margin:34px 0 0;line-height:1.1}header p{margin:8px 0 0;color:#ffe9ef;font-size:14px}
+main{max-width:700px;margin:0 auto;padding:30px 24px 60px}h2{margin:34px 0 6px;font-size:20px;font-weight:600}a{color:#a63d60}
+footer{border-top:1px solid #eadfe3;max-width:700px;margin:0 auto;padding:22px 24px 40px;font-size:15px}footer a{margin-right:20px;color:#6d6068}</style></head>
+<body><header><div class="in"><nav><a href="/" aria-label="Within home"><img src="/site/logo.svg" alt="within"></a><span><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span></nav>
+<h1>{{.Title}}</h1><p>Last updated 11 December 2026</p></div></header><main>{{.Body}}
+<h2>Contact</h2><p>{{if .Support}}Write to <a href="mailto:{{.Support}}">{{.Support}}</a>.{{else}}Write to the person who invited you to Within, or reply to any email Within sent you.{{end}}</p></main>
+<footer><a href="/">Home</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a></footer></body></html>`))
 
 const privacyBody template.HTML = `<p>Within is a private app for families and friends to share where they are and stay in touch. This explains what we keep, why, and what you control.</p>
 <h2>What we collect</h2>
