@@ -3,6 +3,7 @@ package config
 
 import (
 	"errors"
+	"net/mail"
 	"os"
 	"strconv"
 	"strings"
@@ -24,12 +25,13 @@ type Config struct {
 	S3Bucket string
 	S3Region string
 
-	PublicURL     string   // https address people reach the server at (links in emails and share pages)
-	AdminEmails   []string // become administrators once their email address is verified
-	MailFrom      string   // sender for SES, e.g. "Within <noreply.within@gmail.com>"; empty turns email off
-	MailRegion    string
-	MailConfigSet string
-	MailPerSecond float64 // sending rate (SES sandbox allows 1)
+	PublicURL                                  string   // https address people reach the server at (links in emails and share pages)
+	AdminEmails                                []string // become administrators once their email address is verified
+	SMTPHost, SMTPPort, SMTPUser, SMTPPassword string   // set SMTP_PASSWORD to send through a mailbox provider
+	MailFrom                                   string   // sender for SES, e.g. "Within <noreply.within@gmail.com>"; empty turns email off
+	MailRegion                                 string
+	MailConfigSet                              string
+	MailPerSecond                              float64 // sending rate (SES sandbox allows 1)
 
 	RedisURL        string
 	OriginSecret    string // shared with CloudFront; requests without it are refused
@@ -61,6 +63,15 @@ func Load() (Config, error) {
 		MailRegion:    env("MAIL_REGION", env("S3_REGION", "ap-southeast-2")),
 		MailConfigSet: os.Getenv("MAIL_CONFIG_SET"),
 		MailPerSecond: 1,
+		SMTPHost:      env("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPort:      env("SMTP_PORT", "587"),
+		SMTPUser:      os.Getenv("SMTP_USER"),
+		SMTPPassword:  strings.ReplaceAll(os.Getenv("SMTP_PASSWORD"), " ", ""), // Google shows app passwords with spaces
+	}
+	if c.SMTPUser == "" {
+		if a, err := mail.ParseAddress(c.MailFrom); err == nil {
+			c.SMTPUser = a.Address
+		}
 	}
 	if v, err := strconv.ParseFloat(os.Getenv("MAIL_PER_SECOND"), 64); err == nil && v > 0 {
 		c.MailPerSecond = v

@@ -1,4 +1,4 @@
-// Package mail renders Within's emails and sends them through Amazon SES.
+// Package mail renders Within's emails and sends them through a mailbox provider (SMTP) or Amazon SES.
 package mail
 
 import (
@@ -43,23 +43,14 @@ func NewSES(ctx context.Context, region, from, configSet string) (*SES, error) {
 }
 
 func (s *SES) Send(ctx context.Context, m Message) (string, error) {
-	simple := &types.Message{
-		Subject: &types.Content{Data: aws.String(m.Subject), Charset: aws.String("UTF-8")},
-		Body: &types.Body{
-			Html: &types.Content{Data: aws.String(m.HTML), Charset: aws.String("UTF-8")},
-			Text: &types.Content{Data: aws.String(m.Text), Charset: aws.String("UTF-8")},
-		},
-	}
-	if m.Unsubscribe != "" {
-		simple.Headers = []types.MessageHeader{
-			{Name: aws.String("List-Unsubscribe"), Value: aws.String("<" + m.Unsubscribe + ">")},
-			{Name: aws.String("List-Unsubscribe-Post"), Value: aws.String("List-Unsubscribe=One-Click")},
-		}
+	raw, _, err := Build(s.from, m)
+	if err != nil {
+		return "", err
 	}
 	in := &sesv2.SendEmailInput{
 		FromEmailAddress: aws.String(s.from),
 		Destination:      &types.Destination{ToAddresses: []string{m.To}},
-		Content:          &types.EmailContent{Simple: simple},
+		Content:          &types.EmailContent{Raw: &types.RawMessage{Data: raw}},
 	}
 	if s.configSet != "" {
 		in.ConfigurationSetName = aws.String(s.configSet)

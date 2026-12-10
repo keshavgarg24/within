@@ -91,7 +91,12 @@ func run() error {
 	srv := api.New(pool, rdb, cfg.JWTSecret, hub.New(), router, presigner)
 	srv.PublicURL, srv.AdminEmails = cfg.PublicURL, cfg.AdminEmails
 	srv.MailInterval = time.Duration(float64(time.Second) / cfg.MailPerSecond)
-	if cfg.MailFrom != "" {
+	// A mailbox provider's SMTP is used when configured (best delivery for an address at that provider);
+	// otherwise Amazon SES.
+	if cfg.MailFrom != "" && cfg.SMTPPassword != "" {
+		srv.Mail = &mail.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Password: cfg.SMTPPassword, From: cfg.MailFrom}
+		slog.Info("email enabled", "from", cfg.MailFrom, "via", cfg.SMTPHost)
+	} else if cfg.MailFrom != "" {
 		ses, err := mail.NewSES(ctx, cfg.MailRegion, cfg.MailFrom, cfg.MailConfigSet)
 		if err != nil {
 			return err

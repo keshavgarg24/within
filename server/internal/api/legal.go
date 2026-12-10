@@ -1,10 +1,11 @@
 package api
 
 import (
-	"embed"
 	"fmt"
 	"net/http"
+
 	"strings"
+	"within/server/internal/mail"
 )
 
 const legalHead = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -50,9 +51,6 @@ func legal(title, body string) http.HandlerFunc {
 	}
 }
 
-//go:embed web/mail/*.png
-var mailArt embed.FS
-
 // mailAsset serves the banner images used in emails. Only the files embedded above are reachable.
 func mailAsset(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
@@ -60,7 +58,7 @@ func mailAsset(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := mailArt.ReadFile("web/mail/" + name)
+	b, err := mail.Art(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

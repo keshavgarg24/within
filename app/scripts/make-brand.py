@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
 ASSETS = APP / 'assets'
-MAIL = APP.parent / 'server' / 'internal' / 'api' / 'web' / 'mail'
+MAIL = APP.parent / 'server' / 'internal' / 'mail' / 'art'
 LOGO = json.loads((APP / 'src/components/brand/logo.json').read_text())
 MOTIFS = json.loads((APP / 'src/components/brand/motifs.json').read_text())
 ROSE = '#a2405f'
