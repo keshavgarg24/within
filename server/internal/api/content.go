@@ -443,3 +443,24 @@ func (s *Server) deleteStory(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(204)
 	return nil
 }
+
+// getPost returns one post, only to people allowed to see it.
+func (s *Server) getPost(w http.ResponseWriter, r *http.Request) error {
+	id, _, err := s.visiblePost(r)
+	if err != nil {
+		return err
+	}
+	rows, err := s.DB.Query(r.Context(), postSelect+` WHERE p.id=$2`, userID(r), id)
+	if err != nil {
+		return err
+	}
+	ps, err := scanPosts(rows)
+	if err != nil {
+		return err
+	}
+	if len(ps) == 0 {
+		return notFound()
+	}
+	writeJSON(w, 200, ps[0])
+	return nil
+}

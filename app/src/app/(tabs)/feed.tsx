@@ -2,15 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
-import { Avatar, RemoteImage } from '@/components/Avatar';
+import { useState } from 'react';
+import { Avatar } from '@/components/Avatar';
+import { PostCard } from '@/components/social/PostCard';
 import { Screen, IconButton } from '@/components/Screen';
 import { Empty } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api, uploadMedia } from '@/lib/api';
-import { ago } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { useToasts } from '@/store/toasts';
-import { radius, space, TAB_BAR_SPACE, type, useTheme, BRAND } from '@/theme';
+import { space, TAB_BAR_SPACE, type, useTheme, BRAND } from '@/theme';
 import type { Post, StoryGroup } from '@/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '@/components/Screen';
@@ -34,25 +35,37 @@ export default function Feed() {
     stories.refetch();
   };
 
-  const like = async (p: Post) => {
-    posts.setData((cur) => cur?.map((x) => (x.id === p.id ? { ...x, liked_by_me: !x.liked_by_me, likes: x.likes + (x.liked_by_me ? -1 : 1) } : x)));
-    try {
-      await (p.liked_by_me ? api.del(`/v1/posts/${p.id}/like`) : api.put(`/v1/posts/${p.id}/like`));
-    } catch {
-      posts.refetch();
-    }
+  const [done, setDone] = useState(false);
+  const loadMore = async () => {
+    const last = posts.data?.[posts.data.length - 1];
+    if (done || !last) return;
+    const older = await api.get<Post[]>(`/v1/feed?before=${last.id}`).catch(() => null);
+    if (!older) return;
+    if (!older.length) return setDone(true);
+    posts.setData((cur) => [...(cur ?? []), ...older.filter((p) => !cur?.some((x) => x.id === p.id))]);
   };
+  const change = (id: number, next: Post | null) => posts.setData((cur) => (next ? cur?.map((x) => (x.id === id ? next : x)) : cur?.filter((x) => x.id !== id)));
 
   const mine = stories.data?.find((g) => g.user.id === me.id);
   const others = stories.data?.filter((g) => g.user.id !== me.id) ?? [];
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <Header title="Feed" right={<IconButton icon="add" label="New post" onPress={() => router.push('/compose')} />} />
+      <Header
+        title="Feed"
+        right={
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <IconButton icon="add" label="New post" onPress={() => router.push('/compose')} />
+            <Pressable onPress={() => router.push(`/profile/${me.id}`)} accessibilityRole="button" accessibilityLabel="Your profile">
+              <Avatar name={me.display_name} avatarKey={me.avatar_key} size={38} />
+            </Pressable>
+          </View>
+        }
+      />
       <FlatList
         data={posts.data ?? []}
         keyExtractor={(p) => String(p.id)}
-        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + 24, gap: space.md }}
+        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + 24, gap: 24 }}
         refreshControl={<RefreshControl refreshing={posts.loading} onRefresh={() => { posts.refetch(); stories.refetch(); }} tintColor={t.accent} />}
         ListHeaderComponent={
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: 14, paddingBottom: space.sm }}>
@@ -74,29 +87,9 @@ export default function Feed() {
           </ScrollView>
         }
         ListEmptyComponent={posts.loading ? undefined : <Empty art="feed" title="Nothing here yet" body="Share a photo with your people to start the feed." />}
-        renderItem={({ item: p }) => (
-          <View style={{ marginHorizontal: space.lg, backgroundColor: t.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, overflow: 'hidden' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}>
-              <Avatar name={p.author.display_name} avatarKey={p.author.avatar_key} size={38} />
-              <View style={{ flex: 1 }}>
-                <Text style={[type.h2, { color: t.text }]}>{p.author.display_name}</Text>
-                <Text style={[type.tiny, { color: t.textDim }]}>{ago(p.created_at)}{p.visibility === 'private' ? ' · only me' : ''}</Text>
-              </View>
-            </View>
-            {p.media_keys[0] ? <RemoteImage imageKey={p.media_keys[0]} ratio={1} style={{ width: '100%' }} /> : null}
-            <View style={{ flexDirection: 'row', gap: 18, padding: 12, alignItems: 'center' }}>
-              <Pressable onPress={() => like(p)} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }} accessibilityLabel="Like">
-                <Ionicons name={p.liked_by_me ? 'heart' : 'heart-outline'} size={26} color={p.liked_by_me ? t.danger : t.text} />
-                <Text style={[type.small, { color: t.textDim }]}>{p.likes}</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push(`/post/${p.id}`)} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }} accessibilityLabel="Comments">
-                <Ionicons name="chatbubble-outline" size={24} color={t.text} />
-                <Text style={[type.small, { color: t.textDim }]}>{p.comments}</Text>
-              </Pressable>
-            </View>
-            {p.caption ? <Text style={[type.body, { color: t.text, paddingHorizontal: 12, paddingBottom: 14 }]}>{p.caption}</Text> : null}
-          </View>
-        )}
+        renderItem={({ item: p }) => <PostCard post={p} onChange={(next) => change(p.id, next)} />}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.4}
       />
     </View>
   );

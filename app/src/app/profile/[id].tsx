@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Text, View } from 'react-native';
-import { Avatar } from '@/components/Avatar';
+import { Alert, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Avatar, RemoteImage } from '@/components/Avatar';
 import { ScreenFrame } from '@/components/ScreenFrame';
-import { Button, Card, Group, ListSkeleton, Row, SectionTitle } from '@/components/ui';
+import { Button, Card, Empty, Group, ListSkeleton, Row, SectionTitle } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
 import { type, useTheme } from '@/theme';
+import type { Post } from '@/types';
 
 type Profile = {
   user: { id: string; username: string; display_name: string; avatar_key: string | null; bio?: string; status?: string; status_emoji?: string };
@@ -23,6 +24,9 @@ export default function ProfileScreen() {
   const router = useRouter();
   const q = useQuery(() => api.get<Profile>(`/v1/users/${id}/profile`), [id]);
   const p = q.data;
+  const posts = useQuery(() => api.get<Post[]>(`/v1/users/${id}/posts`), [id]);
+  const { width } = useWindowDimensions();
+  const tile = (width - 32 - 4) / 3;
   const act = (fn: () => Promise<unknown>) => fn().then(q.refetch).catch((e) => Alert.alert('Could not do that', e instanceof Error ? e.message : 'Try again.'));
 
   const block = () =>
@@ -66,6 +70,26 @@ export default function ProfileScreen() {
               {p.friend_state === 'friends' || p.shared_circle ? <Button title="Message" icon="chatbubble" variant={p.friend_state === 'none' ? 'soft' : 'accent'} onPress={message} /> : null}
               {p.shared_circle ? <Button title="See on map" icon="location" variant="soft" onPress={() => router.push(`/member/${id}`)} /> : null}
             </View>
+          ) : null}
+          {p.me ? (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Edit profile" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push('/edit-profile')} />
+              <Button title="New post" variant="accent" size="md" style={{ flex: 1 }} onPress={() => router.push('/compose')} />
+            </View>
+          ) : null}
+          {posts.data?.length ? (
+            <>
+              <SectionTitle>Photos</SectionTitle>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2 }}>
+                {posts.data.map((x) => (
+                  <Pressable key={x.id} onPress={() => router.push(`/post/${x.id}`)} accessibilityLabel={x.caption || 'Photo'} style={{ width: tile, height: tile, backgroundColor: t.surfaceAlt, overflow: 'hidden', justifyContent: 'center' }}>
+                    {x.media_keys[0] ? <RemoteImage imageKey={x.media_keys[0]} ratio={1} style={{ width: tile }} /> : <Text numberOfLines={4} style={[type.small, { color: t.text, padding: 8 }]}>{x.caption}</Text>}
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : p.me && posts.data ? (
+            <Empty art="feed" title="No photos yet" body="Share your first one with your people." />
           ) : null}
           {p.shared_circles?.length ? (
             <>

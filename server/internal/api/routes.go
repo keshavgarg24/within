@@ -66,6 +66,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST "+v+"/posts", s.authed(s.createPost))
 	m.HandleFunc("GET "+v+"/feed", s.authed(s.feed))
 	m.HandleFunc("GET "+v+"/users/{id}/posts", s.authed(s.userPosts))
+	m.HandleFunc("GET "+v+"/posts/{pid}", s.authed(s.getPost))
 	m.HandleFunc("DELETE "+v+"/posts/{pid}", s.authed(s.deletePost))
 	m.HandleFunc("PUT "+v+"/posts/{pid}/like", s.authed(s.likePost))
 	m.HandleFunc("DELETE "+v+"/posts/{pid}/like", s.authed(s.likePost))
