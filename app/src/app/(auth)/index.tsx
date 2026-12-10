@@ -7,13 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Emblem } from '@/components/brand/Emblem';
 import { GoogleButton } from '@/components/GoogleButton';
 import { friendly } from '@/lib/api';
-import { googleEnabled, googleIdToken } from '@/lib/google';
+import { googleIdToken, useGoogleEnabled } from '@/lib/google';
 import { useAuth } from '@/store/auth';
 import { useFlag } from '@/store/flags';
 import { useSeason } from '@/store/season';
 import { SPLASH } from '@/theme';
 
 export default function Welcome() {
+  const google_ready = useGoogleEnabled();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const signInWithGoogle = useAuth((s) => s.signInWithGoogle);
@@ -51,7 +52,7 @@ export default function Welcome() {
       <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: insets.bottom + 18, paddingHorizontal: 24 }}>
         <Animated.View entering={FadeIn.delay(200).duration(500)} style={{ gap: 12 }}>
           {notice || err ? <Text style={{ color: '#ffe3e8', textAlign: 'center', fontWeight: '600' }}>{err ?? notice}</Text> : null}
-          {googleEnabled && googleFlag ? <GoogleButton onPress={google} loading={busy} /> : null}
+          {google_ready && googleFlag ? <GoogleButton onPress={google} loading={busy} /> : null}
           <Pressable onPress={() => router.push('/sign-up')} accessibilityRole="button" style={({ pressed }) => ({ height: 54, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.9 : 1 })}>
             <Text style={{ color: SPLASH, fontSize: 16, fontWeight: '700' }}>Create account</Text>
           </Pressable>

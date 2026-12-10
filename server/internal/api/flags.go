@@ -176,7 +176,11 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		season = s.activeSeason(r.Context(), time.Now())
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"flags": flags, "season": season, "config": s.appConfig(r.Context()), "server_time": time.Now().UTC()})
+	cfg := s.appConfig(r.Context())
+	if s.GoogleWebClientID != "" {
+		cfg["google_web_client_id"] = s.GoogleWebClientID
+	}
+	writeJSON(w, 200, map[string]any{"flags": flags, "season": season, "config": cfg, "server_time": time.Now().UTC()})
 	return nil
 }
 

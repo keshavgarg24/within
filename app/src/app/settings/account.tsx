@@ -5,7 +5,7 @@ import { ScreenFrame } from '@/components/ScreenFrame';
 import { Banner, Button, Card, Group, ListSkeleton, Row, SectionTitle, TextField } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
-import { googleEnabled, googleIdToken } from '@/lib/google';
+import { googleIdToken, useGoogleEnabled } from '@/lib/google';
 import { ago } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { type, useTheme } from '@/theme';
@@ -14,6 +14,7 @@ import type { SessionInfo } from '@/types';
 type Panel = null | 'verify' | 'email' | 'password' | 'delete';
 
 export default function Account() {
+  const google_ready = useGoogleEnabled();
   const t = useTheme();
   const router = useRouter();
   const me = useAuth((s) => s.me)!;
@@ -76,7 +77,7 @@ export default function Account() {
         <Row icon="mail" title={me.email ?? 'No email'} subtitle={me.email_verified ? 'Verified' : 'Not verified'} onPress={me.email_verified ? undefined : () => { setPanel('verify'); sendCode(); }} />
         <Row icon="swap-horizontal" title="Change email" onPress={() => setPanel('email')} />
         <Row icon="key" title={me.has_password ? 'Change password' : 'Set a password'} onPress={() => setPanel('password')} />
-        {googleEnabled ? <Row icon="logo-google" title="Google" subtitle={me.google_linked ? 'Linked. You can sign in with it' : 'Link to sign in faster'} right={<Button title={me.google_linked ? 'Unlink' : 'Link'} size="sm" variant="soft" onPress={me.google_linked ? unlink : link} />} /> : null}
+        {google_ready ? <Row icon="logo-google" title="Google" subtitle={me.google_linked ? 'Linked. You can sign in with it' : 'Link to sign in faster'} right={<Button title={me.google_linked ? 'Unlink' : 'Link'} size="sm" variant="soft" onPress={me.google_linked ? unlink : link} />} /> : null}
       </Group>
 
       {panel === 'verify' ? (

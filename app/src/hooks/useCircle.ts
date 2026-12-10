@@ -10,11 +10,11 @@ import { useQuery } from './useQuery';
 /** The selected circle with its members (live positions merged in) and saved places. */
 export function useCircle() {
   const circleId = useUi((s) => s.circleId);
-  const circles = useQuery(() => api.get<Circle[]>('/v1/circles'), []);
+  const circles = useQuery(() => api.get<Circle[]>('/v1/circles'), [], 'circles');
   const circle = circles.data?.find((c) => c.id === circleId) ?? circles.data?.[0];
   const id = circle?.id;
-  const members = useQuery(() => (id ? api.get<Member[]>(`/v1/circles/${id}/members`) : Promise.resolve([] as Member[])), [id]);
-  const places = useQuery(() => (id ? api.get<Place[]>(`/v1/circles/${id}/places`) : Promise.resolve([] as Place[])), [id]);
+  const members = useQuery(() => (id ? api.get<Member[]>(`/v1/circles/${id}/members`) : Promise.resolve([] as Member[])), [id], id ? `members-${id}` : undefined);
+  const places = useQuery(() => (id ? api.get<Place[]>(`/v1/circles/${id}/places`) : Promise.resolve([] as Place[])), [id], id ? `places-${id}` : undefined);
   const positions = useLive((s) => s.positions);
   const online = useLive((s) => s.online);
 

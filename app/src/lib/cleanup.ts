@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { clearMediaCache } from './api';
+import { clearCache } from './cache';
 import { stopChats } from './chat/store';
 import { clearPrivacy } from './privacy/store';
 import { clearLocks } from './chat/lock';
@@ -21,6 +22,7 @@ export async function wipeLocalSession() {
   await googleSignOut();
   updateWidget({ circle: '', people: [] });
   clearMediaCache();
+  clearCache();
   await clearPrivacy();
   await clearSaved();
   await clearLocks();

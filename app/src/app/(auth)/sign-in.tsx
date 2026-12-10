@@ -5,11 +5,12 @@ import { AuthShell } from '@/components/auth/AuthShell';
 import { GoogleButton } from '@/components/GoogleButton';
 import { Button, TextField } from '@/components/ui';
 import { friendly } from '@/lib/api';
-import { googleEnabled, googleIdToken } from '@/lib/google';
+import { googleIdToken, useGoogleEnabled } from '@/lib/google';
 import { useAuth } from '@/store/auth';
 import { type, useTheme } from '@/theme';
 
 export default function SignIn() {
+  const google_ready = useGoogleEnabled();
   const t = useTheme();
   const router = useRouter();
   const { signIn, signInWithGoogle, notice } = useAuth();
@@ -45,7 +46,7 @@ export default function SignIn() {
       </Pressable>
       {err || notice ? <Text style={[type.small, { color: t.danger }]}>{err ?? notice}</Text> : null}
       <Button title="Sign in" variant="accent" onPress={submit} loading={busy === 'email'} disabled={!email || !password} />
-      {googleEnabled ? <GoogleButton onPress={google} loading={busy === 'google'} /> : null}
+      {google_ready ? <GoogleButton onPress={google} loading={busy === 'google'} /> : null}
       <Pressable onPress={() => router.replace('/sign-up')} style={{ alignItems: 'center', padding: 10 }}>
         <Text style={{ color: t.textDim }}>
           New here? <Text style={{ color: t.accent, fontWeight: '800' }}>Create an account</Text>

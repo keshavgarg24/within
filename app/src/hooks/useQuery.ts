@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readCache, writeCache } from '@/lib/cache';
 
 /** Small fetch-state helper: loads on mount / when deps change, exposes refetch for pull-to-refresh and live updates. */
-export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [data, setData] = useState<T | undefined>();
+export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey?: string) {
+  // with a cache key the last answer shows at once (and when there is no network)
+  const [data, setData] = useState<T | undefined>(() => (cacheKey ? readCache<T>(cacheKey) : undefined));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  const keyRef = useRef(cacheKey);
+  keyRef.current = cacheKey;
 
   const run = useCallback(async () => {
     try {
@@ -15,6 +19,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = []) {
       if (alive.current) {
         setData(v);
         setError(null);
+        if (keyRef.current) writeCache(keyRef.current, v);
       }
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'Something went wrong');
@@ -26,6 +31,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   useEffect(() => {
     alive.current = true;
     setLoading(true);
+    if (cacheKey) setData(readCache<T>(cacheKey));
     run();
     return () => {
       alive.current = false;

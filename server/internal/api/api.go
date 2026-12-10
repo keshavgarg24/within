@@ -38,6 +38,8 @@ type Server struct {
 	Places *places.Client
 	// Calls reaches the media server; nil switches calling off.
 	Calls CallEngine
+	// GoogleWebClientID is handed to the Android app at run time, so adding it needs no new build.
+	GoogleWebClientID string
 	// GIF holds the GIPHY keys; with none set, GIF search is off.
 	GIF GIFKeys
 

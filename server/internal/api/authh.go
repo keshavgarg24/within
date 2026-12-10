@@ -50,6 +50,7 @@ type authResp struct {
 	RefreshToken string  `json:"refresh_token"`
 	ExpiresIn    int     `json:"expires_in"`
 	User         userDTO `json:"user"`
+	Created      bool    `json:"created,omitempty"` // a brand-new account: the app asks for their name
 }
 
 // clientIP returns the caller's address. Behind exactly one trusted proxy (CloudFront) the rightmost
@@ -79,7 +80,7 @@ func (s *Server) newSession(r *http.Request, u userDTO, device string) (authResp
 	if err != nil {
 		return authResp{}, err
 	}
-	return authResp{AccessToken: access, RefreshToken: refresh, ExpiresIn: int(accessTTL.Seconds()), User: u}, nil
+	return authResp{AccessToken: access, RefreshToken: refresh, ExpiresIn: int(accessTTL.Seconds()), User: u}, nil // Created is set by the caller
 }
 
 func clip(s string, n int) string {

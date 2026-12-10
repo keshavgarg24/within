@@ -153,7 +153,8 @@ export function Session() {
 
     // new accounts go through onboarding first, which asks for permissions at the right moment
     isOnboarded(me.id).then((done) => {
-      if (!done) router.replace('/onboarding' as never);
+      if (useAuth.getState().needsName) router.replace('/your-name' as never);
+      else if (!done) router.replace('/onboarding' as never);
       else registerForPush().then(() => reportDeviceState()).catch(() => {});
     });
     useSettings.getState().load();

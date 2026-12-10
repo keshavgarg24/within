@@ -1,9 +1,11 @@
 import '@/lib/tracking'; // registers the background location and geofence tasks at startup
 import '@/lib/push'; // registers the silent-push task at startup
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -33,6 +35,12 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
+    SystemUI.setBackgroundColorAsync(t.bg).catch(() => {});
+  }, [t.bg]);
+  const base = t.scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.text, border: t.border, primary: t.accent } };
+
+  useEffect(() => {
     Promise.all([useBrand.getState().restore(), useSeason.getState().restore()]).then(() => useFlags.getState().loadPublic());
     bootstrap();
   }, [bootstrap]);
@@ -45,7 +53,8 @@ export default function RootLayout() {
         <KeyboardProvider>
         <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
         {status !== 'loading' ? (
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
+          <ThemeProvider value={navTheme}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: Platform.OS === 'android' ? 'slide_from_right' : 'default', animationDuration: 260 }}>
             <Stack.Protected guard={inApp}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="member/[id]" />
@@ -71,6 +80,7 @@ export default function RootLayout() {
               <Stack.Screen name="contacts" />
               <Stack.Screen name="share-links" />
               <Stack.Screen name="meetup" />
+              <Stack.Screen name="your-name" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
               <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
               <Stack.Screen name="join" options={{ presentation: 'modal' }} />
               <Stack.Screen name="place" options={{ presentation: 'modal' }} />
@@ -88,6 +98,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" />
             </Stack.Protected>
           </Stack>
+          </ThemeProvider>
         ) : null}
         {inApp ? <Session /> : null}
         <OfflineBanner />

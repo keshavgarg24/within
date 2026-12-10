@@ -24,7 +24,7 @@ const LABELS: Record<string, [IconName, string]> = {
 
 export default function Notifications() {
   const router = useRouter();
-  const q = useQuery(() => api.get<{ items: Notif[]; unread: number }>('/v1/notifications'), []);
+  const q = useQuery(() => api.get<{ items: Notif[]; unread: number }>('/v1/notifications'), [], 'notifications');
   useEffect(() => {
     if (q.data?.unread) {
       api.post('/v1/notifications/read', {}).then(() => useUi.getState().setUnread(0)).catch(() => {});

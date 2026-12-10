@@ -1,4 +1,6 @@
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { useFlags } from '@/store/flags';
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { googleIosClientId?: string; googleWebClientId?: string };
 
@@ -17,16 +19,21 @@ try {
   native = null;
 }
 
-/** True once client IDs are configured and the native module is part of this build. */
-export const googleEnabled = !!native && !!(extra.googleIosClientId || extra.googleWebClientId);
+/** The Web client ID: built in, or sent by the server so Android can gain Google sign-in without a new build. */
+const webClientId = () => extra.googleWebClientId || useFlags.getState().config.google_web_client_id || undefined;
+
+/** iOS signs in with its own client ID; Android cannot get a verifiable token without the Web one. */
+const ready = (web: string | undefined) => !!native && (Platform.OS === 'ios' ? !!extra.googleIosClientId : !!web);
+
+export const useGoogleEnabled = () => ready(useFlags((s) => extra.googleWebClientId || s.config.google_web_client_id));
 
 let configured = false;
 
 /** Opens the Google account chooser and returns an ID token the server verifies. Returns null when cancelled. */
 export async function googleIdToken(): Promise<string | null> {
-  if (!native || !googleEnabled) throw new Error('Google sign-in is not set up in this build.');
+  if (!native || !ready(webClientId())) throw new Error('Google sign-in is not set up in this build.');
   if (!configured) {
-    native.configure({ iosClientId: extra.googleIosClientId, webClientId: extra.googleWebClientId, scopes: ['email', 'profile'] });
+    native.configure({ iosClientId: extra.googleIosClientId, webClientId: webClientId(), scopes: ['email', 'profile'] });
     configured = true;
   }
   await native.hasPlayServices();
