@@ -17,7 +17,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextInputPro
       <Text style={[type.small, { color: t.textDim, marginLeft: 4 }]}>{label}</Text>
       <View
         style={{
-          height: props.multiline ? undefined : 54,
+          height: props.multiline ? undefined : 50,
           minHeight: 54,
           borderRadius: radius.md,
           borderWidth: 1.5,
@@ -60,7 +60,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextInputPro
 export function SearchField({ value, onChangeText, placeholder = 'Search', onSubmit, autoFocus }: { value: string; onChangeText(v: string): void; placeholder?: string; onSubmit?(): void; autoFocus?: boolean }) {
   const t = useTheme();
   return (
-    <View style={{ height: 48, borderRadius: 24, backgroundColor: t.surfaceAlt, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8 }}>
+    <View style={{ height: 44, borderRadius: 12, backgroundColor: t.surfaceAlt, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8 }}>
       <Ionicons name="search" size={18} color={t.textDim} />
       <TextInput
         value={value}

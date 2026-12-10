@@ -33,7 +33,7 @@ export default function Driving() {
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <CircleHeader circles={circles} circle={circle} />
       <ScrollView
-        style={{ marginTop: insets.top + 64 }}
+        style={{ marginTop: insets.top + 60 }}
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: TAB_BAR_SPACE }}
         refreshControl={<RefreshControl refreshing={report.loading} onRefresh={report.refetch} tintColor={t.accent} />}
       >
@@ -42,7 +42,14 @@ export default function Driving() {
             <Chip key={w} label={weekLabel(w)} selected={back === w} onPress={() => setBack(w)} />
           ))}
         </ScrollView>
-        <Text style={[type.title, { color: t.text, textAlign: 'center', marginVertical: 6 }]}>Weekly Driving Report</Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {([['Drives', String(sum((m) => m.week, 'drives'))], ['Distance', `${Math.round(sum((m) => m.week, 'distance_m') / 1000)} km`], ['Top speed', `${Math.round((top?.week.max_speed ?? 0) * 3.6)} km/h`]] as const).map(([label, value]) => (
+            <Card key={label} style={{ flex: 1, gap: 4, padding: 14 }}>
+              <Text style={[type.tiny, { color: t.textDim }]}>{label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[type.h1, { color: t.text }]}>{value}</Text>
+            </Card>
+          ))}
+        </View>
         {report.error ? <Text style={[type.small, { color: t.danger, textAlign: 'center' }]}>{report.error}</Text> : null}
 
         <Card style={{ gap: 14 }}>
@@ -51,27 +58,13 @@ export default function Driving() {
           ))}
         </Card>
 
-        <View style={{ flexDirection: 'row', gap: 14 }}>
-          <Card style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {top && top.week.max_speed > 0 ? <Avatar name={person(top.user_id)?.display_name ?? '?'} avatarKey={person(top.user_id)?.avatar_key} size={44} /> : null}
-            <View>
-              <Text style={[type.small, { color: t.textDim }]}>Top speed</Text>
-              <Text style={[type.h2, { color: t.text }]}>{Math.round((top?.week.max_speed ?? 0) * 3.6)} km/h</Text>
-            </View>
-          </Card>
-          <Card style={{ flex: 1, gap: 6 }}>
-            <Text style={[type.small, { color: t.textDim }]}>Drives <Text style={{ color: t.text, fontWeight: '800' }}>{sum((m) => m.week, 'drives')}</Text></Text>
-            <Text style={[type.small, { color: t.textDim }]}>Total km <Text style={{ color: t.text, fontWeight: '800' }}>{Math.round(sum((m) => m.week, 'distance_m') / 1000)}</Text></Text>
-          </Card>
-        </View>
-
         {!circle ? <Empty art="drive" title="No space yet" body="Create a space to see driving reports." /> : null}
         {rows.map((r) => {
           const u = person(r.user_id);
           const risky = r.week.speeding + r.week.phone_use + r.week.rapid_accel + r.week.hard_brake;
           return (
-            <Card key={r.user_id} onPress={() => router.push(`/member/${r.user_id}`)} style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-              <Avatar name={u?.display_name ?? '?'} avatarKey={u?.avatar_key} size={62} />
+            <Card key={r.user_id} onPress={() => router.push(`/member/${r.user_id}`)} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14 }}>
+              <Avatar name={u?.display_name ?? '?'} avatarKey={u?.avatar_key} size={46} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={[type.h2, { color: t.text }]}>{u?.display_name ?? 'Someone'}</Text>
                 <Text style={[type.body, { color: t.textDim }]}>{r.week.drives} drives · {(r.week.distance_m / 1000).toFixed(1)} km</Text>

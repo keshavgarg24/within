@@ -19,10 +19,10 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
       }}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 16, height: 42, borderRadius: 16, backgroundColor: selected ? t.primary : t.primarySoft }}
+      style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, height: 36, borderRadius: 10, backgroundColor: selected ? t.primary : t.primarySoft }}
     >
       {icon ? <Ionicons name={icon} size={17} color={selected ? t.onPrimary : t.text} /> : null}
-      {label ? <Text style={{ color: selected ? t.onPrimary : t.text, fontWeight: '700', fontSize: 14 }}>{label}</Text> : null}
+      {label ? <Text style={{ color: selected ? t.onPrimary : t.text, fontWeight: '600', fontSize: 13 }}>{label}</Text> : null}
     </Pressable>
   );
 }

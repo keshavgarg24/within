@@ -67,11 +67,11 @@ export function useTheme(): Palette {
 }
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 12, md: 18, lg: 28, pill: 999 } as const;
+export const radius = { sm: 10, md: 14, lg: 18, pill: 999 } as const;
 export const type = {
-  title: { fontSize: 30, fontWeight: '800' as const, letterSpacing: -0.6 },
-  h1: { fontSize: 23, fontWeight: '800' as const, letterSpacing: -0.4 },
-  h2: { fontSize: 18, fontWeight: '700' as const, letterSpacing: -0.2 },
+  title: { fontSize: 28, fontWeight: '700' as const, letterSpacing: -0.5 },
+  h1: { fontSize: 21, fontWeight: '700' as const, letterSpacing: -0.3 },
+  h2: { fontSize: 16, fontWeight: '600' as const, letterSpacing: -0.1 },
   body: { fontSize: 16, fontWeight: '400' as const },
   small: { fontSize: 14, fontWeight: '500' as const },
   tiny: { fontSize: 12, fontWeight: '600' as const },

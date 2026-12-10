@@ -1,5 +1,6 @@
-import BottomSheet, { BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { ComponentRef, ReactNode, forwardRef } from 'react';
+import { View } from 'react-native';
 import { SharedValue } from 'react-native-reanimated';
 import { shadow, useTheme } from '@/theme';
 
@@ -14,34 +15,33 @@ export const MapSheet = forwardRef<
   {
     snapPoints?: (string | number)[];
     index?: number;
-    bottomInset?: number;
+    /** Space the content leaves at the bottom for whatever floats there (tab bar, action bar). */
+    contentInset?: number;
     header?: ReactNode;
     children: ReactNode;
     position?: SharedValue<number>;
     onIndex?(i: number): void;
   }
->(function MapSheet({ snapPoints = ['17%', '46%', '90%'], index = 1, bottomInset = 0, header, children, position, onIndex }, ref) {
+>(function MapSheet({ snapPoints = ['20%', '50%', '90%'], index = 1, contentInset = 0, header, children, position, onIndex }, ref) {
   const t = useTheme();
   return (
     <BottomSheet
       ref={ref}
       index={index}
       snapPoints={snapPoints}
-      bottomInset={bottomInset}
       animatedPosition={position}
       onChange={onIndex}
       enablePanDownToClose={false}
       enableDynamicSizing={false}
       overDragResistanceFactor={4}
-      backgroundStyle={[{ backgroundColor: t.bg, borderTopLeftRadius: 34, borderTopRightRadius: 34 }, shadow]}
-      handleIndicatorStyle={{ backgroundColor: t.border, width: 42, height: 5 }}
+      backgroundStyle={[{ backgroundColor: t.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 }, shadow]}
+      handleIndicatorStyle={{ backgroundColor: t.border, width: 36, height: 4 }}
     >
-      <BottomSheetView style={{ flex: 1 }}>
-        {header}
-        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottomInset + 60, gap: 14 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          {children}
-        </BottomSheetScrollView>
-      </BottomSheetView>
+      {/* one scroll view that fills the sheet, with the header stuck to its top: nothing can be cut off */}
+      <BottomSheetScrollView stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: contentInset + 32 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={{ backgroundColor: t.bg }}>{header}</View>
+        <View style={{ paddingHorizontal: 16, gap: 12 }}>{children}</View>
+      </BottomSheetScrollView>
     </BottomSheet>
   );
 });

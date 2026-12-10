@@ -113,25 +113,25 @@ export default function Circles() {
       <CircleHeader circles={circles} circle={circle} />
 
       {circle ? (
-        <View style={{ position: 'absolute', right: 14, top: insets.top + 68 }}>
-          <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Space chat" style={{ width: 52, height: 52, borderRadius: 20 }}>
-            <Ionicons name="chatbubble-ellipses-outline" size={24} color={t.text} />
+        <View style={{ position: 'absolute', right: 14, top: insets.top + 60 }}>
+          <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Space chat" style={{ width: 46, height: 46, borderRadius: 14 }}>
+            <Ionicons name="chatbubble-ellipses-outline" size={21} color={t.text} />
           </Glass>
         </View>
       ) : null}
 
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 14, right: 14, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: 14 }, floating]}>
-        <SosButton />
+        <SosButton size={60} />
         <View style={{ gap: 10 }}>
-          <Glass onPress={recentre} label="Show my location" style={{ width: 52, height: 52, borderRadius: 20 }}>
-            <Ionicons name="locate" size={24} color={t.text} />
+          <Glass onPress={recentre} label="Show my location" style={{ width: 46, height: 46, borderRadius: 14 }}>
+            <Ionicons name="locate" size={21} color={t.text} />
           </Glass>
-          <Glass onPress={() => setLayers(true)} label="Map type and details" style={{ width: 52, height: 52, borderRadius: 20 }}>
-            <Ionicons name="layers-outline" size={24} color={t.text} />
+          <Glass onPress={() => setLayers(true)} label="Map type and details" style={{ width: 46, height: 46, borderRadius: 14 }}>
+            <Ionicons name="layers-outline" size={21} color={t.text} />
           </Glass>
           {circle ? (
-            <Glass onPress={() => router.push({ pathname: '/place', params: { circle: circle.id } } as never)} label="Add a place" style={{ width: 52, height: 52, borderRadius: 20 }}>
-              <Ionicons name="add" size={28} color={t.text} />
+            <Glass onPress={() => router.push({ pathname: '/place', params: { circle: circle.id } } as never)} label="Add a place" style={{ width: 46, height: 46, borderRadius: 14 }}>
+              <Ionicons name="add" size={24} color={t.text} />
             </Glass>
           ) : null}
         </View>
@@ -140,26 +140,24 @@ export default function Circles() {
       <MapSheet
         ref={sheet}
         position={position}
-        bottomInset={inset}
+        snapPoints={[inset + 138, '52%', '90%']}
+        contentInset={inset}
         header={
-          <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 12 }}>
-            <Text numberOfLines={1} style={[type.title, { color: t.text }]}>
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 10 }}>
+            <Text numberOfLines={1} style={[type.h1, { color: t.text, paddingHorizontal: 4 }]}>
               {circle ? `${circle.emoji ? circle.emoji + ' ' : ''}${circle.name}` : 'Welcome'}
             </Text>
             {circle ? (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {SECTIONS.map(([id, icon, label]) => (
-                  <Pressable
-                    key={id}
-                    onPress={() => setSection(id)}
-                    accessibilityRole="tab"
-                    accessibilityLabel={label}
-                    accessibilityState={{ selected: section === id }}
-                    style={{ flex: section === id ? 2.2 : 1, height: 48, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: section === id ? t.primary : t.surface }}
-                  >
-                    <Ionicons name={icon} size={22} color={section === id ? t.onPrimary : t.text} />
-                  </Pressable>
-                ))}
+              <View style={{ flexDirection: 'row', backgroundColor: t.surface, borderRadius: 14, padding: 4 }}>
+                {SECTIONS.map(([id, icon, label]) => {
+                  const on = section === id;
+                  return (
+                    <Pressable key={id} onPress={() => setSection(id)} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} style={{ flex: 1, height: 46, borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: on ? t.accentSoft : 'transparent' }}>
+                      <Ionicons name={icon} size={18} color={on ? t.accent : t.textDim} />
+                      <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: on ? '700' : '500', color: on ? t.accent : t.textDim }}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             ) : null}
           </View>

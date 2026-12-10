@@ -131,7 +131,7 @@ export default function MemberScreen() {
       <MapSheet
         snapPoints={['24%', '50%', '90%']}
         index={1}
-        bottomInset={insets.bottom + 64}
+        contentInset={insets.bottom + 72}
         header={
           <View style={{ paddingHorizontal: 22, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             {m ? <Avatar name={m.user.display_name} avatarKey={m.user.avatar_key} size={52} /> : null}

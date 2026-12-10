@@ -15,6 +15,7 @@ import { realtime } from '@/lib/realtime';
 import { endActivity } from '@/lib/system';
 import { currentPoint } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
+import { useFlag } from '@/store/flags';
 import { useToasts } from '@/store/toasts';
 import { TAB_BAR_SPACE, type, useTheme } from '@/theme';
 import type { Contact, Journey } from '@/types';
@@ -29,6 +30,8 @@ export default function Safety() {
   const contacts = useQuery(() => api.get<Contact[]>('/v1/me/emergency-contacts'), []);
   const journeys = useQuery(() => (circle ? api.get<Journey[]>(`/v1/circles/${circle.id}/journeys`) : Promise.resolve([] as Journey[])), [circle?.id]);
   const [bubbleKm, setBubbleKm] = useState(2);
+  const meetupsOn = useFlag('meetups');
+  const linksOn = useFlag('live_links');
   const mine = members.find((m) => m.user.id === me.id);
 
   useEffect(() => {
@@ -86,39 +89,20 @@ export default function Safety() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <CircleHeader circles={circles} circle={circle} />
-      <ScrollView style={{ marginTop: insets.top + 68 }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: TAB_BAR_SPACE + 20 }} showsVerticalScrollIndicator={false}>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <SosButton size={76} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[type.h1, { color: t.text }]}>Emergency</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Tap SOS to start a 10 second countdown. Your spaces get your location when it ends.</Text>
+      <ScrollView style={{ marginTop: insets.top + 60 }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: TAB_BAR_SPACE + 20 }} showsVerticalScrollIndicator={false}>
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}>
+          <SosButton size={58} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[type.h2, { color: t.text }]}>Emergency SOS</Text>
+            <Text style={[type.small, { color: t.textDim }]}>10 second countdown, then your spaces get your location.</Text>
           </View>
         </Card>
-
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Card onPress={checkIn} style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
-            <Ionicons name="checkmark-circle" size={30} color={t.success} />
-            <Text style={[type.h2, { color: t.text }]}>I'm safe</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Check in with {circle?.name ?? 'your space'}</Text>
-          </Card>
-          <Card onPress={() => router.push('/journey')} style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
-            <Ionicons name="navigate-circle" size={30} color={t.accent} />
-            <Text style={[type.h2, { color: t.text }]}>Walk me home</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Share a journey or a safe walk</Text>
-          </Card>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Card onPress={() => router.push(`/meetup?circle=${circle?.id ?? ''}`)} style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
-            <Ionicons name="flag" size={28} color={t.warning} />
-            <Text style={[type.h2, { color: t.text }]}>Meet up</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Everyone's travel time to a place</Text>
-          </Card>
-          <Card onPress={() => router.push('/share-links')} style={{ flex: 1, gap: 8, alignItems: 'flex-start' }}>
-            <Ionicons name="link" size={28} color={t.accent} />
-            <Text style={[type.h2, { color: t.text }]}>Live link</Text>
-            <Text style={[type.small, { color: t.textDim }]}>Let anyone follow you for a while</Text>
-          </Card>
-        </View>
+        <Group>
+          <Row icon="checkmark-circle" tint={t.success} title="I'm safe" subtitle={`Check in with ${circle?.name ?? 'your space'}`} onPress={checkIn} />
+          <Row icon="walk" title="Walk me home" subtitle="Share a journey or a safe walk" onPress={() => router.push('/journey')} />
+          {meetupsOn ? <Row icon="flag" tint={t.warning} title="Meet up" subtitle="Everyone's travel time to one place" onPress={() => router.push(`/meetup?circle=${circle?.id ?? ''}`)} /> : null}
+          {linksOn ? <Row icon="link" title="Live link" subtitle="Let anyone follow you for a while" onPress={() => router.push('/share-links')} /> : null}
+        </Group>
 
         {journeys.data?.length ? <SectionTitle>On the way</SectionTitle> : null}
         {journeys.data?.map((j) => (
