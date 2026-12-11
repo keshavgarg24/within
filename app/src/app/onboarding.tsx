@@ -27,28 +27,35 @@ export default function Onboarding() {
   const s = STEPS[i]!;
 
   const finish = async (toCircle: boolean) => {
+    if (busy) return;
+    setBusy(true);
     await markOnboarded(me.id);
     router.dismissAll();
-    if (toCircle) router.push('/join');
+    // iOS locks up if a screen is presented while another is still leaving: let this one go first
+    if (toCircle) setTimeout(() => router.push('/join'), 700);
+    setTimeout(() => setBusy(false), 800);
   };
+  // a permission box that never answers must not leave the buttons dead
+  const within = <T,>(p: Promise<T>, ms = 20_000) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
   const next = async () => {
+    if (busy) return;
+    if (i === STEPS.length - 1) return finish(true);
     setBusy(true);
     try {
       if (i === 1) {
-        await requestTracking();
-        await startTracking().catch(() => {});
+        await within(requestTracking()).catch(() => {});
+        await within(startTracking()).catch(() => {});
       }
       if (i === 2) {
-        await registerForPush();
-        await reportDeviceState();
+        await within(registerForPush()).catch(() => {});
+        await within(reportDeviceState()).catch(() => {});
       }
     } finally {
       setBusy(false);
     }
-    if (i === STEPS.length - 1) return finish(true);
-    setI(i + 1);
+    setI((n) => Math.min(n + 1, STEPS.length - 1));
   };
-  const skip = () => (i === STEPS.length - 1 ? finish(false) : setI(i + 1));
+  const skip = () => (i === STEPS.length - 1 ? finish(false) : setI((n) => n + 1));
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20, paddingHorizontal: 24 }}>

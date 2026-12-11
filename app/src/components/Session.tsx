@@ -1,7 +1,7 @@
 import * as AppIntents from 'expo-app-intents';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
@@ -12,6 +12,7 @@ import { previewText, roomTitle } from '@/lib/chat/text';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
 import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
+import { askToKeepRunning } from '@/lib/keepRunning';
 import { isOnboarded } from '@/lib/onboarding';
 import { realtime } from '@/lib/realtime';
 import { endActivity, provisionSiri, publishPeople, registerActivities, updateWidget } from '@/lib/system';
@@ -28,6 +29,7 @@ import type { Circle, Member, Point } from '@/types';
 /** Everything that runs while signed in: live socket, banners, push, location, widgets and Siri. */
 export function Session() {
   const me = useAuth((s) => s.me);
+  const welcomed = useRef(false); // the welcome screens open once, however many times this effect runs
 
   useEffect(() => {
     if (!me) return;
@@ -154,12 +156,19 @@ export function Session() {
     // new accounts go through onboarding first, which asks for permissions at the right moment
     isOnboarded(me.id).then((done) => {
       if (useAuth.getState().needsName) router.replace('/your-name' as never);
-      else if (!done) router.replace('/onboarding' as never);
+      else if (!done && !welcomed.current) {
+        welcomed.current = true;
+        router.replace('/onboarding' as never);
+      }
       else registerForPush().then(() => reportDeviceState()).catch(() => {});
     });
     useSettings.getState().load();
     provisionSiri();
-    startTracking().then(() => reportDeviceState()).catch(() => {});
+    startTracking().then((state) => {
+      // once, after location is allowed: ask the phone not to put the app to sleep
+      if (state === 'granted') setTimeout(() => void askToKeepRunning(), 4000);
+      return reportDeviceState();
+    }).catch(() => {});
     refreshSystem(me.id);
     const app = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;

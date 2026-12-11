@@ -94,6 +94,9 @@ func (a *APNs) Send(ctx context.Context, deviceToken string, n Notification) err
 		}
 		aps["alert"] = alert
 		aps["mutable-content"] = 1
+		if n.Data["type"] == "msg" {
+			aps["content-available"] = 1 // lets the app fetch the message and tell the sender it arrived, even when closed
+		}
 		if n.Sound != "none" {
 			if n.Sound == "" {
 				aps["sound"] = "default"

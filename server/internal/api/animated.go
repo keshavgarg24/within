@@ -86,3 +86,65 @@ func (s *Server) animatedStickers(w http.ResponseWriter, r *http.Request) error 
 	writeJSON(w, 200, out)
 	return nil
 }
+
+// OpenMoji's extra pictures (beyond the Unicode emoji): hundreds of everyday objects, signs and small scenes, CC BY-SA 4.0.
+// Company logos are left out.
+var openmojiIndex = "https://cdn.jsdelivr.net/gh/hfg-gmuend/openmoji@15.1.0/data/openmoji.json"
+
+func fetchOpenMojiExtras(ctx context.Context) ([]animatedGroup, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, openmojiIndex, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, &httpErr{503, "the sticker list is not available"}
+	}
+	var all []struct {
+		Hexcode    string `json:"hexcode"`
+		Annotation string `json:"annotation"`
+		Group      string `json:"group"`
+		Subgroups  string `json:"subgroups"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 6<<20)).Decode(&all); err != nil {
+		return nil, err
+	}
+	var out []animatedGroup
+	for _, e := range all {
+		if e.Group != "extras-openmoji" || e.Subgroups == "brand" || !regexp.MustCompile(`^[0-9A-F]{4,6}$`).MatchString(e.Hexcode) {
+			continue
+		}
+		name := strings.ReplaceAll(strings.Title(strings.ReplaceAll(e.Subgroups, "-", " ")), "Ui Element", "Symbols")
+		at := slices.IndexFunc(out, func(g animatedGroup) bool { return g.Name == name })
+		if at < 0 {
+			out, at = append(out, animatedGroup{Name: name}), len(out)
+		}
+		out[at].Items = append(out[at].Items, animatedItem{ID: strings.ToLower(e.Hexcode), Tags: clip(strings.ToLower(e.Annotation), 80)})
+	}
+	return out, nil
+}
+
+func (s *Server) openmojiExtras(w http.ResponseWriter, r *http.Request) error {
+	var out []animatedGroup
+	if !s.cacheGet("omx", &out) {
+		fresh, err := fetchOpenMojiExtras(r.Context())
+		if err != nil || len(fresh) == 0 {
+			if !s.cacheGet("omx:old", &out) {
+				return &httpErr{503, "the sticker list is not available just now"}
+			}
+		} else {
+			out = fresh
+			s.cacheSet("omx", out, 7*24*time.Hour)
+			s.cacheSet("omx:old", out, 90*24*time.Hour)
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	writeJSON(w, 200, out)
+	return nil
+}

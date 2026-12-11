@@ -33,7 +33,7 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
     <MapView
       ref={map}
       style={StyleSheet.absoluteFill}
-      mapType={mapType === 'satellite' ? 'hybrid' : 'standard'}
+      mapType={mapType === 'satellite' ? 'satellite' : mapType === 'hybrid' ? 'hybrid' : 'standard'}
       userInterfaceStyle={mapType === 'street' || preview ? 'light' : t.scheme}
       initialRegion={coords?.length ? undefined : pin ? { latitude: pin.lat, longitude: pin.lng, latitudeDelta: 0.008, longitudeDelta: 0.008 } : { latitude: 22.6, longitude: 79, latitudeDelta: 28, longitudeDelta: 28 }}
       onMapReady={fitRoute}

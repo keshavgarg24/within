@@ -4,6 +4,7 @@ import { Alert, Linking, Platform, Text, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Banner, Button, Card, Group, Row, SectionTitle } from '@/components/ui';
+import { askToKeepRunning } from '@/lib/keepRunning';
 import { useAuth } from '@/store/auth';
 import { useFlag } from '@/store/flags';
 import { useSettings } from '@/store/settings';
@@ -49,6 +50,7 @@ export default function Settings() {
       </Group>
       <SectionTitle>Phone</SectionTitle>
       <Group>
+        {Platform.OS === 'android' ? <Row icon="battery-charging" title="Keep Within running" subtitle="So location sharing is not stopped to save battery" onPress={() => void askToKeepRunning(true)} /> : null}
         <Row icon="location" title="Location permission" subtitle='Choose "Always" and "Precise"' onPress={() => Linking.openSettings()} />
         <Row icon="resize" title="Units" subtitle={units === 'metric' ? 'Kilometres' : 'Miles'} onPress={() => useSettings.getState().patch({ units: units === 'metric' ? 'imperial' : 'metric' }).catch(() => {})} />
         {Platform.OS === 'ios' ? <Row icon="mic" title="Siri" subtitle='Try "Hey Siri, check in with Within"' onPress={() => Linking.openSettings()} /> : null}

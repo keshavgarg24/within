@@ -1,10 +1,12 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Banner, Button, Card, Chip, Segmented, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { nameIdeas } from '@/lib/circleNames';
+import { parseCopied } from '@/lib/invite';
 import { useAuth } from '@/store/auth';
 import { useUi } from '@/store/ui';
 import { type, useTheme } from '@/theme';
@@ -17,10 +19,19 @@ export default function CreateOrJoin() {
   const [mode, setMode] = useState<'join' | 'create'>('join');
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Circle['kind']>('family');
-  const [code, setCode] = useState('');
+  const params = useLocalSearchParams<{ code?: string }>();
+  const [code, setCode] = useState((params.code ?? '').toUpperCase());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  // an invite copied by the invite page before the app was installed
+  useEffect(() => {
+    if (code) return;
+    Clipboard.hasStringAsync().then((has) => (has ? Clipboard.getStringAsync() : '')).then((text) => {
+      const copied = text ? parseCopied(text) : null;
+      if (copied?.kind === 'space') setCode(copied.code);
+    }).catch(() => {});
+  }, []);
   const ideas = useMemo(() => nameIdeas(kind, me.display_name.split(' ').slice(-1)[0]), [kind, me.display_name]);
 
   const run = async (path: string, body: unknown) => {

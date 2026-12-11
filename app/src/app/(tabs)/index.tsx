@@ -12,6 +12,9 @@ import type { MapHandle, MapPerson } from '@/components/map/types';
 import { MapSheet, type MapSheetHandle } from '@/components/MapSheet';
 import { MapTypeSheet } from '@/components/MapTypeSheet';
 import { MemberRow } from '@/components/MemberRow';
+import { PinnedCard } from '@/components/PinnedCard';
+import { distance } from '@/lib/geo';
+import { defaultPinned, usePinned } from '@/store/pinned';
 import { SosButton } from '@/components/SosButton';
 import { Banner, Button, Card, ListSkeleton, type IconName } from '@/components/ui';
 import { useCircle } from '@/hooks/useCircle';
@@ -54,6 +57,17 @@ export default function Circles() {
     trackingPermission().then(setPerm);
   }, []);
 
+  // who the screen follows: the person's own pick, else the other person, else whoever is furthest away
+  const chosen = usePinned((s) => (circle ? s.byCircle[circle.id] : undefined));
+  const located = members.filter((m) => m.location);
+  const fallback = defaultPinned(
+    located.find((m) => m.user.id === me.id)?.location ? { id: me.id, ...located.find((m) => m.user.id === me.id)!.location! } : undefined,
+    located.filter((m) => m.user.id !== me.id).map((m) => ({ id: m.user.id, lat: m.location!.lat, lng: m.location!.lng })),
+    distance,
+  );
+  const pinnedId = chosen && located.some((m) => m.user.id === chosen) ? chosen : fallback;
+  const pinnedMember = members.find((m) => m.user.id === pinnedId);
+
   const people = useMemo<MapPerson[]>(
     () =>
       members.flatMap((m) => {
@@ -71,19 +85,27 @@ export default function Circles() {
           bubble: m.bubble && m.user.id !== me.id ? m.bubble.radius : undefined,
           caption: stayed > 10 * 60_000 ? `here for ${duration(stayed)}` : undefined,
           captionIcon: m.place?.icon,
-          selected: m.user.id === me.id,
+          selected: m.user.id === me.id && m.user.id !== pinnedId,
+          pinned: m.user.id === pinnedId,
+          accuracy: l.accuracy,
+          stale: Date.now() - new Date(l.ts).getTime() > 20 * 60_000,
         }];
       }),
-    [members, me.id],
+    [members, me.id, pinnedId],
   );
 
-  // Frame everyone once per circle, as soon as positions arrive.
+  // Frame the followed person together with me, once per space and whenever the choice changes.
   const framed = useRef('');
   useEffect(() => {
-    if (!circle || framed.current === circle.id || people.length === 0) return;
-    framed.current = circle.id;
-    setTimeout(() => map.current?.fit(people), 300);
-  }, [circle?.id, people]);
+    const key = `${circle?.id}:${pinnedId}`;
+    if (!circle || framed.current === key || people.length === 0) return;
+    framed.current = key;
+    const view = people.filter((p) => p.pinned || p.id === me.id);
+    setTimeout(() => map.current?.fit(view.length ? view : people), 300);
+  }, [circle?.id, pinnedId, people.length > 0]);
+  useEffect(() => {
+    void usePinned.getState().load();
+  }, []);
 
   const recentre = async () => {
     const mine = useLive.getState().positions[me.id] ?? (await currentPoint());
@@ -111,6 +133,9 @@ export default function Circles() {
         onPressPerson={(id) => router.push(`/member/${id}`)}
       />
       <CircleHeader circles={circles} circle={circle} />
+      {pinnedMember && pinnedMember.user.id !== me.id && pinnedMember.location ? (
+        <PinnedCard m={pinnedMember} from={located.find((x) => x.user.id === me.id)?.location} top={insets.top + z(64)} onOpen={() => router.push(`/member/${pinnedMember.user.id}`)} onFocus={() => map.current?.focus(pinnedMember.location!)} />
+      ) : null}
 
       {circle ? (
         <View style={{ position: 'absolute', right: 14, top: insets.top + z(60) }}>

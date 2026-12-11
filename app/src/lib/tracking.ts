@@ -30,8 +30,12 @@ const OPTIONS: Record<Mode, Location.LocationTaskOptions> = {
   watched: { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 3, timeInterval: 1_500 },
 };
 
+// Android refuses to restart the location service while the app is closed, so a mode change would silently fail and
+// leave the phone on rough, slow updates. It therefore runs one precise profile all the time. iPhone can change.
+const ANDROID: Location.LocationTaskOptions = { accuracy: Location.Accuracy.High, distanceInterval: 15, timeInterval: 12_000 };
+
 const options = (m: Mode): Location.LocationTaskOptions => ({
-  ...OPTIONS[m],
+  ...(Platform.OS === 'android' ? ANDROID : OPTIONS[m]),
   pausesUpdatesAutomatically: false,
   showsBackgroundLocationIndicator: false,
   activityType: m === 'driving' ? Location.ActivityType.AutomotiveNavigation : Location.ActivityType.Other,
@@ -64,6 +68,7 @@ async function setMode(next: Mode) {
   if (next === mode) return;
   mode = next;
   setSensors(Date.now() - lastMovingAt < 3 * 60_000); // a drive includes its stops
+  if (Platform.OS === 'android') return; // the one profile already covers every mode
   if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
     await Location.startLocationUpdatesAsync(LOCATION_TASK, options(next)).catch(() => {});
   }

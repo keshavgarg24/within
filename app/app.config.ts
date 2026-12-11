@@ -22,14 +22,17 @@ const config: ExpoConfig = {
   name: 'Within',
   slug: 'within',
   scheme: 'within',
-  version: '0.5.0',
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic', // follows the phone's light/dark setting
   ios: {
     bundleIdentifier: 'com.keshavgarg.within',
+    buildNumber: '100',
     appleTeamId: 'WZJ85J7B92',
     supportsTablet: false,
+    // https://within.keshavgarg.com/join/CODE and /g/CODE open the app itself
+    associatedDomains: ['applinks:within.keshavgarg.com'],
     // opaque light, dark and tinted artwork, so every surface (including notifications) shows the real icon
     icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     entitlements: {
@@ -56,6 +59,10 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.consumer.within',
+    versionCode: 100,
+    intentFilters: [
+      { action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: 'within.keshavgarg.com', pathPrefix: '/join' }, { scheme: 'https', host: 'within.keshavgarg.com', pathPrefix: '/g' }], category: ['BROWSABLE', 'DEFAULT'] },
+    ],
     // Firebase config enables push on Android; the build works without it (no push).
     ...(existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {}),
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', monochromeImage: './assets/monochrome-icon.png', backgroundColor: SPLASH },
@@ -86,7 +93,7 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-image',
     'expo-font',
-    ['expo-splash-screen', { image: './assets/splash-icon.png', resizeMode: 'contain', backgroundColor: SPLASH, imageWidth: 8 }],
+    ['expo-splash-screen', { backgroundColor: SPLASH }],
     ['expo-location', { isIosBackgroundLocationEnabled: true, isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
     ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png' }],
     ['expo-local-authentication', { faceIDPermission: 'Within can ask for Face ID before opening, to keep your family\'s locations private.' }],

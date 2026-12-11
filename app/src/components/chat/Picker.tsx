@@ -13,11 +13,13 @@ import { allEmoji, GROUPS } from '@/lib/emoji/data';
 import { emojiId, emojiImage, fromId, PROVIDERS } from '@/lib/emoji/providers';
 import { loadSaved, type SavedSticker, setStyle, stickerKey, toggleSticker, usedSticker, useSaved } from '@/lib/emoji/saved';
 import { search } from '@/lib/emoji/search';
+import { listFromCache } from '@/lib/chat/listCache';
 import { useToasts } from '@/store/toasts';
 import { EmojiPane } from './picker/EmojiPane';
 import { StickerArt } from './StickerArt';
 
 const EMOJI_PACK = 'emoji';
+const EXTRAS_PACK = 'extras';
 
 function SavedImage({ mediaKey, size }: { mediaKey: string; size: number }) {
   const uri = useLocalMedia(mediaKey, undefined, '.webp');
@@ -27,7 +29,6 @@ function SavedImage({ mediaKey, size }: { mediaKey: string; size: number }) {
 type Gif = { id: string; url: string; preview: string; w: number; h: number };
 const gifCache = new Map<string, Gif[]>(); // for as long as the app is open
 type Animated = { name: string; items: { id: string; tags: string }[] };
-let animatedCache: Animated[] | null = null;
 // one tap for what people look for most
 const MOODS = ['Love', 'Haha', 'Good morning', 'Good night', 'Happy birthday', 'Miss you', 'Yes', 'No', 'Thank you', 'Sorry', 'Party', 'Hug', 'Angry', 'Sad', 'Wow', 'Bye'];
 
@@ -42,7 +43,9 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
   const [mine, setMine] = useState<string[]>([]);
   const [gifs, setGifs] = useState<Gif[]>([]);
   const [gifNote, setGifNote] = useState('');
-  const [animated, setAnimated] = useState<Animated[]>(animatedCache ?? []);
+  const [animated, setAnimated] = useState<Animated[]>([]);
+  const [extras, setExtras] = useState<Animated[]>([]);
+  const [extraGroup, setExtraGroup] = useState(0);
   // GIFs and GIPHY stickers share the search box and the list
   const remote = tab === 'gif' ? 'gifs' : tab === 'stickers' && pack === GIPHY_PACK ? 'stickers' : null;
 
@@ -58,21 +61,23 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
     const term = q.trim().toLowerCase();
     if (term.length === 1) return;
     const id = `${remote}:${term}`;
-    const hit = gifCache.get(id);
     setGifNote('');
+    const hit = gifCache.get(id);
     if (hit) return setGifs(hit);
     setGifs([]);
+    // a search that was made before opens at once from the phone's database; GIPHY is asked only when it is old
     const timer = setTimeout(() => {
-      api.get<Gif[]>(`/v1/gifs?kind=${remote}&q=${encodeURIComponent(term)}`).then((list) => {
+      listFromCache<Gif[]>(`gif:${id}`, term ? 24 * 3600_000 : 3600_000, () => api.get<Gif[]>(`/v1/gifs?kind=${remote}&q=${encodeURIComponent(term)}`), (list) => {
         gifCache.set(id, list);
         setGifs(list);
       }).catch((e) => setGifNote(e.message));
-    }, term ? 700 : 0);
+    }, term && !gifCache.has(id) ? 600 : 0);
     return () => clearTimeout(timer);
   }, [remote, q]);
   useEffect(() => {
-    if (tab !== 'stickers' || pack !== ANIMATED_PACK || animatedCache) return;
-    api.get<Animated[]>('/v1/stickers/animated').then((list) => setAnimated((animatedCache = list))).catch(() => {});
+    if (tab !== 'stickers' || (pack !== ANIMATED_PACK && pack !== EXTRAS_PACK)) return;
+    const path = pack === ANIMATED_PACK ? 'animated' : 'extras';
+    listFromCache<Animated[]>(`stickers:${path}`, 7 * 24 * 3600_000, () => api.get<Animated[]>(`/v1/stickers/${path}`), (list) => (pack === ANIMATED_PACK ? setAnimated(list) : setExtras(list))).catch(() => {});
   }, [tab, pack]);
 
   const moving = useMemo(() => {
@@ -137,7 +142,7 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
   return (
     <View style={{ height, backgroundColor: t.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 8 }}>
-        {tab !== 'stickers' || pack === GIPHY_PACK || pack === ANIMATED_PACK || pack === EMOJI_PACK ? (
+        {tab !== 'stickers' || pack === GIPHY_PACK || pack === ANIMATED_PACK || pack === EMOJI_PACK || pack === EXTRAS_PACK ? (
           <TextInput value={q} onChangeText={setQ} placeholder={remote === 'gifs' ? 'Search GIPHY' : remote ? 'Search GIPHY stickers' : tab === 'stickers' ? 'Search animated' : 'Search emoji'} placeholderTextColor={t.textDim} style={{ flex: 1, height: 36, borderRadius: 10, paddingHorizontal: 12, backgroundColor: t.bg, color: t.text }} />
         ) : (
           <View style={{ flex: 1 }} />
@@ -206,6 +211,26 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
             )}
           />
         ) : null}
+        {tab === 'stickers' && pack === EXTRAS_PACK ? (
+          <View style={{ flex: 1 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 10, paddingVertical: 6 }}>
+              {extras.map((g, i) => (
+                <Pressable key={g.name} onPress={() => setExtraGroup(i)} style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: extraGroup === i ? t.primary : t.bg }}>
+                  <Text style={{ color: extraGroup === i ? t.onPrimary : t.textDim, fontSize: 12, fontWeight: '700' }}>{g.name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <FlashList
+              key={`extras-${extraGroup}`}
+              data={(q.trim() ? extras.flatMap((g) => g.items).filter((x) => x.tags.includes(q.trim().toLowerCase())) : extras[extraGroup]?.items) ?? []}
+              numColumns={5}
+              keyboardShouldPersistTaps="always"
+              keyExtractor={(x) => x.id}
+              ListFooterComponent={<Text style={{ color: t.textDim, fontSize: 11, textAlign: 'center', padding: 8 }}>OpenMoji extras, CC BY-SA 4.0</Text>}
+              renderItem={({ item }) => cell({ kind: 'sticker', body: item.tags, meta: { sticker: { pack: 'omx', id: item.id } } }, 52, item.tags)}
+            />
+          </View>
+        ) : null}
         {tab === 'stickers' && pack === GIPHY_PACK ? (
           gifNote ? (
             <Text style={{ color: t.textDim, textAlign: 'center', padding: 24 }}>{gifNote}</Text>
@@ -225,7 +250,7 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
             />
           )
         ) : null}
-        {tab === 'stickers' && ![ANIMATED_PACK, GIPHY_PACK, EMOJI_PACK, 'fav', 'recent'].includes(pack) ? (
+        {tab === 'stickers' && ![ANIMATED_PACK, GIPHY_PACK, EMOJI_PACK, EXTRAS_PACK, 'fav', 'recent'].includes(pack) ? (
           <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: 6, gap: 6 }}>
             {pack === 'mine' ? (
               <>
@@ -271,7 +296,7 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
 
       {tab === 'stickers' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4, paddingHorizontal: 10, paddingVertical: 4 }}>
-          {[['recent', '🕘'], ['fav', '⭐'], [EMOJI_PACK, '😀 Emoji art'], [GIPHY_PACK, '🔥 Trending'], ...PACKS.map((p) => [p.id, `${p.icon} ${p.name}`]), [ANIMATED_PACK, '✨ Animated'], ['mine', '📌 Mine']].map(([id, label]) => (
+          {[['recent', '🕘'], ['fav', '⭐'], [EMOJI_PACK, '😀 Emoji art'], [GIPHY_PACK, '🔥 Trending'], [ANIMATED_PACK, '✨ Animated'], [EXTRAS_PACK, '🎨 Extras'], ...PACKS.map((p) => [p.id, `${p.icon} ${p.name}`]), ['mine', '📌 Mine']].map(([id, label]) => (
             <Pressable key={id} onPress={() => { setPack(id!); setQ(''); }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: pack === id ? t.primarySoft : 'transparent' }}>
               <Text style={{ color: t.text, fontSize: 13 }}>{label}</Text>
             </Pressable>

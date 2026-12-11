@@ -507,3 +507,29 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) roomMembersOfCircle(ctx context.Context, cid uuid.UUID) ([]uuid.UUID, error) {
 	return s.circleMates(ctx, cid, uuid.Nil)
 }
+
+// previewCircle says what an invite code leads to, so the person can decide before anything is shared.
+func (s *Server) previewCircle(w http.ResponseWriter, r *http.Request) error {
+	me := userID(r)
+	if !s.allow("join:"+me.String(), 30, time.Hour) {
+		return tooMany()
+	}
+	var out struct {
+		Name     string `json:"name"`
+		Emoji    string `json:"emoji"`
+		Members  int    `json:"members"`
+		Owner    string `json:"owner"`
+		Approval bool   `json:"approval"`
+		Joined   bool   `json:"joined"`
+	}
+	var expires *time.Time
+	err := s.DB.QueryRow(r.Context(), `SELECT c.name, c.emoji, c.join_approval, c.invite_expires_at, u.display_name,
+		(SELECT count(*) FROM circle_members WHERE circle_id=c.id), EXISTS(SELECT 1 FROM circle_members WHERE circle_id=c.id AND user_id=$2)
+		FROM circles c JOIN users u ON u.id=c.owner_id WHERE c.invite_code=$1`, strings.ToUpper(strings.TrimSpace(r.PathValue("code"))), me).
+		Scan(&out.Name, &out.Emoji, &out.Approval, &expires, &out.Owner, &out.Members, &out.Joined)
+	if err != nil || (expires != nil && expires.Before(time.Now())) {
+		return &httpErr{404, "invalid invite code"}
+	}
+	writeJSON(w, 200, out)
+	return nil
+}

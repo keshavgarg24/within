@@ -188,10 +188,16 @@ func (s *Server) googleAuth(w http.ResponseWriter, r *http.Request) error {
 		err = tx.QueryRow(r.Context(), `SELECT `+cols+` FROM users WHERE email=$1 FOR UPDATE`, gc.Email).
 			Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.Bio, &u.Status, &u.AvatarKey)
 		if err == nil {
-			if _, err := tx.Exec(r.Context(), `UPDATE users SET google_sub=$2, email_verified=true, password_hash='!' WHERE id=$1`, u.ID, gc.Sub); err != nil {
+			// An address nobody ever proved may have been set up by a stranger, so linking Google to it removes their
+			// password and sessions. An account whose address was already confirmed belongs to its owner: it keeps both.
+			var proved bool
+			if err := tx.QueryRow(r.Context(), `SELECT email_verified FROM users WHERE id=$1`, u.ID).Scan(&proved); err != nil {
 				return err
 			}
-			rows, err := tx.Query(r.Context(), `UPDATE sessions SET revoked=true WHERE user_id=$1 AND NOT revoked RETURNING id`, u.ID)
+			if _, err := tx.Exec(r.Context(), `UPDATE users SET google_sub=$2, email_verified=true, password_hash=CASE WHEN $3 THEN password_hash ELSE '!' END WHERE id=$1`, u.ID, gc.Sub, proved); err != nil {
+				return err
+			}
+			rows, err := tx.Query(r.Context(), `UPDATE sessions SET revoked=true WHERE user_id=$1 AND NOT revoked AND NOT $2 RETURNING id`, u.ID, proved)
 			if err != nil {
 				return err
 			}

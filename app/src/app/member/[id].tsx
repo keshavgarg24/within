@@ -20,6 +20,8 @@ import { sendDraft } from '@/lib/chat/store';
 import { api } from '@/lib/api';
 import { duration, since } from '@/lib/format';
 import { directions, distance, roughEta } from '@/lib/geo';
+import { usePinned } from '@/store/pinned';
+import { PersonAlerts } from '@/components/PersonAlerts';
 import { weekStart } from '@/lib/week';
 import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
@@ -60,7 +62,9 @@ export default function MemberScreen() {
   );
   const week = driving.data?.find((d) => d.user_id === id);
 
+  const [personSheet, setPersonSheet] = useState(false);
   const l = m?.location;
+  const pinnedHere = usePinned((s) => (circle ? s.byCircle[circle.id] === id : false));
   const people = useMemo<MapPerson[]>(
     () =>
       m && l
@@ -184,6 +188,8 @@ export default function MemberScreen() {
 
       {!isMe && m ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 10 }} contentContainerStyle={{ paddingHorizontal: 14, gap: 10 }}>
+          {circle && !isMe && l ? action(pinnedHere ? 'pin' : 'pin-outline', pinnedHere ? 'Pinned' : 'Pin', () => usePinned.getState().pin(circle.id, pinnedHere ? null : id)) : null}
+          {!isMe ? action('notifications-outline', 'Alerts', () => setPersonSheet(true)) : null}
           {l ? action('navigate', away !== null ? duration(roughEta(away) * 1000) : 'Directions', () => directions(l.lat, l.lng, m.user.display_name)) : null}
           {m.user.phone ? action('call-outline', 'Call', () => Linking.openURL(`tel:${m.user.phone!.replace(/[^+\d]/g, '')}`)) : null}
           {action('chatbubble-outline', 'Text', () => text())}
@@ -192,6 +198,7 @@ export default function MemberScreen() {
         </ScrollView>
       ) : null}
       <MapTypeSheet visible={layers} onClose={() => setLayers(false)} />
+      <PersonAlerts id={id} name={m?.user.display_name ?? 'this person'} visible={personSheet} onClose={() => setPersonSheet(false)} />
     </View>
   );
 }

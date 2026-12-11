@@ -6,10 +6,11 @@ import { type, useTheme } from '@/theme';
 import type { MapType } from './map/types';
 import { Toggle } from './ui';
 
-const TYPES: [MapType, string, 'contrast' | 'map' | 'earth', string][] = [
-  ['auto', 'Auto', 'contrast', '#5B6470'],
+const TYPES: [MapType, string, 'map' | 'earth' | 'layers' | 'triangle', string][] = [
   ['street', 'Street', 'map', '#6FA8DC'],
+  ['hybrid', 'Hybrid', 'layers', '#3C6E8F'],
   ['satellite', 'Satellite', 'earth', '#2F5D43'],
+  ['terrain', 'Terrain', 'triangle', '#9C8466'],
 ];
 
 export function MapTypeSheet({ visible, onClose }: { visible: boolean; onClose(): void }) {
@@ -27,13 +28,13 @@ export function MapTypeSheet({ visible, onClose }: { visible: boolean; onClose()
             <Ionicons name="close" size={28} color={t.text} />
           </Pressable>
         </View>
-        <View style={{ flexDirection: 'row', gap: 14 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
           {TYPES.map(([id, label, icon, color]) => (
             <Pressable key={id} onPress={() => setMapType(id)} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
-              <View style={{ width: '100%', aspectRatio: 1, borderRadius: 20, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: mapType === id ? t.accent : 'transparent' }}>
-                <Ionicons name={icon} size={36} color="#fff" />
+              <View style={{ width: '100%', aspectRatio: 1, borderRadius: 20, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: mapType === id || (mapType === 'auto' && id === 'street') ? t.accent : 'transparent' }}>
+                <Ionicons name={icon} size={30} color="#fff" />
               </View>
-              <Text style={[type.small, { color: mapType === id ? t.accent : t.text, fontWeight: mapType === id ? '800' : '500' }]}>{label}</Text>
+              <Text style={[type.small, { color: (mapType === id || (mapType === 'auto' && id === 'street')) ? t.accent : t.text, fontWeight: mapType === id ? '800' : '500' }]}>{label}</Text>
             </Pressable>
           ))}
         </View>

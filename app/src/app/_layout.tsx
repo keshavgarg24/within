@@ -1,3 +1,5 @@
+import { UploadBar } from '@/components/UploadBar';
+import { InviteHandler } from '@/components/InviteHandler';
 import '@/lib/crashGuard';
 import { CrashScreen } from '@/components/CrashScreen';
 import '@/lib/tracking'; // registers the background location and geofence tasks at startup
@@ -116,10 +118,12 @@ export default function RootLayout() {
           </ThemeProvider>
         ) : null}
         {inApp ? <Session /> : null}
+        {inApp ? <InviteHandler /> : null}
         <OfflineBanner />
         {inApp ? <CallBar /> : null}
         <RemoteBanner />
         <UpdateGate />
+        <UploadBar />
         <Toasts />
         <AppLock />
         {!splashDone ? <AnimatedSplash ready={status !== 'loading'} onDone={() => setSplashDone(true)} /> : null}

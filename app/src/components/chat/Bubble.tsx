@@ -13,6 +13,7 @@ import { emojiImage } from '@/lib/emoji/providers';
 import { bigEmojiCount, callText, clockTime, gifUrl, systemText, type Tick } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
+import { themeOf } from '@/lib/chat/look';
 import { useTheme, z } from '@/theme';
 import { StickerArt } from './StickerArt';
 import { VoiceBubble } from './VoiceNote';
@@ -178,8 +179,10 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
   const t = useTheme();
   const dark = t.scheme === 'dark';
   const mine = m.sender_id === me;
-  const background = mine ? (dark ? '#5C2B40' : '#FADDE8') : dark ? '#1F1F26' : '#FFFFFF';
-  const color = dark ? '#F4F2F7' : '#17141B';
+  const theme = themeOf(room.mine.look.theme);
+  const [mineBg, mineText] = dark ? theme.dark : theme.light;
+  const background = mine ? mineBg : dark ? '#1F1F26' : '#FFFFFF';
+  const color = mine ? mineText : dark ? '#F4F2F7' : '#17141B';
   const dim = dark ? '#B9ADB5' : '#7C6E76';
 
   if (m.kind === 'system') {

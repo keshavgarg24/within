@@ -57,7 +57,7 @@ export default function SignUp() {
       const address = email.trim().toLowerCase();
       const signup = await signUp({ email: address, password, username: username.trim().toLowerCase(), display_name: name.trim() });
       if (signup) router.push({ pathname: '/code' as never, params: { email: address, signup } });
-      else router.replace('/onboarding' as never);
+      // otherwise the account is open: the app moves on to the welcome screens by itself
     });
   const google = () =>
     run('google', async () => {

@@ -1,4 +1,4 @@
-export type MapType = 'auto' | 'street' | 'satellite';
+export type MapType = 'auto' | 'street' | 'satellite' | 'hybrid' | 'terrain';
 export type LatLng = { lat: number; lng: number };
 
 export type MapPerson = LatLng & {
@@ -11,6 +11,12 @@ export type MapPerson = LatLng & {
   captionIcon?: string;
   bubble?: number; // radius in metres when only an area is shared
   selected?: boolean;
+  /** metres of doubt around the dot */
+  accuracy?: number;
+  /** the last position is old: shown faded */
+  stale?: boolean;
+  /** the person the landing page is following */
+  pinned?: boolean;
 };
 
 export type MapPlace = LatLng & { id: string; name: string; icon: string; radius: number };

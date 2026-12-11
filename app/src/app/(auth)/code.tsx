@@ -14,8 +14,7 @@ export default function Code() {
         action={signup ? 'Create account' : 'Sign in'}
         submit={async (code) => {
           if (!signup) return signInWithCode(email, code);
-          await verifySignup(signup, code);
-          router.replace('/onboarding' as never);
+          await verifySignup(signup, code); // the app moves on to the welcome screens by itself
         }}
         resend={() => (signup ? resendSignup(signup) : requestCode(email))}
       />

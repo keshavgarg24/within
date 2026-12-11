@@ -76,7 +76,7 @@ export type RoomMember = {
   no_save?: boolean;
 };
 
-export type Look = { wallpaper?: string; folder?: string; nickname?: string };
+export type Look = { wallpaper?: string; folder?: string; nickname?: string; theme?: string };
 
 export type ChatRoom = {
   id: string;
