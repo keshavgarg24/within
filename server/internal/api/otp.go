@@ -200,8 +200,10 @@ func (s *Server) signInWithCode(w http.ResponseWriter, r *http.Request) error {
 		return bad("invalid email")
 	}
 	ctx := r.Context()
-	// the daily budget per address is what keeps a six-digit code out of reach of many machines guessing slowly
-	if !s.allow("codetry:"+s.clientIP(r), 30, 10*time.Minute) || !s.allow("codetryu:"+email, 10, 10*time.Minute) || !s.allow("codeday:"+email, 40, 24*time.Hour) {
+	// The tight limits count per caller, so a stranger cannot use up the owner's tries. The wide daily one per address
+	// is what still keeps a six-digit code out of reach of many machines guessing slowly.
+	ip := s.clientIP(r)
+	if !s.allow("codetry:"+ip, 30, 10*time.Minute) || !s.allow("codetryu:"+email+"|"+ip, 10, 10*time.Minute) || !s.allow("codeday:"+email+"|"+ip, 20, 24*time.Hour) || !s.allow("codedayall:"+email, 200, 24*time.Hour) {
 		return tooMany()
 	}
 	uid, _, err := s.consumeCode(ctx, email, "signin", in.Code)
