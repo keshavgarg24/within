@@ -1,4 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '@/lib/config';
+import { LinearGradient } from 'expo-linear-gradient';
+import { clearCustomWallpaper, setCustomWallpaper, themeOf, THEMES, WALLPAPERS } from '@/lib/chat/look';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { SecurityCode } from '@/components/chat/Security';
@@ -22,7 +25,6 @@ import { BIOMETRY } from '@/lib/biometry';
 
 const TIMERS: [string, number][] = [['Off', 0], ['24 hours', 86_400], ['7 days', 604_800], ['90 days', 7_776_000]];
 const SLOW: [string, number][] = [['Off', 0], ['10 seconds', 10], ['30 seconds', 30], ['1 minute', 60], ['5 minutes', 300], ['1 hour', 3600]];
-const WALLS = ['sand', 'sage', 'sky', 'rose', 'plain'];
 const ROLE_COLORS: [string, string][] = [['Rose', '#C2467A'], ['Blue', '#3E7BE0'], ['Green', '#2E8F6B'], ['Amber', '#B06A1B'], ['Violet', '#7A4FA3']];
 
 type Choice = { title: string; items: SheetItem[] } | null;
@@ -41,6 +43,20 @@ export default function ChatInfo() {
   const [role, setRole] = useState('');
   const [adding, setAdding] = useState(false);
   const [choice, setChoice] = useState<Choice>(null);
+  const [look, setLook] = useState<'theme' | 'wall' | null>(null);
+  const [wallVersion, setWallVersion] = useState(0);
+  const pickPhoto = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsEditing: true, aspect: [9, 16] });
+    const a = r.assets?.[0];
+    if (!a) return;
+    try {
+      await setCustomWallpaper(id, a.uri);
+      setWallVersion((n) => n + 1);
+      prefs({ look: { ...room.mine.look, wallpaper: 'custom' } });
+    } catch {
+      Alert.alert('Could not use that photo', 'Try another one.');
+    }
+  };
 
   if (!room) return <ScreenFrame title="Chat info">{null}</ScreenFrame>;
   const group = room.kind === 'group';
@@ -119,7 +135,8 @@ export default function ChatInfo() {
           const targets = Object.values(useChats.getState().rooms).filter((r) => r.id !== id && (label === 'All chats' || (label === 'All groups' ? r.kind !== 'dm' : r.kind === 'dm')));
           Alert.alert(`Change ${targets.length} chats?`, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Change', onPress: () => targets.forEach((r) => void setRoomPrefs(r.id, { locked: room.mine.locked, preview: room.mine.preview, mentions_only: room.mine.mentions_only, mute_minutes: room.mine.muted_until ? -1 : 0, look: { ...r.mine.look, secure: (room.mine.look as { secure?: boolean }).secure } as ChatRoom['mine']['look'] }).catch(() => {})) }]);
         } })) })} />
-        <Row icon="color-palette" title="Wallpaper" subtitle={room.mine.look.wallpaper ?? 'sand'} onPress={() => choose('Wallpaper', WALLS.map((w) => [w[0]!.toUpperCase() + w.slice(1), w]), room.mine.look.wallpaper ?? 'sand', (wallpaper) => prefs({ look: { ...room.mine.look, wallpaper } }))} />
+        <Row icon="color-palette" title="Chat theme" subtitle={themeOf(room.mine.look.theme).name} onPress={() => setLook('theme')} />
+        <Row icon="image" title="Wallpaper" subtitle={room.mine.look.wallpaper === 'custom' ? 'Your photo' : (WALLPAPERS[room.mine.look.wallpaper ?? 'sand']?.name ?? 'Sand')} onPress={() => setLook('wall')} />
         <Row icon="timer" title="Disappearing messages" subtitle={TIMERS.find((x) => x[1] === room.settings.disappear_seconds)?.[0] ?? 'On'} onPress={group && !canEdit ? undefined : () => choose('New messages disappear after', TIMERS, room.settings.disappear_seconds, (v) => patch({ disappear_seconds: v }))} />
         {other ? <Row icon="shield-checkmark" title="Privacy for this person" onPress={() => router.push(`/settings/chat-privacy?person=${other.id}`)} /> : null}
         <Row icon="star" title="Starred messages" onPress={() => router.push('/chat/folder?kind=starred')} />
@@ -212,6 +229,32 @@ export default function ChatInfo() {
           .catch((e) => Alert.alert('Could not add', e.message))}
       />
       <Sheet visible={!!choice} onClose={() => setChoice((c) => (c === choice ? null : c))} title={choice?.title} items={choice?.items} />
+      <Sheet visible={look === 'theme'} onClose={() => setLook(null)} title="Chat theme">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, padding: 18, justifyContent: 'center' }}>
+          {THEMES.map((th) => (
+            <Pressable key={th.id} onPress={() => { prefs({ look: { ...room.mine.look, theme: th.id } }); setLook(null); }} accessibilityLabel={th.name} style={{ alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: th.swatch, borderWidth: 3, borderColor: themeOf(room.mine.look.theme).id === th.id ? t.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                {themeOf(room.mine.look.theme).id === th.id ? <Ionicons name="checkmark" size={26} color="#fff" /> : null}
+              </View>
+              <Text style={{ color: t.text, fontSize: 12 }}>{th.name}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Sheet>
+      <Sheet visible={look === 'wall'} onClose={() => setLook(null)} title="Wallpaper">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, padding: 18, justifyContent: 'center' }}>
+          {Object.entries(WALLPAPERS).map(([key, w]) => (
+            <Pressable key={key} onPress={() => { prefs({ look: { ...room.mine.look, wallpaper: key } }); setLook(null); }} accessibilityLabel={w.name} style={{ alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 62, height: 88, borderRadius: 14, overflow: 'hidden', borderWidth: 3, borderColor: (room.mine.look.wallpaper ?? 'sand') === key ? t.accent : t.border }}>
+                {w.light.length > 1 ? <LinearGradient colors={w.light as [string, string]} style={{ flex: 1 }} /> : <View style={{ flex: 1, backgroundColor: w.light[0] }} />}
+              </View>
+              <Text style={{ color: t.text, fontSize: 12 }}>{w.name}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Row icon="images" title="Choose from your photos" onPress={() => { setLook(null); setTimeout(() => void pickPhoto(), 400); }} />
+        {room.mine.look.wallpaper === 'custom' ? <Row icon="trash-outline" title="Remove my photo" onPress={() => { clearCustomWallpaper(id); setWallVersion((n) => n + 1); prefs({ look: { ...room.mine.look, wallpaper: 'sand' } }); setLook(null); }} /> : null}
+      </Sheet>
     </ScreenFrame>
   );
 }

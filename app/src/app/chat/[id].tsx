@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Backdrop } from '@/components/chat/Backdrop';
 import { Bubble, type BubbleActions } from '@/components/chat/Bubble';
 import { ChatAvatar } from '@/components/chat/ChatAvatar';
 import { Composer } from '@/components/chat/Composer';
@@ -32,9 +33,6 @@ import { useUi } from '@/store/ui';
 import { useTheme } from '@/theme';
 
 const QUICK = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
-const WALLPAPERS: Record<string, [string, string]> = {
-  sand: ['#F1E9DF', '#17140F'], sage: ['#E3EDE4', '#101712'], sky: ['#E2ECF5', '#0E141B'], rose: ['#F6E7EC', '#1A1015'], plain: ['#F5F5F7', '#0B0B0E'],
-};
 
 export default function ChatRoomScreen() {
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
@@ -243,7 +241,7 @@ export default function ChatRoomScreen() {
       : room.members.map((m) => (m.id === me ? 'You' : m.name.split(' ')[0])).join(', ');
 
   const dark = t.scheme === 'dark';
-  const wallpaper = WALLPAPERS[room.mine.look.wallpaper ?? 'sand']?.[dark ? 1 : 0] ?? t.bg;
+  const wallpaperName = room.mine.look.wallpaper;
   const copyable = (m: ChatMessage) => !!m.body && !room.members.find((x) => x.id === m.sender_id)?.no_copy;
   const forwardable = (m: ChatMessage) => !m.view_once && m.kind !== 'call' && m.kind !== 'system' && !room.members.find((x) => x.id === m.sender_id)?.no_forward;
 
@@ -284,7 +282,8 @@ export default function ChatRoomScreen() {
   );
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: wallpaper }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.bg }}>
+      <Backdrop room={id} name={wallpaperName} version={useChats.getState().version[id] ?? 0} />
       <View style={{ paddingTop: insets.top, backgroundColor: t.surface, borderBottomWidth: 1, borderBottomColor: t.border }}>
         {selected.length ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 }}>
