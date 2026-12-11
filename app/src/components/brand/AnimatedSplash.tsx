@@ -16,7 +16,7 @@ import logo from './logo.json';
 // About one second in all: the word settles, "in" turns into the mark, and the app is there.
 const FADE_IN = 160;
 const HOLD_WORD = 90;
-const FLIP = 340;
+const FLIP = 380;
 const HOLD_LOGO = 220;
 const FADE_OUT = 190;
 
@@ -26,7 +26,7 @@ const FADE_OUT = 190;
  */
 export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): void }) {
   const { width: screen } = useWindowDimensions();
-  const width = Math.min(screen * 0.62, 340);
+  const width = Math.min(screen * 0.7, 380);
   const height = (width * VH) / VW;
   const season = useSeason((s) => s.active);
   const colors = useBrand((s) => s.colors);
@@ -59,7 +59,7 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): vo
   }, [played, ready]);
 
   const step = (output: number[]) => flip.interpolate({ inputRange: [0, 0.499, 0.5, 1], outputRange: output });
-  const turn = (output: string[]) => [{ perspective: 900 }, { rotateX: flip.interpolate({ inputRange: [0, 0.5, 1], outputRange: output }) }];
+  const turn = (_output: string[]) => [];
   // plain "in" is narrower than the bubble: start shifted right by half the difference and glide to centre
   const glide = flip.interpolate({ inputRange: [0, 1], outputRange: [((VX + VW - 3 - logo.inWidth) / 2) * (width / VW), 0] });
 
@@ -77,7 +77,7 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): vo
       <StatusBar style="light" />
       {picture > 0 ? <Image source={{ uri: brandImage('splash', picture) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" /> : null}
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel="within">
-        <Animated.View style={{ width, height, opacity: appear, transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
+        <Animated.View style={{ width, height, opacity: appear }}>
           {touch && isBehind(touch) ? <Animated.View style={[StyleSheet.absoluteFill, { opacity: flip }]}><FestivalTouch season={touch} width={width} /></Animated.View> : null}
           {uploaded > 0 ? (
             <Image source={{ uri: brandImage('logo', uploaded) }} style={{ width, height }} contentFit="contain" cachePolicy="disk" />

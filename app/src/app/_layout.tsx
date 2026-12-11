@@ -1,3 +1,4 @@
+import { UploadBar } from '@/components/UploadBar';
 import { InviteHandler } from '@/components/InviteHandler';
 import '@/lib/crashGuard';
 import { CrashScreen } from '@/components/CrashScreen';
@@ -122,6 +123,7 @@ export default function RootLayout() {
         {inApp ? <CallBar /> : null}
         <RemoteBanner />
         <UpdateGate />
+        <UploadBar />
         <Toasts />
         <AppLock />
         {!splashDone ? <AnimatedSplash ready={status !== 'loading'} onDone={() => setSplashDone(true)} /> : null}

@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeOutUp, SlideInUp, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, FadeOutUp, SlideInUp, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDecoy } from '@/lib/decoy';
 import { useToasts, type Toast } from '@/store/toasts';
@@ -39,7 +39,7 @@ function Banner({ toast }: { toast: Toast }) {
   const fg = danger ? '#fff' : t.text;
 
   return (
-    <Animated.View entering={SlideInUp.springify().damping(20).stiffness(190)} exiting={FadeOutUp.duration(180)}>
+    <Animated.View entering={SlideInUp.duration(260).easing(Easing.out(Easing.cubic))} exiting={FadeOutUp.duration(170)}>
       <GestureDetector gesture={swipe}>
         <Animated.View style={style}>
           <Pressable
@@ -49,14 +49,14 @@ function Banner({ toast }: { toast: Toast }) {
               dismiss(toast.id);
               if (toast.href) router.push(toast.href as never);
             }}
-            style={[{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 22, backgroundColor: danger ? '#C81E36' : t.scheme === 'dark' ? '#24242cfa' : '#fffffffa', borderWidth: danger ? 0 : 1, borderColor: t.border }, shadow]}
+            style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 11, borderRadius: 18, backgroundColor: danger ? '#C81E36' : t.scheme === 'dark' ? '#24242cfa' : '#fffffffa', borderWidth: danger ? 0 : 1, borderColor: t.border }, shadow]}
           >
-            <View style={{ width: z(38), height: z(38), borderRadius: 12, backgroundColor: danger ? '#ffffff2b' : t.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={(toast.icon as IconName) ?? 'notifications'} size={z(20)} color="#fff" />
+            <View style={{ width: z(32), height: z(32), borderRadius: 10, backgroundColor: danger ? '#ffffff2b' : t.primary, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={(toast.icon as IconName) ?? 'notifications'} size={z(17)} color="#fff" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ color: fg, fontSize: z(15.5), fontWeight: '700' }}>{toast.title}</Text>
-              {toast.body ? <Text numberOfLines={2} style={{ color: danger ? '#ffffffe0' : t.textDim, fontSize: z(14), marginTop: 1 }}>{toast.body}</Text> : null}
+              <Text numberOfLines={1} style={{ color: fg, fontSize: z(14.5), fontWeight: '700' }}>{toast.title}</Text>
+              {toast.body ? <Text numberOfLines={2} style={{ color: danger ? '#ffffffe0' : t.textDim, fontSize: z(13), marginTop: 0 }}>{toast.body}</Text> : null}
             </View>
             {toast.href ? <Ionicons name="chevron-forward" size={16} color={danger ? '#ffffffaa' : t.textDim} /> : null}
           </Pressable>

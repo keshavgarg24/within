@@ -93,7 +93,7 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-image',
     'expo-font',
-    ['expo-splash-screen', { image: './assets/splash-icon.png', resizeMode: 'contain', backgroundColor: SPLASH, imageWidth: 8 }],
+    ['expo-splash-screen', { backgroundColor: SPLASH }],
     ['expo-location', { isIosBackgroundLocationEnabled: true, isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
     ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png' }],
     ['expo-local-authentication', { faceIDPermission: 'Within can ask for Face ID before opening, to keep your family\'s locations private.' }],

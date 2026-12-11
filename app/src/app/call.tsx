@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -61,30 +62,53 @@ export default function CallScreen() {
     </View>
   );
 
+  const alone = call.mode === 'call' && room?.kind === 'dm';
+  const other = alone ? here.find((p) => p.id !== me) ?? speakers[0] : undefined;
+
   return (
-    <View style={{ flex: 1, backgroundColor: '#17101A', paddingTop: insets.top, paddingBottom: insets.bottom + 18 }}>
-      <Pressable onPress={() => router.back()} accessibilityLabel="Keep the call and go back" hitSlop={12} style={{ padding: 16 }}>
-        <Ionicons name="chevron-down" size={28} color="#fff" />
-      </Pressable>
-      <View style={{ alignItems: 'center', gap: 4 }}>
-        <Text style={{ color: '#fff', fontSize: 24, fontWeight: '700' }}>{room ? roomTitle(room, me) : MODE[call.mode]}</Text>
-        <Text style={{ color: '#ffffffaa', fontSize: 15 }}>{MODE[call.mode]} · {line}</Text>
-      </View>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16, gap: 22 }}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
-          {speakers.map((p) => tile(p, speakers.length > 4 ? 68 : 104))}
+    <View style={{ flex: 1, backgroundColor: '#2A0F1A' }}>
+      <LinearGradient colors={['#6e2540', '#3b1427', '#17101A']} locations={[0, 0.55, 1]} style={{ position: 'absolute', inset: 0 }} />
+      <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom + 18 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 4 }}>
+          <Pressable onPress={() => router.back()} accessibilityLabel="Keep the call and go back" hitSlop={12} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#ffffff1f', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="chevron-down" size={24} color="#fff" />
+          </Pressable>
+          <Text style={{ flex: 1, textAlign: 'center', color: '#ffffffb3', fontSize: 13, fontWeight: '600', marginRight: 40 }}>{MODE[call.mode]}</Text>
         </View>
-        {listeners.length ? (
+
+        {alone && other ? (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 }}>
+            <View style={{ padding: 8, borderRadius: 100, borderWidth: 4, borderColor: speaking.includes(other.id) ? '#43C28A' : '#ffffff22' }}>
+              <Avatar name={other.name} avatarKey={member(other.id)?.avatar_key} size={150} />
+            </View>
+            <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', letterSpacing: -0.4 }}>{room ? roomTitle(room, me) : other.name}</Text>
+            <Text style={{ color: status === 'reconnecting' ? '#F2B134' : '#ffffffb3', fontSize: 17, fontVariant: ['tabular-nums'] }}>{line}</Text>
+          </View>
+        ) : (
           <>
-            <Text style={{ color: '#ffffff88' }}>{listeners.length} listening</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>{listeners.map((p) => tile(p, 44))}</View>
+            <View style={{ alignItems: 'center', gap: 4, paddingTop: 10 }}>
+              <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>{room ? roomTitle(room, me) : MODE[call.mode]}</Text>
+              <Text style={{ color: status === 'reconnecting' ? '#F2B134' : '#ffffffb3', fontSize: 15, fontVariant: ['tabular-nums'] }}>{line}</Text>
+            </View>
+            <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16, gap: 22 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
+                {speakers.map((p) => tile(p, speakers.length > 4 ? 68 : 104))}
+              </View>
+              {listeners.length ? (
+                <>
+                  <Text style={{ color: '#ffffff88' }}>{listeners.length} listening</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>{listeners.map((p) => tile(p, 44))}</View>
+                </>
+              ) : null}
+            </ScrollView>
           </>
-        ) : null}
-      </ScrollView>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start' }}>
-        {canSpeak ? button(muted ? 'mic-off' : 'mic', muted ? 'Unmute' : 'Mute', () => setMuted(!muted), muted) : button('hand-left-outline', hand ? 'Lower hand' : 'Raise hand', () => raiseHand(!hand), hand)}
-        {button('volume-high', 'Speaker', () => setSpeaker(!speaker), speaker)}
-        {button('call', 'Leave', () => void hangUp(), false, '#E0394E')}
+        )}
+
+        <View style={{ marginHorizontal: 24, paddingVertical: 16, borderRadius: 34, backgroundColor: '#ffffff17', borderWidth: 1, borderColor: '#ffffff1f', flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start' }}>
+          {canSpeak ? button(muted ? 'mic-off' : 'mic', muted ? 'Unmute' : 'Mute', () => setMuted(!muted), muted) : button('hand-left-outline', hand ? 'Lower hand' : 'Raise hand', () => raiseHand(!hand), hand)}
+          {button(speaker ? 'volume-high' : 'ear-outline', speaker ? 'Speaker' : 'Earpiece', () => setSpeaker(!speaker), speaker)}
+          {button('call', 'Leave', () => void hangUp(), false, '#E0394E')}
+        </View>
       </View>
       <Sheet
         visible={!!person}

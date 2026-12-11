@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/social/PostCard';
@@ -17,6 +17,7 @@ import { useAuth } from '@/store/auth';
 import { useFlag } from '@/store/flags';
 import { useSaved } from '@/store/saved';
 import { useToasts } from '@/store/toasts';
+import { useUploads } from '@/store/uploads';
 import { BRAND, space, TAB_BAR_SPACE, type, useTheme, z } from '@/theme';
 import type { Post, StoryGroup } from '@/types';
 
@@ -31,6 +32,7 @@ export default function Feed() {
   const storiesOn = useFlag('stories');
   const stories = useQuery(() => (storiesOn ? api.get<StoryGroup[]>('/v1/stories') : Promise.resolve([] as StoryGroup[])), [storiesOn]);
   const saved = useSaved((s) => s.ids);
+  const sendingStory = useUploads((s) => s.items.some((u) => u.label === 'story'));
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('For you');
   const [refreshing, setRefreshing] = useState(false);
@@ -72,7 +74,8 @@ export default function Feed() {
     if (!a) return;
     try {
       const photo = await preparePhoto(a.uri, a.width, a.height);
-      await api.post('/v1/stories', { media_key: await uploadMedia(photo.uri, 'image/jpeg', 'story') });
+      const key = await uploadMedia(photo.uri, 'image/jpeg', 'story');
+      await api.post('/v1/stories', { media_key: key });
       useToasts.getState().push({ title: 'Story posted', body: 'Visible for 24 hours.', icon: 'sparkles' });
       stories.refetch();
     } catch {
@@ -91,6 +94,7 @@ export default function Feed() {
           <Pressable onPress={mine ? () => router.push(`/story?uid=${me.id}`) : addStory} onLongPress={addStory} accessibilityLabel="Your story" style={{ alignItems: 'center', gap: 5, width: z(70) }}>
             <View>
               <Avatar name={me.display_name} avatarKey={me.avatar_key} size={z(62)} ring={mine ? t.accent : undefined} />
+              {sendingStory ? <View style={{ position: 'absolute', inset: 0, borderRadius: z(31), backgroundColor: '#00000080', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#fff" /></View> : null}
               <View style={{ position: 'absolute', right: -2, bottom: -2, width: z(22), height: z(22), borderRadius: z(11), backgroundColor: BRAND, borderWidth: 2, borderColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name="add" size={z(14)} color="#fff" />
               </View>

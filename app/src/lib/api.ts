@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { beginUpload, endUpload, moveUpload } from '@/store/uploads';
 import { API_URL } from './config';
 import { tokens } from './tokens';
 
@@ -152,14 +153,32 @@ export function clearMediaCache() {
   urlCache.clear();
 }
 
-export async function uploadMedia(localUri: string, contentType: string, purpose: 'avatar' | 'chat' | 'snap' | 'post' | 'story') {
-  const blob = await (await fetch(localUri)).blob();
-  const { key, url } = await api.post<{ key: string; url: string }>('/v1/media/upload', {
-    content_type: contentType,
-    size: blob.size,
-    purpose,
+/** PUT with progress: fetch cannot report how much has gone, XMLHttpRequest can. */
+function putWithProgress(url: string, blob: Blob, contentType: string, onProgress: (p: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('content-type', contentType);
+    xhr.timeout = 10 * 60_000;
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, 'Upload failed')));
+    xhr.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Check your connection.'));
+    xhr.ontimeout = () => reject(new ApiError(0, 'The upload took too long. Try again on a better connection.'));
+    xhr.send(blob);
   });
-  const put = await fetch(url, { method: 'PUT', headers: { 'content-type': contentType }, body: blob });
-  if (!put.ok) throw new ApiError(put.status, 'Upload failed');
-  return key;
+}
+
+export async function uploadMedia(localUri: string, contentType: string, purpose: 'avatar' | 'chat' | 'snap' | 'post' | 'story', onProgress?: (p: number) => void) {
+  const blob = await (await fetch(localUri)).blob();
+  const id = beginUpload(purpose);
+  try {
+    const { key, url } = await api.post<{ key: string; url: string }>('/v1/media/upload', { content_type: contentType, size: blob.size, purpose });
+    await putWithProgress(url, blob, contentType, (p) => {
+      moveUpload(id, p);
+      onProgress?.(p);
+    });
+    return key;
+  } finally {
+    endUpload(id);
+  }
 }

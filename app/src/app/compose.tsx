@@ -28,15 +28,18 @@ export default function Compose() {
     if (r.assets) setPhotos((p) => [...p, ...r.assets].slice(0, MAX_PHOTOS));
   };
 
+  const [step, setStep] = useState('');
   const post = async () => {
     setBusy(true);
     setErr(null);
     try {
       const media_keys: string[] = [];
-      for (const a of photos) {
+      for (const [n, a] of photos.entries()) {
+        setStep(photos.length > 1 ? `Photo ${n + 1} of ${photos.length}` : 'Uploading');
         const small = await preparePhoto(a.uri, a.width, a.height);
         media_keys.push(await uploadMedia(small.uri, 'image/jpeg', 'post'));
       }
+      setStep('Posting');
       await api.post('/v1/posts', { caption: caption.trim(), media_keys, visibility });
       router.back();
     } catch (e) {
@@ -54,7 +57,7 @@ export default function Compose() {
   );
 
   return (
-    <ScreenFrame title="New post" modal keyboard footer={<Button title="Post" variant="accent" onPress={post} loading={busy} disabled={!photos.length && !caption.trim()} />}>
+    <ScreenFrame title="New post" modal keyboard footer={<Button title={busy && step ? step : 'Post'} variant="accent" onPress={post} loading={busy} disabled={!photos.length && !caption.trim()} />}>
       <TextInput value={caption} onChangeText={setCaption} placeholder="What's happening?" placeholderTextColor={t.textDim} multiline maxLength={2000} accessibilityLabel="Caption" style={{ minHeight: z(96), color: t.text, fontSize: z(18), textAlignVertical: 'top' }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {photos.map((a, i) => (

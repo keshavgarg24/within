@@ -1,6 +1,7 @@
 import * as Calls from 'expo-callkit-telecom';
 import { router } from 'expo-router';
 import { Device, types } from 'mediasoup-client';
+import * as Network from 'expo-network';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { mediaDevices, registerGlobals } from 'react-native-webrtc';
 import { create } from 'zustand';
@@ -45,6 +46,7 @@ type Session = {
   consumers: Map<string, { consumer: types.Consumer; peer: string }>; // by producer id
   timers: ReturnType<typeof setInterval>[];
   restarts: number;
+  unwatch?: () => void;
 };
 
 let session: Session | null = null;
@@ -59,7 +61,9 @@ async function microphone() {
     const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO!);
     if (r !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow the microphone to talk in calls.');
   }
-  const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+  // The phone's own echo cancelling, noise suppression and level control, one mono channel at 48 kHz: what keeps a voice
+  // clear on speaker without the other side hearing themselves.
+  const stream = await mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48_000 } as never, video: false });
   return stream.getAudioTracks()[0]!;
 }
 
@@ -69,7 +73,9 @@ async function startTalking(s: Session) {
   s.producer = await s.send.produce({
     track: track as unknown as MediaStreamTrack,
     // forward error correction rides out lost packets; DTX sends almost nothing during silence
-    codecOptions: { opusStereo: false, opusFec: true, opusDtx: true, opusMaxAverageBitrate: 32_000 },
+    // A voice needs little: 24-40 kbit/s of mono Opus is clear, and the adaptive range keeps it going on a weak line.
+    codecOptions: { opusStereo: false, opusFec: true, opusDtx: true, opusMaxPlaybackRate: 48_000, opusMaxAverageBitrate: 40_000, opusPtime: 20 },
+    encodings: [{ maxBitrate: 40_000, networkPriority: 'high', priority: 'high' }],
   });
   if (get().muted) s.producer.pause();
 }
@@ -198,6 +204,8 @@ async function connect(callId: string, nativeId: string | null) {
   if (res.can_speak) await startTalking(s);
   await syncProducers(s, res.media.producers);
   s.timers = [setInterval(() => void heartbeat(), 6000), setInterval(() => void watchSpeakers(), 700)];
+  const unwatch = [watchRoute(), watchNetwork()];
+  s.unwatch = () => unwatch.forEach((u) => u.remove());
   // a listener has nothing to send, so only the receiving side reports "connected"
   if (!res.can_speak || !res.media.producers.length) set({ status: 'connected' });
 }
@@ -207,6 +215,7 @@ function teardown() {
   session = null;
   if (!s) return;
   s.timers.forEach(clearInterval);
+  s.unwatch?.();
   stopTalking(s);
   s.consumers.forEach((c) => c.consumer.close());
   s.send.close();
@@ -281,6 +290,32 @@ export function setMuted(muted: boolean) {
 export function setSpeaker(on: boolean) {
   set({ speaker: on });
   Calls.setAudioSessionPortOverride(on);
+  // some phones ignore the first request while the call is still settling: ask once more, then believe the phone
+  setTimeout(() => session && Calls.setAudioSessionPortOverride(get().speaker), 700);
+}
+
+/** Keeps the speaker button honest when the route changes by itself (earphones, Bluetooth, a car). */
+function watchRoute() {
+  return Calls.addAudioRouteChangedListener((e) => {
+    const out = e.currentRoute.outputs[0]?.portType;
+    if (!out || !session) return;
+    const speaker = out === 'builtInSpeaker';
+    if (speaker !== get().speaker) set({ speaker });
+  });
+}
+
+/** A new network (Wi-Fi to mobile data and back) breaks the old path: switch paths at once instead of waiting to fail. */
+function watchNetwork() {
+  let last = '';
+  return Network.addNetworkStateListener((s) => {
+    const now = `${s.type}:${s.isConnected}`;
+    const changed = last !== '' && last !== now;
+    last = now;
+    if (changed && s.isConnected && session) {
+      session.restarts = 0;
+      void restartIce(session);
+    }
+  });
 }
 
 export function raiseHand(hand: boolean) {
