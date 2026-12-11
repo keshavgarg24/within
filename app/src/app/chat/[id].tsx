@@ -14,6 +14,7 @@ import { ChatAvatar } from '@/components/chat/ChatAvatar';
 import { Composer } from '@/components/chat/Composer';
 import { Picker } from '@/components/chat/Picker';
 import { SecurityLine } from '@/components/chat/Security';
+import { TypingBubble } from '@/components/chat/Typing';
 import { Sheet, type SheetItem } from '@/components/chat/Sheet';
 import { stopPlayback } from '@/components/chat/VoiceNote';
 import { api } from '@/lib/api';
@@ -364,6 +365,11 @@ export default function ChatRoomScreen() {
               setAtBottom(contentSize.height - contentOffset.y - layoutMeasurement.height < 140);
             }}
             contentContainerStyle={{ paddingVertical: 8 }}
+            ListFooterComponent={
+              typing.length ? (
+                <TypingBubble recording={typing[0]![1].kind === 'recording'} names={room.kind === 'dm' ? [] : typing.map(([u]) => room.members.find((m) => m.id === u)?.name.split(' ')[0] ?? 'Someone')} />
+              ) : null
+            }
             renderItem={({ item: m, index }) => {
               const prev = messages[index - 1];
               const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();

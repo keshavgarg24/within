@@ -129,3 +129,20 @@ export function keptMentions(body: string, picked: { id: string; label: string; 
     mention_all: here.some((p) => p.type === 'all'),
   };
 }
+
+/** What the emoji panel's delete key leaves: one whole character gone, even a family or a flag made of several. */
+export function dropLast(text: string): string {
+  const c = [...text];
+  const code = (i: number) => c[i]?.codePointAt(0) ?? 0;
+  const flag = (i: number) => code(i) >= 0x1f1e6 && code(i) <= 0x1f1ff;
+  // parts that only ever hang on to what is before them: skin tones, variation selectors, keycap, tag letters
+  const tail = (i: number) => (code(i) >= 0x1f3fb && code(i) <= 0x1f3ff) || code(i) === 0xfe0f || code(i) === 0x20e3 || (code(i) >= 0xe0020 && code(i) <= 0xe007f);
+  if (flag(c.length - 1) && flag(c.length - 2)) return c.slice(0, -2).join('');
+  let end = c.length - 1;
+  for (;;) {
+    while (end > 0 && tail(end)) end--;
+    if (end >= 2 && code(end - 1) === 0x200d) end -= 2; // joined to the one before
+    else break;
+  }
+  return c.slice(0, Math.max(end, 0)).join('');
+}

@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, Text, View } from 'react-native';
+import { KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space, type, useTheme, z } from '@/theme';
 
@@ -18,7 +19,6 @@ export function ScreenFrame({
   children,
   refreshing,
   onRefresh,
-  keyboard,
   scroll = true,
   gap = space.md,
   footer,
@@ -31,6 +31,7 @@ export function ScreenFrame({
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Kept for callers; every screen now stays clear of the keyboard, on both platforms. */
   keyboard?: boolean;
   scroll?: boolean;
   gap?: number;
@@ -39,17 +40,19 @@ export function ScreenFrame({
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // the focused field is scrolled clear of the keyboard (Android draws edge to edge, so nothing else would)
   const body = scroll ? (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={footer ? 110 : 28}
       contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: insets.bottom + (footer ? 110 : 40), gap }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.accent} /> : undefined}
     >
       {children}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   ) : (
-    <View style={{ flex: 1, paddingHorizontal: space.lg, gap }}>{children}</View>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, paddingHorizontal: space.lg, gap }}>{children}</KeyboardAvoidingView>
   );
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: modal ? 14 : insets.top }}>
@@ -65,14 +68,12 @@ export function ScreenFrame({
         </View>
         {right}
       </View>
-      {keyboard ? (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          {body}
-        </KeyboardAvoidingView>
-      ) : (
-        <View style={{ flex: 1 }}>{body}</View>
-      )}
-      {footer ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, gap: 8 }}>{footer}</View> : null}
+      <View style={{ flex: 1 }}>{body}</View>
+      {footer ? (
+        <KeyboardStickyView offset={{ opened: insets.bottom }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+          <View style={{ padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, gap: 8 }}>{footer}</View>
+        </KeyboardStickyView>
+      ) : null}
     </View>
   );
 }

@@ -5,14 +5,15 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { currentPoint, sendPoints, startTracking } from '@/lib/tracking';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, View, Platform } from 'react-native';
+import { Alert, BackHandler, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View, Platform } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
 import { getKv, setKv } from '@/lib/chat/db';
 import { preparePhoto } from '@/lib/chat/media';
 import { useChats } from '@/lib/chat/store';
-import { clockTime, firstLink, keptMentions, mentionQuery } from '@/lib/chat/text';
+import { clockTime, dropLast, firstLink, keptMentions, mentionQuery } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom, Draft, Meta } from '@/lib/chat/types';
 import { realtime } from '@/lib/realtime';
 import { useFlag } from '@/store/flags';
@@ -83,6 +84,33 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   const people = usePeople();
   const previews = useChats((s) => s.prefs.link_previews);
   const draftKey = `draft:${room.id}`;
+  const { height: screen } = useWindowDimensions();
+  const typingOnKeys = useKeyboardState((s) => s.isVisible);
+  // the panel never crowds out the conversation, and shrinks while its own search box has the keyboard
+  const panelHeight = typingOnKeys && panel ? Math.min(200, screen * 0.28) : Math.min(340, Math.max(240, screen * 0.4));
+
+  // Android's back closes the emoji panel before it leaves the chat
+  useEffect(() => {
+    if (!panel) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanel(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [panel]);
+
+  // emoji go where the cursor is
+  const insert = (e: string) => {
+    const at = Math.min(cursor, text.length);
+    change(text.slice(0, at) + e + text.slice(at));
+    setCursor(at + e.length);
+  };
+  const erase = () => {
+    const at = Math.min(cursor, text.length);
+    const left = dropLast(text.slice(0, at));
+    change(left + text.slice(at));
+    setCursor(left.length);
+  };
 
   const base = (): Partial<Draft> => ({ reply_to: replyTo?.id ?? null, topic_id: topic });
 
@@ -142,6 +170,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     }
     const draft = textDraft({ ...(silent ? { meta: { silent: true } } : {}), ...(expiresIn ? { expires_in: expiresIn } : {}) });
     clear();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onSend(await draft);
   };
 
@@ -285,7 +314,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         </View>
       ) : null}
 
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: panel ? 8 : Math.max(insets.bottom, 8) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: panel || typingOnKeys ? 8 : Math.max(insets.bottom, 8) }}>
         {voice.recording ? (
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, paddingHorizontal: 8 }}>
             <Ionicons name="ellipse" size={11} color={t.danger} />
@@ -295,7 +324,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
                 <Text style={{ color: t.danger, fontWeight: '700' }}>Cancel</Text>
               </Pressable>
             ) : (
-              <Text style={{ flex: 1, color: t.textDim, textAlign: 'center' }}>‹ slide to cancel · up to lock</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, color: t.textDim, textAlign: 'center' }}>‹ slide to cancel · up to lock</Text>
             )}
           </View>
         ) : (
@@ -321,6 +350,8 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
                 placeholder={room.settings.disappear_seconds ? 'Disappearing message' : 'Message'}
                 placeholderTextColor={t.textDim}
                 multiline
+                underlineColorAndroid="transparent"
+                textAlignVertical="center"
                 style={{ flex: 1, maxHeight: 130, minHeight: z(43), paddingHorizontal: 4, paddingTop: z(11), paddingBottom: z(10), color: t.text, fontSize: z(17) }}
               />
               {!editing ? (
@@ -356,8 +387,8 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
       </View>
 
       {panel ? (
-        <View style={{ paddingBottom: insets.bottom }}>
-          <Picker height={320} onEmoji={(e) => change(text + e)} onBackspace={() => change([...text].slice(0, -1).join(''))} onSend={(d) => onSend({ ...base(), ...d })} />
+        <View style={{ paddingBottom: typingOnKeys ? 0 : insets.bottom }}>
+          <Picker height={panelHeight} onEmoji={insert} onBackspace={erase} onSend={(d) => onSend({ ...base(), ...d })} />
         </View>
       ) : null}
 
