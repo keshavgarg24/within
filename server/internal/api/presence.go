@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -135,4 +136,48 @@ func (s *Server) alerting(r []uuid.UUID, muted map[uuid.UUID]bool) []uuid.UUID {
 		}
 	}
 	return out
+}
+
+// getPersonAlerts and setPersonAlerts: which kinds of alert about one person the caller has switched off.
+func (s *Server) getPersonAlerts(w http.ResponseWriter, r *http.Request) error {
+	target, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	muted := []string{}
+	s.DB.QueryRow(r.Context(), `SELECT muted FROM person_alert_prefs WHERE viewer_id=$1 AND target_id=$2`, userID(r), target).Scan(&muted)
+	writeJSON(w, 200, map[string]any{"muted": muted, "kinds": mutableForPerson})
+	return nil
+}
+
+func (s *Server) setPersonAlerts(w http.ResponseWriter, r *http.Request) error {
+	target, err := pathUUID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Muted []string `json:"muted"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	clean := []string{}
+	for _, c := range in.Muted {
+		if !personMutable(c) {
+			return bad("that kind of alert cannot be switched off for one person")
+		}
+		if !slices.Contains(clean, c) {
+			clean = append(clean, c)
+		}
+	}
+	me := userID(r)
+	if me == target {
+		return bad("choose someone else")
+	}
+	if _, err := s.DB.Exec(r.Context(), `INSERT INTO person_alert_prefs(viewer_id,target_id,muted) SELECT $1,u.id,$3 FROM users u WHERE u.id=$2
+		ON CONFLICT (viewer_id,target_id) DO UPDATE SET muted=$3`, me, target, clean); err != nil {
+		return err
+	}
+	w.WriteHeader(204)
+	return nil
 }

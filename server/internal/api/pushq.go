@@ -181,11 +181,26 @@ func (s *Server) processPush(ctx context.Context, j pushJob) {
 	rows.Close()
 	loud := n.Critical || n.Level == push.LevelTimeSensitive
 	now := time.Now()
+	// people who turned this kind of alert off for the person it is about
+	about := map[uuid.UUID]bool{}
+	if actor, err := uuid.Parse(n.Data["user_id"]); err == nil && personMutable(cat) {
+		if mr, err := s.DB.Query(ctx, `SELECT viewer_id FROM person_alert_prefs WHERE target_id=$1 AND viewer_id=ANY($2::uuid[]) AND $3=ANY(muted)`, actor, ids(j.users), cat); err == nil {
+			for mr.Next() {
+				var v uuid.UUID
+				if mr.Scan(&v) == nil {
+					about[v] = true
+				}
+			}
+			mr.Close()
+		}
+	}
 	var send []uuid.UUID
 	for _, t := range targets {
 		switch {
 		case n.Silent:
 			send = append(send, t.id)
+		case about[t.id]:
+			note(t.id, "", "filtered", "turned off for this person")
 		case !t.wantPush && cat != "account":
 			note(t.id, "", "filtered", "category off")
 		case !loud && inQuietHours(t.tz, t.qs, t.qe, now):
@@ -270,4 +285,16 @@ func (s *Server) badges(ctx context.Context, users []uuid.UUID) map[uuid.UUID]in
 		}
 	}
 	return out
+}
+
+// personMutable lists the kinds of alert a person may turn off for one other person. Safety alerts are never among them.
+var mutableForPerson = []string{"places", "driving", "battery", "social", "circle"}
+
+func personMutable(cat string) bool {
+	for _, c := range mutableForPerson {
+		if c == cat {
+			return true
+		}
+	}
+	return false
 }

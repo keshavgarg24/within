@@ -32,6 +32,7 @@ export default function Alerts() {
           </View>
         ) : null}
       </Card>
+      <Card><Text style={[type.small, { color: t.textDim }]}>Sign-in codes, password and security emails always arrive: they protect your account. Everything else is yours to switch off, here for each kind, and for one person at a time from their profile (Alerts).</Text></Card>
       <SectionTitle>What to tell me about</SectionTitle>
       {s.prefs.map((p) => (
         <Group key={p.category}>

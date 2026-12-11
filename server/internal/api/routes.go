@@ -52,6 +52,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	// circles
 	m.HandleFunc("POST "+v+"/circles", s.authed(s.createCircle))
 	m.HandleFunc("GET "+v+"/circles", s.authed(s.listCircles))
+	m.HandleFunc("GET "+v+"/people/{id}/alerts", s.authed(s.getPersonAlerts))
+	m.HandleFunc("PUT "+v+"/people/{id}/alerts", s.authed(s.setPersonAlerts))
 	m.HandleFunc("POST "+v+"/circles/join", s.authed(s.joinCircle))
 	m.HandleFunc("GET "+v+"/circle-invites/{code}", s.authed(s.previewCircle))
 	m.HandleFunc("GET "+v+"/circles/{id}/members", s.authed(s.listMembers))
