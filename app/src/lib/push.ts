@@ -50,7 +50,7 @@ export function pushData(raw: unknown): PushData {
 /** Where tapping a notification should go. */
 export function routeFor(d: PushData): string | null {
   // a notification from the team may name a screen; only screens inside the app are accepted
-  if (d.link && ['/', '/chat', '/feed', '/safety', '/driving', '/notifications', '/settings', '/settings/chat-privacy'].includes(d.link)) return d.link;
+  if (d.link && ['/', '/chat', '/feed', '/safety', '/driving', '/notifications', '/settings', '/settings/chat-privacy', '/settings/support'].includes(d.link)) return d.link;
   switch (d.type) {
     case 'crash_check':
       return '/sos?mode=crash';
