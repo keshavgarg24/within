@@ -73,9 +73,11 @@ func TestSigningInWithACodeAndUnprovedAccounts(t *testing.T) {
 	if c := e.call("POST", "/v1/auth/code", "", map[string]string{"email": "nobody@example.com"}, nil); c != 202 {
 		t.Fatalf("unknown address: %d", c)
 	}
-	e.srv.ProcessMail(context.Background())
-	if e.mail.Count("nobody@example.com") != 0 {
-		t.Fatal("mail sent to an address with no account")
+	if !e.sentTo("nobody@example.com", "no Within account") {
+		t.Fatal("the owner of the inbox was not told how to join")
+	}
+	if m, _ := e.mail.Last("nobody@example.com"); strings.Contains(m.Text, "Code:") {
+		t.Fatal("a code was sent for an account that does not exist")
 	}
 
 	if c := e.call("POST", "/v1/auth/code", "", map[string]string{"email": "victim@example.com"}, nil); c != 202 {

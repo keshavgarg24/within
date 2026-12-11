@@ -174,7 +174,9 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     onSend(await draft);
   };
 
-  const photo = async (source: 'library' | 'camera', snap = false) => {
+  const photo = (source: 'library' | 'camera', snap = false) =>
+    takePhoto(source, snap).catch(() => Alert.alert('Could not use that', 'The photo or video could not be read. Try another one.'));
+  const takePhoto = async (source: 'library' | 'camera', snap: boolean) => {
     if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
       return Alert.alert('Camera is off', 'Allow the camera in Settings to take photos.');
     }
@@ -194,7 +196,8 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     }
   };
 
-  const documentFile = async () => {
+  const documentFile = () => pickFile().catch(() => Alert.alert('Could not use that file', 'Try another one.'));
+  const pickFile = async () => {
     const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
     const a = r.assets?.[0];
     if (!a) return;

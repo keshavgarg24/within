@@ -196,6 +196,20 @@ func (s *Server) sendCampaign(ctx context.Context, id uuid.UUID) (int, error) {
 			}
 			s.sendMailToUser(ctx, u, "custom", category, map[string]any{"Custom": c, "Campaign": id.String()})
 		}
+		if written {
+			others, err := s.addressesWithoutAccount(ctx, a.Emails)
+			if err != nil {
+				return 0, err
+			}
+			for _, to := range others {
+				name, _, _ := strings.Cut(to, "@")
+				s.sendMail(ctx, nil, to, "custom", mailAccount, map[string]any{"Custom": c, "Campaign": id.String(), "Name": name}, 0)
+			}
+			if _, err := s.DB.Exec(ctx, `UPDATE campaigns SET recipients=$2 WHERE id=$1`, id, len(users)+len(others)); err != nil {
+				return 0, err
+			}
+			return len(users) + len(others), nil
+		}
 	}
 	_, err = s.DB.Exec(ctx, `UPDATE campaigns SET recipients=$2 WHERE id=$1`, id, len(users))
 	return len(users), err

@@ -72,6 +72,12 @@ var specs = map[string]spec{
 		Body: []string{"Type this code in Within to sign in. It works once, for 15 minutes."},
 		Note: "Didn't ask for this? Ignore it. Nobody can sign in without the code, so don't share it with anyone. We will never ask you for it.",
 	},
+	"no_account": {
+		Subject: "There's no Within account for this address yet", Preheader: "Create one in the app. It takes a minute.",
+		Hero: "invite", Label: "Sign-in request", Heading: "Let's make your account",
+		Body: []string{"Someone asked to sign in to Within with {{.Email}}, but there is no account for it yet. Open the app, choose Create account, and we'll send you a code to confirm the address."},
+		Note: "Wasn't you? You can ignore this email.",
+	},
 	"verify": {
 		Subject: "{{.Code}} is your Within code", Preheader: "Use this code to confirm your email address.",
 		Hero: "code", Label: "Your account", Heading: "Confirm your email", Code: true,
