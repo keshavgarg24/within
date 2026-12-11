@@ -8,7 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { isCached, useLocalMedia } from '@/lib/chat/media';
 import { useChats } from '@/lib/chat/store';
 import { usePrivacy } from '@/lib/privacy/store';
-import { animatedUrl, ANIMATED_PACK } from '@/lib/chat/stickers';
+import { animatedUrl, ANIMATED_PACK, GIPHY_PACK, giphyStickerUrl } from '@/lib/chat/stickers';
 import { bigEmojiCount, callText, clockTime, gifUrl, systemText, type Tick } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
@@ -230,7 +230,8 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
     if (sticker) {
       const s = m.meta.sticker;
       if (!s) return <SavedStickerImage message={m} />;
-      return s.pack === ANIMATED_PACK && /^[a-f0-9_]+$/.test(s.id) ? <Image source={{ uri: animatedUrl(s.id) }} style={{ width: 130, height: 130 }} contentFit="contain" cachePolicy="disk" /> : <StickerArt pack={s.pack} id={s.id} />;
+      const remote = s.pack === ANIMATED_PACK && /^[a-f0-9_]+$/.test(s.id) ? animatedUrl(s.id) : s.pack === GIPHY_PACK && /^[A-Za-z0-9]+$/.test(s.id) ? giphyStickerUrl(s.id) : null;
+      return remote ? <Image source={{ uri: remote }} style={{ width: z(130), height: z(130) }} contentFit="contain" cachePolicy="disk" accessibilityLabel={m.body || 'Sticker'} /> : <StickerArt pack={s.pack} id={s.id} />;
     }
     if (big) return <Text style={{ fontSize: big === 1 ? 62 : big === 2 ? 48 : 40 }}>{m.body.trim()}</Text>;
     return (

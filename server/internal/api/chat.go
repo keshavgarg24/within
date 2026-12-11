@@ -76,7 +76,7 @@ type messageDTO struct {
 }
 
 // stickerName keeps sticker references to plain identifiers: the app builds addresses from them.
-var stickerName = regexp.MustCompile(`^[a-z0-9_]{1,80}$`)
+var stickerName = regexp.MustCompile(`^[A-Za-z0-9_]{1,80}$`) // GIPHY ids use both cases
 
 var mediaKinds = map[string]bool{"image": true, "video": true, "voice": true, "snap": true, "file": true}
 

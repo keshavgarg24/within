@@ -147,6 +147,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("DELETE "+v+"/stickers", s.authed(s.saveSticker))
 	m.HandleFunc("POST "+v+"/rooms/{id}/sticker", s.authed(s.sendSticker))
 	m.HandleFunc("GET "+v+"/gifs", s.authed(s.searchGIFs))
+	m.HandleFunc("GET "+v+"/stickers/animated", s.authed(s.animatedStickers))
 	m.HandleFunc("PATCH "+v+"/rooms/{id}/members/{uid}", s.authed(s.patchRoomMember))
 	m.HandleFunc("POST "+v+"/rooms/{id}/topics", s.authed(s.saveTopic))
 	m.HandleFunc("DELETE "+v+"/rooms/{id}/topics/{tid}", s.authed(s.deleteTopic))
