@@ -59,6 +59,9 @@ func TestSigningInWithACodeAndUnprovedAccounts(t *testing.T) {
 	e := newEnv(t)
 	// an account made before codes were required, never confirmed, by someone who may not own the address
 	old := e.register("victim")
+	if _, err := e.db.Exec(context.Background(), `UPDATE users SET google_sub='strangers-google' WHERE id=$1`, old.id); err != nil {
+		t.Fatal(err)
+	}
 	e.srv.VerifySignups = true
 	login := map[string]string{"email": "victim@example.com", "password": "password123"}
 	var refused struct{ Error string }
@@ -79,6 +82,8 @@ func TestSigningInWithACodeAndUnprovedAccounts(t *testing.T) {
 		t.Fatalf("ask: %d", c)
 	}
 	code := e.mailCode("victim@example.com", "sign-in code")
+	// someone else asking again must not cancel the code already in the owner's hands
+	e.call("POST", "/v1/auth/code", "", map[string]string{"email": "victim@example.com"}, nil)
 	if c := e.call("POST", "/v1/auth/code/verify", "", map[string]string{"email": "victim@example.com", "code": code}, nil); c != 200 {
 		t.Fatalf("sign in with code: %d", c)
 	}
@@ -88,6 +93,10 @@ func TestSigningInWithACodeAndUnprovedAccounts(t *testing.T) {
 	}
 	if c := old.call("GET", "/v1/me", nil, nil); c != 401 {
 		t.Fatalf("old session still works: %d", c)
+	}
+	var linked bool
+	if err := e.db.QueryRow(context.Background(), `SELECT google_sub IS NOT NULL FROM users WHERE id=$1`, old.id).Scan(&linked); err != nil || linked {
+		t.Fatalf("the stranger's Google link survived: %v %v", linked, err)
 	}
 }
 

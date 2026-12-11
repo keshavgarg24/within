@@ -146,6 +146,13 @@ func (s *Server) verifySignup(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// allowCode limits how often codes are mailed. The tight limit is per address and caller, so a stranger asking for
+// someone's codes runs out long before the owner does; the wider one stops an inbox being flooded.
+func (s *Server) allowCode(r *http.Request, email string) bool {
+	ip := s.clientIP(r)
+	return s.allow("codeip:"+ip, 20, time.Hour) && s.allow("code:"+email+"|"+ip, 5, time.Hour) && s.allow("codeall:"+email, 20, time.Hour)
+}
+
 // sendSignInCode emails a code to an existing account. The answer never says whether there is one.
 func (s *Server) sendSignInCode(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
@@ -158,7 +165,7 @@ func (s *Server) sendSignInCode(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return bad("invalid email")
 	}
-	if !s.allow("codeip:"+s.clientIP(r), 20, time.Hour) || !s.allow("code:"+email, 5, time.Hour) {
+	if !s.allowCode(r, email) {
 		return tooMany()
 	}
 	s.mailSignInCode(r.Context(), email, "signin_code")
@@ -215,12 +222,10 @@ func (s *Server) signInWithCode(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !verified {
 		// Whoever created this account never proved the address. Unless the person at the inbox also knows the
-		// password, it is removed and every session ends, so a stranger who signed up with this address is locked out.
+		// password, every other way in is removed (password, linked Google, pending email change) and every session
+		// ends, so a stranger who signed up with this address is locked out completely.
 		if in.Password == "" || !auth.CheckPassword(in.Password, hash) {
-			if _, err := s.DB.Exec(ctx, `UPDATE users SET password_hash='!' WHERE id=$1`, u.ID); err != nil {
-				return err
-			}
-			if _, err := s.DB.Exec(ctx, `UPDATE sessions SET revoked=true WHERE user_id=$1`, u.ID); err != nil {
+			if err := s.reclaim(ctx, u.ID); err != nil {
 				return err
 			}
 			s.forgetUserSessions(ctx, u.ID)
@@ -253,4 +258,22 @@ func (s *Server) welcomeOnce(ctx context.Context, uid uuid.UUID) {
 	if s.DB.QueryRow(ctx, `SELECT email,display_name FROM users WHERE id=$1`, uid).Scan(&email, &name) == nil {
 		s.sendMail(ctx, &uid, email, "tips", mailTips, map[string]any{"Name": name}, 4*24*time.Hour)
 	}
+}
+
+func (s *Server) reclaim(ctx context.Context, uid uuid.UUID) error {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for _, q := range []string{
+		`UPDATE users SET password_hash='!', google_sub=NULL WHERE id=$1`,
+		`UPDATE sessions SET revoked=true WHERE user_id=$1`,
+		`UPDATE email_codes SET used_at=now() WHERE user_id=$1 AND purpose<>'signin' AND used_at IS NULL`,
+	} {
+		if _, err := tx.Exec(ctx, q, uid); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }

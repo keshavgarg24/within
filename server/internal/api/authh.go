@@ -230,7 +230,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if !verified {
-			if s.allow("code:"+email, 5, time.Hour) {
+			if s.allowCode(r, email) {
 				s.mailSignInCode(r.Context(), email, "signin_code")
 			}
 			return &httpErr{403, "verify_email"}
