@@ -65,7 +65,8 @@ func (s *Server) issueCode(ctx context.Context, uid *uuid.UUID, email, purpose, 
 	return code, tx.Commit(ctx)
 }
 
-// consumeCode checks a code once. Wrong guesses count against every live code, so it cannot be brute-forced.
+// consumeCode checks a code once. A wrong guess counts against every code still usable, so keeping a few alive gives no
+// extra tries; a code that has used its tries is ignored, so a freshly sent one still works.
 func (s *Server) consumeCode(ctx context.Context, email, purpose, code string) (uid *uuid.UUID, target string, err error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
@@ -78,7 +79,7 @@ func (s *Server) consumeCode(ctx context.Context, email, purpose, code string) (
 		return nil, "", err
 	}
 	want := s.codeHash(email, purpose, strings.TrimSpace(code))
-	var live, worst int
+	var live, spent int
 	var match bool
 	for rows.Next() {
 		var id int64
@@ -90,8 +91,11 @@ func (s *Server) consumeCode(ctx context.Context, email, purpose, code string) (
 			rows.Close()
 			return nil, "", err
 		}
+		if attempts >= maxCodeAttempts {
+			spent++
+			continue
+		}
 		live++
-		worst = max(worst, attempts)
 		if hmac.Equal(hash, want) {
 			match, uid, target = true, owner, to
 		}
@@ -101,10 +105,10 @@ func (s *Server) consumeCode(ctx context.Context, email, purpose, code string) (
 		return nil, "", err
 	}
 	switch {
+	case live == 0 && spent > 0:
+		return nil, "", tooMany()
 	case live == 0:
 		return nil, "", bad("that code has expired, ask for a new one")
-	case worst >= maxCodeAttempts:
-		return nil, "", tooMany()
 	case !match:
 		if _, err := tx.Exec(ctx, `UPDATE email_codes SET attempts=attempts+1 WHERE email=$1 AND purpose=$2 AND used_at IS NULL`, email, purpose); err != nil {
 			return nil, "", err

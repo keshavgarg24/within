@@ -150,7 +150,7 @@ func (s *Server) verifySignup(w http.ResponseWriter, r *http.Request) error {
 // someone's codes runs out long before the owner does; the wider one stops an inbox being flooded.
 func (s *Server) allowCode(r *http.Request, email string) bool {
 	ip := s.clientIP(r)
-	return s.allow("codeip:"+ip, 20, time.Hour) && s.allow("code:"+email+"|"+ip, 5, time.Hour) && s.allow("codeall:"+email, 20, time.Hour)
+	return s.allow("codeip:"+ip, 20, time.Hour) && s.allow("code:"+email+"|"+ip, 5, time.Hour) && s.allow("codeall:"+email, 8, time.Hour)
 }
 
 // sendSignInCode emails a code to an existing account. The answer never says whether there is one.
@@ -200,7 +200,8 @@ func (s *Server) signInWithCode(w http.ResponseWriter, r *http.Request) error {
 		return bad("invalid email")
 	}
 	ctx := r.Context()
-	if !s.allow("codetry:"+s.clientIP(r), 30, 10*time.Minute) || !s.allow("codetryu:"+email, 10, 10*time.Minute) {
+	// the daily budget per address is what keeps a six-digit code out of reach of many machines guessing slowly
+	if !s.allow("codetry:"+s.clientIP(r), 30, 10*time.Minute) || !s.allow("codetryu:"+email, 10, 10*time.Minute) || !s.allow("codeday:"+email, 40, 24*time.Hour) {
 		return tooMany()
 	}
 	uid, _, err := s.consumeCode(ctx, email, "signin", in.Code)

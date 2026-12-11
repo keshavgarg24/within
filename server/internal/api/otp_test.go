@@ -114,3 +114,28 @@ func TestConfirmingAfterPasswordSignInKeepsThePassword(t *testing.T) {
 		t.Fatalf("password gone: %d", c)
 	}
 }
+
+func TestAFreshCodeWorksAfterTooManyWrongTries(t *testing.T) {
+	e := newEnv(t)
+	e.register("clumsy")
+	ask := func() string {
+		if c := e.call("POST", "/v1/auth/code", "", map[string]string{"email": "clumsy@example.com"}, nil); c != 202 {
+			t.Fatalf("ask: %d", c)
+		}
+		return e.mailCode("clumsy@example.com", "sign-in code")
+	}
+	try := func(code string) int {
+		return e.call("POST", "/v1/auth/code/verify", "", map[string]string{"email": "clumsy@example.com", "code": code}, nil)
+	}
+	first := ask()
+	for range 5 {
+		try(wrong(first))
+	}
+	if c := try(first); c != 429 {
+		t.Fatalf("a code past its tries: %d", c)
+	}
+	e.mail.Sent = nil
+	if c := try(ask()); c != 200 {
+		t.Fatalf("the new code: %d", c)
+	}
+}
