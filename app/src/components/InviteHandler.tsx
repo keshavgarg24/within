@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { Alert } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { api, friendly } from '@/lib/api';
 import { syncChats } from '@/lib/chat/store';
@@ -32,14 +33,26 @@ export function InviteHandler() {
     busy.current = true;
     holdInvite(null);
     const say = (title: string, body?: string) => useToasts.getState().push({ title, body, icon: 'people' });
+    // The link does the walking, but the person still says yes: joining shares their location with strangers' phones.
+    const ask = (title: string, body: string, yes: string) =>
+      new Promise<boolean>((resolve) =>
+        Alert.alert(title, body, [{ text: 'Not now', style: 'cancel', onPress: () => resolve(false) }, { text: yes, onPress: () => resolve(true) }], { cancelable: true, onDismiss: () => resolve(false) }),
+      );
     (async () => {
       try {
         if (pending.kind === 'space') {
+          const p = await api.get<{ name: string; owner: string; members: number; approval: boolean; joined: boolean }>(`/v1/circle-invites/${encodeURIComponent(pending.code)}`);
+          if (p.joined) return say('You are already in', p.name);
+          const people = `${p.members} ${p.members === 1 ? 'person' : 'people'}`;
+          if (!(await ask(`Join “${p.name}”?`, `${p.owner} made this space, with ${people}. Members can see each other's location, and you can pause sharing at any time.${p.approval ? ' An admin has to approve you first.' : ''}`, p.approval ? 'Ask to join' : 'Join'))) return;
           const c = await api.post<{ id: string; name?: string; status?: string; circle_name?: string }>('/v1/circles/join', { code: pending.code });
           if (c.status === 'pending') return say('Request sent', `An admin of ${c.circle_name ?? 'the space'} has to approve you.`);
           useUi.getState().setCircle(c.id);
           say('You joined', c.name ?? 'the space');
         } else {
+          const p = await api.get<{ name: string; members: number; approval: boolean; joined: boolean; id: string }>(`/v1/group-invites/${encodeURIComponent(pending.code)}`);
+          if (p.joined) return router.push(`/chat/${p.id}` as never);
+          if (!(await ask(`Join “${p.name}”?`, `${p.members} members are in this group chat.${p.approval ? ' An admin has to let you in.' : ''}`, p.approval ? 'Ask to join' : 'Join'))) return;
           const r = await api.post<{ id: string; joined: boolean }>(`/v1/group-invites/${encodeURIComponent(pending.code)}`);
           if (!r.joined) return say('Request sent', 'An admin has to let you in.');
           await syncChats();

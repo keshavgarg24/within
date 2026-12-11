@@ -8,10 +8,10 @@ import type { MapPerson } from './types';
 /** Avatar bubble with a pin tail, a battery glyph and an optional "here for ..." tag. */
 export function PersonMarker({ p, onImage }: { p: MapPerson; onImage?(): void }) {
   const t = useTheme();
-  const ring = p.selected ? t.accent : t.surface;
+  const ring = p.pinned || p.selected ? t.accent : t.surface;
   const low = p.battery >= 0 && p.battery <= 20 && !p.charging;
   return (
-    <View style={{ alignItems: 'center', paddingHorizontal: 60 }}>
+    <View style={{ alignItems: 'center', paddingHorizontal: 60, opacity: p.stale ? 0.62 : 1 }}>
       {p.caption ? (
         <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.surface, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 4 }, shadow]}>
           <Ionicons name={placeIcon(p.captionIcon)} size={16} color={t.accent} />

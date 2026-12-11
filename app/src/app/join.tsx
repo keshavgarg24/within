@@ -27,7 +27,7 @@ export default function CreateOrJoin() {
   // an invite copied by the invite page before the app was installed
   useEffect(() => {
     if (code) return;
-    Clipboard.hasStringAsync().then((has) => has && Clipboard.getStringAsync()).then((text) => {
+    Clipboard.hasStringAsync().then((has) => (has ? Clipboard.getStringAsync() : '')).then((text) => {
       const copied = text ? parseCopied(text) : null;
       if (copied?.kind === 'space') setCode(copied.code);
     }).catch(() => {});

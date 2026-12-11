@@ -49,7 +49,8 @@ export default function Account() {
   const verify = () => run(async () => { await api.post('/v1/auth/verify', { code: code.trim() }); await refreshMe(); close(); }, 'Email verified');
   const changeEmail = () => run(async () => { await api.post('/v1/me/email', { new_email: email.trim(), password: oldPw }); setPanel('verify'); setCode(''); }, 'We sent a code to the new address.');
   const confirmEmail = () => run(async () => { await api.post('/v1/me/email/confirm', { new_email: email.trim(), code: code.trim() }); await refreshMe(); close(); }, 'Email changed');
-  const changePw = () => run(async () => { await api.post('/v1/auth/password', { old_password: oldPw, new_password: newPw }); close(); }, 'Password changed');
+  const changePw = () => run(async () => { await api.post('/v1/auth/password', { old_password: oldPw, code: code.trim(), new_password: newPw }); await refreshMe(); close(); }, 'Password saved');
+  const sendPwCode = () => run(() => api.post('/v1/auth/forgot', { email: me.email }), 'We emailed you a code.');
   const link = async () => {
     try {
       const idToken = await googleIdToken();
@@ -101,9 +102,16 @@ export default function Account() {
       ) : null}
       {panel === 'password' ? (
         <Card style={{ gap: 12 }}>
-          {me.has_password ? <TextField label="Current password" value={oldPw} onChangeText={setOldPw} secureTextEntry /> : null}
+          {me.has_password ? (
+            <TextField label="Current password" value={oldPw} onChangeText={setOldPw} secureTextEntry />
+          ) : (
+            <>
+              <Button title="Email me a code" variant="soft" size="md" onPress={sendPwCode} />
+              <TextField label="Code from the email" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" />
+            </>
+          )}
           <TextField label="New password (8+ characters)" value={newPw} onChangeText={setNewPw} secureTextEntry />
-          <Button title="Save password" variant="accent" loading={busy} disabled={newPw.length < 8} onPress={changePw} />
+          <Button title="Save password" variant="accent" loading={busy} disabled={newPw.length < 8 || (!me.has_password && code.length < 6)} onPress={changePw} />
         </Card>
       ) : null}
       {err ? <Banner tone="danger" title={err} /> : null}

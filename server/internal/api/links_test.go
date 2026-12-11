@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -33,5 +34,26 @@ func TestInviteLinksAndAppAssociation(t *testing.T) {
 	}
 	if c, body := get("/.well-known/assetlinks.json"); c != 200 || !strings.Contains(body, "com.consumer.within") || !strings.Contains(body, "4D:53:96") {
 		t.Fatalf("android file: %d", c)
+	}
+}
+
+func TestSpacePreviewBeforeJoining(t *testing.T) {
+	e := newEnv(t)
+	owner, guest := e.register("owner"), e.register("guest")
+	_, code := owner.circle("Family")
+	var p struct {
+		Name    string
+		Owner   string
+		Members int
+		Joined  bool
+	}
+	guest.mustCall("GET", "/v1/circle-invites/"+code, nil, 200, &p)
+	if p.Name != "Family" || p.Owner != "Owner" || p.Members != 1 || p.Joined {
+		t.Fatalf("preview: %+v", p)
+	}
+	guest.mustCall("GET", "/v1/circle-invites/NOPE1234", nil, 404, nil)
+	var count int
+	if err := e.db.QueryRow(context.Background(), `SELECT count(*) FROM circle_members WHERE user_id=$1`, guest.id).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("looking at an invite joined the space: %d %v", count, err)
 	}
 }

@@ -12,6 +12,7 @@ import { previewText, roomTitle } from '@/lib/chat/text';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
 import { handleNotificationAction, pushData, registerForPush, routeFor, syncBadge } from '@/lib/push';
+import { askToKeepRunning } from '@/lib/keepRunning';
 import { isOnboarded } from '@/lib/onboarding';
 import { realtime } from '@/lib/realtime';
 import { endActivity, provisionSiri, publishPeople, registerActivities, updateWidget } from '@/lib/system';
@@ -163,7 +164,11 @@ export function Session() {
     });
     useSettings.getState().load();
     provisionSiri();
-    startTracking().then(() => reportDeviceState()).catch(() => {});
+    startTracking().then((state) => {
+      // once, after location is allowed: ask the phone not to put the app to sleep
+      if (state === 'granted') setTimeout(() => void askToKeepRunning(), 4000);
+      return reportDeviceState();
+    }).catch(() => {});
     refreshSystem(me.id);
     const app = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;

@@ -354,8 +354,9 @@ func (s *Server) revokeSession(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Old string `json:"old_password"`
-		New string `json:"new_password"`
+		Old  string `json:"old_password"`
+		Code string `json:"code"` // an account with no password proves it owns its mailbox instead
+		New  string `json:"new_password"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return err
@@ -370,9 +371,24 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1`, userID(r)).Scan(&hash); err != nil {
 		return err
 	}
-	// an account that signs in with Google has no password yet: it may set its first one without an old one
-	if hash != "!" && !auth.CheckPassword(in.Old, hash) {
-		return &httpErr{403, "current password is incorrect"}
+	if hash != "!" {
+		if !auth.CheckPassword(in.Old, hash) {
+			return &httpErr{403, "current password is incorrect"}
+		}
+	} else {
+		// A Google-only account has no password to check. Being signed in is not enough to add a way in that outlives
+		// the session, so the code emailed to the account's own address is asked for.
+		var email string
+		if err := s.DB.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, userID(r)).Scan(&email); err != nil {
+			return err
+		}
+		uid, _, err := s.consumeCode(r.Context(), email, "reset", in.Code)
+		if err != nil {
+			return err
+		}
+		if uid == nil || *uid != userID(r) {
+			return bad("incorrect code")
+		}
 	}
 	nh, err := auth.HashPassword(in.New)
 	if err != nil {

@@ -1,8 +1,9 @@
 // Android: MapLibre with free OpenStreetMap vector styles and Esri imagery (no API key or billing account).
 import { Camera, CameraRef, GeoJSONSource, Layer, Map, ViewAnnotation } from '@maplibre/maplibre-react-native';
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MAP_STYLE, SATELLITE_STYLE } from '@/lib/config';
+import { SATELLITE_STYLE } from '@/lib/config';
+import { type Look, mapStyle } from '@/lib/mapStyle';
 import { useTheme } from '@/theme';
 import { PersonMarker, PlaceDot, RouteDot } from './Marker';
 import type { CircleMapProps, LatLng, MapHandle } from './types';
@@ -44,20 +45,32 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
       features: [
         ...places.map((p) => ({ p, r: p.radius })),
         ...shown.filter((p) => p.bubble).map((p) => ({ p, r: p.bubble! })),
+        // the doubt around a dot, for the person being followed
+        ...shown.filter((p) => (p.pinned || p.selected) && p.accuracy && p.accuracy > 25 && p.accuracy < 400 && !p.bubble).map((p) => ({ p, r: p.accuracy! })),
         ...(pin?.radius ? [{ p: pin, r: pin.radius }] : []),
       ].map(({ p, r }) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring(p, r)] } })),
     }),
     [places, shown, pin],
   );
 
-  const style = mapType === 'satellite' ? SATELLITE_STYLE : mapType === 'street' || preview || t.scheme === 'light' ? MAP_STYLE.light : MAP_STYLE.dark;
+  // light only: dark map styles hide the very places and streets this map is for
+  const look: Look = mapType === 'hybrid' ? 'hybrid' : mapType === 'terrain' ? 'terrain' : 'street';
+  const [drawn, setDrawn] = useState<Awaited<ReturnType<typeof mapStyle>> | null>(null);
+  useEffect(() => {
+    let live = true;
+    mapStyle(look).then((s) => live && setDrawn(s));
+    return () => {
+      live = false;
+    };
+  }, [look]);
+  const style = mapType === 'satellite' ? SATELLITE_STYLE : (drawn ?? 'https://tiles.openfreemap.org/styles/liberty');
   const routePoints = route?.map(([lat, lng]) => ({ lat, lng }));
 
   return (
     <>
     <Map
       style={StyleSheet.absoluteFill}
-      mapStyle={style}
+      mapStyle={style as never}
       logo={false}
       compass={!preview}
       compassPosition={{ top: 112, right: 14 }}

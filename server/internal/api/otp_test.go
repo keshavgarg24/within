@@ -161,8 +161,13 @@ func TestGoogleDoesNotWipeAProvedAccountsPassword(t *testing.T) {
 	if c := u.call("GET", "/v1/me", nil, nil); c != 200 {
 		t.Fatalf("existing session was signed out: %d", c)
 	}
-	if c := u.call("POST", "/v1/auth/password", map[string]string{"new_password": "brand-new-pass1"}, nil); c != 204 {
-		t.Fatalf("setting a first password: %d", c)
+	if c := u.call("POST", "/v1/auth/password", map[string]string{"new_password": "brand-new-pass1"}, nil); c == 204 {
+		t.Fatal("a first password was set with nothing but a session")
+	}
+	e.call("POST", "/v1/auth/forgot", "", map[string]string{"email": "owner@example.com"}, nil)
+	code := e.mailCode("owner@example.com", "resets your Within password")
+	if c := u.call("POST", "/v1/auth/password", map[string]string{"new_password": "brand-new-pass1", "code": code}, nil); c != 204 {
+		t.Fatalf("setting a first password with the emailed code: %d", c)
 	}
 	if c := e.call("POST", "/v1/auth/login", "", map[string]string{"email": "owner@example.com", "password": "brand-new-pass1"}, nil); c != 200 {
 		t.Fatalf("the new password does not work: %d", c)
