@@ -149,8 +149,23 @@ func (s *Server) deliverMail(ctx context.Context, uid *uuid.UUID, to, tpl, cat s
 	if data == nil {
 		data = map[string]any{}
 	}
+	// reminders we send of our own accord are spaced out: too many is how mail ends up in spam
+	if uid != nil && mail.Nudge(tpl) {
+		var recent bool
+		s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM email_outbox WHERE user_id=$1 AND category=$2 AND status='sent' AND sent_at > now() - interval '3 days')`, *uid, mailTips).Scan(&recent)
+		if recent {
+			return "skipped", "another reminder was sent recently", ""
+		}
+	}
 	data["AppURL"] = s.PublicURL
-	msg := mail.Message{To: to}
+	msg := mail.Message{To: to, ReplyTo: s.MailReplyTo}
+	if s.MailDomain != "" {
+		stream := mail.Stream(tpl)
+		msg.From = fmt.Sprintf("Within <%s@%s>", stream, s.MailDomain)
+		if stream == "noreply" {
+			msg.ReplyTo = ""
+		}
+	}
 	if uid != nil && optionalMail(cat) {
 		u := s.unsubURL(*uid, cat)
 		data["UnsubURL"] = u

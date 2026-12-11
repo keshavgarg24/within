@@ -183,6 +183,7 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.audit(r, &me, "email_verified", nil)
+	s.welcomeOnce(r.Context(), me)
 	s.maybeGrantAdmin(r.Context(), email)
 	return s.me(w, r)
 }

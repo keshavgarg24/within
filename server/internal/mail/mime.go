@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"embed"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"mime"
@@ -12,7 +11,6 @@ import (
 	"mime/quotedprintable"
 	netmail "net/mail"
 	"net/textproto"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -23,8 +21,6 @@ var art embed.FS
 // Art returns one of the banner pictures (served on the web and embedded in messages).
 func Art(name string) ([]byte, error) { return art.ReadFile("art/" + name) }
 
-var bannerRe = regexp.MustCompile(`src="[^"]*/assets/mail/(header-[a-z]+)\.png"`)
-
 func token() string {
 	b := make([]byte, 12)
 	rand.Read(b)
@@ -34,8 +30,8 @@ func token() string {
 // header values must never carry a line break (header injection)
 func clean(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
 
-// Build makes the full message. The banner travels inside the email and is referenced by content id, so it shows
-// without the mail client having to fetch anything.
+// Build makes the full message: a plain-text and an HTML version. Pictures are linked from our own site rather than
+// attached, so mail apps show a clean message without a list of attachments.
 func Build(from string, m Message) ([]byte, string, error) {
 	sender, err := netmail.ParseAddress(from)
 	if err != nil {
@@ -47,18 +43,7 @@ func Build(from string, m Message) ([]byte, string, error) {
 	}
 	domain := sender.Address[strings.LastIndex(sender.Address, "@")+1:]
 	id := fmt.Sprintf("<%s.%d@%s>", token(), time.Now().Unix(), domain)
-
 	html := m.HTML
-	banners := map[string][]byte{}
-	html = bannerRe.ReplaceAllStringFunc(html, func(match string) string {
-		name := bannerRe.FindStringSubmatch(match)[1]
-		data, err := Art(name + ".png")
-		if err != nil {
-			return match
-		}
-		banners[name] = data
-		return `src="cid:` + name + `@within"`
-	})
 
 	var alt bytes.Buffer
 	aw := multipart.NewWriter(&alt)
@@ -73,32 +58,6 @@ func Build(from string, m Message) ([]byte, string, error) {
 	}
 	aw.Close()
 
-	var rel bytes.Buffer
-	rw := multipart.NewWriter(&rel)
-	w, err := rw.CreatePart(textproto.MIMEHeader{"Content-Type": {"multipart/alternative; boundary=" + aw.Boundary()}})
-	if err != nil {
-		return nil, "", err
-	}
-	w.Write(alt.Bytes())
-	for name, data := range banners {
-		w, err := rw.CreatePart(textproto.MIMEHeader{
-			"Content-Type":              {"image/png; name=" + name + ".png"},
-			"Content-Transfer-Encoding": {"base64"},
-			"Content-ID":                {"<" + name + "@within>"},
-			"Content-Disposition":       {"inline; filename=" + name + ".png"},
-		})
-		if err != nil {
-			return nil, "", err
-		}
-		enc := base64.StdEncoding.EncodeToString(data)
-		for len(enc) > 76 {
-			fmt.Fprintf(w, "%s\r\n", enc[:76])
-			enc = enc[76:]
-		}
-		fmt.Fprintf(w, "%s\r\n", enc)
-	}
-	rw.Close()
-
 	var out bytes.Buffer
 	head := func(k, v string) { fmt.Fprintf(&out, "%s: %s\r\n", k, v) }
 	head("From", sender.String())
@@ -106,13 +65,18 @@ func Build(from string, m Message) ([]byte, string, error) {
 	head("Subject", mime.QEncoding.Encode("UTF-8", clean(m.Subject)))
 	head("Date", time.Now().Format(time.RFC1123Z))
 	head("Message-ID", id)
+	if m.ReplyTo != "" {
+		if r, err := netmail.ParseAddress(m.ReplyTo); err == nil {
+			head("Reply-To", r.String())
+		}
+	}
 	head("MIME-Version", "1.0")
 	if m.Unsubscribe != "" {
 		head("List-Unsubscribe", "<"+clean(m.Unsubscribe)+">")
 		head("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
 	}
-	head("Content-Type", "multipart/related; boundary="+rw.Boundary())
+	head("Content-Type", "multipart/alternative; boundary="+aw.Boundary())
 	out.WriteString("\r\n")
-	out.Write(rel.Bytes())
+	out.Write(alt.Bytes())
 	return out.Bytes(), id, nil
 }

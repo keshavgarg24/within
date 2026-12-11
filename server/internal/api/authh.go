@@ -132,6 +132,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if s.VerifySignups {
+		return s.beginSignup(w, r, in.Email, in.Username, in.DisplayName, hash)
+	}
 	u := userDTO{ID: uuid.New(), Email: in.Email, Username: in.Username, DisplayName: in.DisplayName}
 	_, err = s.DB.Exec(r.Context(),
 		`INSERT INTO users(id,email,password_hash,username,display_name) VALUES($1,$2,$3,$4,$5)`,
@@ -164,14 +167,12 @@ func (s *Server) selfOrZero(r *http.Request, id uuid.UUID, fallback userDTO) use
 	return fallback
 }
 
-// welcome queues the welcome email and the email-verification code for a new account.
+// welcome is used when email codes are not required (email not configured, local development).
 func (s *Server) welcome(ctx context.Context, u userDTO) {
-	s.sendMailToUser(ctx, u.ID, "welcome", mailAccount, nil)
+	s.welcomeOnce(ctx, u.ID)
 	if code, err := s.issueCode(ctx, &u.ID, u.Email, "verify", ""); err == nil {
 		s.sendMailToUser(ctx, u.ID, "verify", mailAccount, map[string]any{"Code": code})
 	}
-	// follow-ups: tips after two days, a verification reminder after three
-	s.sendMail(ctx, &u.ID, u.Email, "tips", mailTips, map[string]any{"Name": u.DisplayName}, 48*time.Hour)
 }
 
 // alertNewDevice emails the owner when a password sign-in comes from a device never used before.
@@ -222,6 +223,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if suspended {
 		return &httpErr{403, "account_suspended"}
+	}
+	if s.VerifySignups {
+		var verified bool
+		if err := s.DB.QueryRow(r.Context(), `SELECT email_verified FROM users WHERE id=$1`, u.ID).Scan(&verified); err != nil {
+			return err
+		}
+		if !verified {
+			if s.allow("code:"+email, 5, time.Hour) {
+				s.mailSignInCode(r.Context(), email, "signin_code")
+			}
+			return &httpErr{403, "verify_email"}
+		}
 	}
 	s.alertNewDevice(r, u, in.DeviceName)
 	resp, err := s.newSession(r, u, in.DeviceName)

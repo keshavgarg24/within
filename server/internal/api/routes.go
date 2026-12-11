@@ -7,6 +7,10 @@ func (s *Server) routes(m *http.ServeMux) {
 	// auth
 	m.HandleFunc("POST "+v+"/auth/register", s.wrap(s.register))
 	m.HandleFunc("POST "+v+"/auth/login", s.wrap(s.login))
+	m.HandleFunc("POST "+v+"/auth/register/verify", s.wrap(s.verifySignup))
+	m.HandleFunc("POST "+v+"/auth/register/resend", s.wrap(s.resendSignup))
+	m.HandleFunc("POST "+v+"/auth/code", s.wrap(s.sendSignInCode))
+	m.HandleFunc("POST "+v+"/auth/code/verify", s.wrap(s.signInWithCode))
 	m.HandleFunc("POST "+v+"/auth/refresh", s.wrap(s.refresh))
 	m.HandleFunc("POST "+v+"/auth/logout", s.authedPending(s.logout))
 	m.HandleFunc("GET "+v+"/auth/sessions", s.authedPending(s.listSessions))

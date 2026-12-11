@@ -86,9 +86,6 @@ render(ASSETS / 'splash-icon.png', 8, 8, '')
 for name in MOTIFS:
     render(ASSETS / 'icons' / f'{name}-icon.png', 1024, 1024, solid(1024, 1024, ROSE) + logo(512, 512, 780, name), opaque=True)
     render(ASSETS / 'icons' / f'{name}-foreground.png', 1024, 1024, logo(512, 512, 590, name))
-for name, bg in {'account': ROSE, 'safety': '#6e2540', 'invite': ROSE, 'digest': '#4d1d30'}.items():
-    render(MAIL / f'header-{name}.png', 1200, 300, solid(1200, 300, bg) + logo(600, 150, 400))
-
 SITE.mkdir(parents=True, exist_ok=True)
 (SITE / 'logo.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VX} {VY} {VW} {VH}">{word()}</svg>')
 render(SITE / 'icon.png', 256, 256, solid(256, 256, ROSE) + mark(128, 128, 170), opaque=True)

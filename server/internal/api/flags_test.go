@@ -62,7 +62,7 @@ func TestFlagsSeasonsAndAdminGrants(t *testing.T) {
 	// adding an admin by email: waits for sign-up, then applies once the address is verified
 	boss.mustCall("POST", "/v1/admin/admins", map[string]any{"email": "later@example.com"}, 200, nil)
 	later := e.register("later")
-	later.mustCall("POST", "/v1/auth/verify", map[string]any{"code": e.mailCode("later@example.com", "verification code")}, 200, nil) // verifying applies the grant
+	later.mustCall("POST", "/v1/auth/verify", map[string]any{"code": e.mailCode("later@example.com", "is your Within code")}, 200, nil) // verifying applies the grant
 	var isAdmin bool
 	if err := e.db.QueryRow(context.Background(), `SELECT is_admin FROM users WHERE id=$1`, later.id).Scan(&isAdmin); err != nil || !isAdmin {
 		t.Fatalf("the pending admin grant did not apply: %v %v", isAdmin, err)

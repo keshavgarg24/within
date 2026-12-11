@@ -32,7 +32,7 @@ for s in "DB_PASSWORD 16" "REDIS_PASSWORD 16" "JWT_SECRET 32" "ORIGIN_SECRET 24"
 done
 [ -n "${APNS_KEY_FILE:-}" ] && [ -f "$APNS_KEY_FILE" ] && put APNS_KEY SecureString "file://$APNS_KEY_FILE" overwrite
 [ -n "${FCM_JSON_FILE:-}" ] && [ -f "$FCM_JSON_FILE" ] && put FCM_JSON SecureString "file://$FCM_JSON_FILE" overwrite
-for k in APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC APNS_ENV GOOGLE_CLIENT_IDS GOOGLE_WEB_CLIENT_ID ADMIN_EMAILS MAIL_FROM MAIL_REGION MAIL_PER_SECOND; do
+for k in APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC APNS_ENV GOOGLE_CLIENT_IDS GOOGLE_WEB_CLIENT_ID ADMIN_EMAILS MAIL_FROM MAIL_REGION MAIL_PER_SECOND MAIL_DOMAIN MAIL_REPLY_TO; do
   v="${!k:-}"; [ -n "$v" ] && put "$k" String "$v" overwrite
 done
 # The REG limit stays at its safe default (10/hour/IP) unless you explicitly raise it for a load test.
