@@ -470,7 +470,7 @@ export default function ChatRoomScreen() {
         }
       />
 
-      <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)}>
+      <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)} statusBarTranslucent navigationBarTranslucent>
         <View style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }}>
           {viewer?.video ? <Video uri={viewer.uri} /> : viewer ? <Image source={{ uri: viewer.uri }} style={{ width: '100%', height: '84%' }} contentFit="contain" /> : null}
           <Pressable onPress={() => setViewer(null)} accessibilityLabel="Close" style={{ position: 'absolute', top: insets.top + 6, left: 12, padding: 8 }}>

@@ -17,7 +17,6 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextInputPro
       <Text style={[type.small, { color: t.textDim, marginLeft: 4 }]}>{label}</Text>
       <View
         style={{
-          height: props.multiline ? undefined : z(52),
           minHeight: z(52),
           borderRadius: radius.md,
           borderWidth: 1.5,
@@ -32,6 +31,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextInputPro
         {icon ? <Ionicons name={icon} size={20} color={focus ? t.accent : t.textDim} style={{ marginTop: props.multiline ? 15 : 0 }} /> : null}
         <TextInput
           ref={ref}
+          maxFontSizeMultiplier={1.3}
           {...props}
           secureTextEntry={secureTextEntry && !shown}
           accessibilityLabel={label}

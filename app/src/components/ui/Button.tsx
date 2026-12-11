@@ -43,7 +43,8 @@ export function Button({
       }}
       style={({ pressed }) => [
         {
-          height: h,
+          minHeight: h,
+          paddingVertical: 4,
           borderRadius: size === 'sm' ? 11 : 16,
           backgroundColor: bg,
           borderWidth: variant === 'outline' ? 1.5 : 0,
@@ -60,7 +61,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={z(size === 'sm' ? 17 : 20)} color={fg} /> : null}
-      {!loading && <Text style={{ color: fg, fontSize: z(size === 'sm' ? 14.5 : 16.5), fontWeight: '700' }}>{title}</Text>}
+      {!loading && <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={{ color: fg, fontSize: z(size === 'sm' ? 14.5 : 16.5), fontWeight: '700', textAlign: 'center', flexShrink: 1 }}>{title}</Text>}
     </Pressable>
   );
 }

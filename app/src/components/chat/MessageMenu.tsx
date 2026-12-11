@@ -12,7 +12,7 @@ export function MessageMenu({ visible, actions, onReact, onAction, onClose }: { 
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'flex-end' }} onPress={onClose} accessibilityLabel="Close menu">
         <Pressable style={{ margin: 10, marginBottom: insets.bottom + 10, gap: 10 }} onPress={() => {}}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: t.surface, borderRadius: 30, paddingHorizontal: 14, paddingVertical: 10 }}>

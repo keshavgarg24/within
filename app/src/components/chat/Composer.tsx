@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { currentPoint, sendPoints, startTracking } from '@/lib/tracking';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, BackHandler, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View, Platform } from 'react-native';
+import { Alert, BackHandler, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,7 +73,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<Mention[]>([]);
   const [panel, setPanel] = useState(false);
-  const [sheet, setSheet] = useState<'attach' | 'send' | 'schedule' | 'poll' | 'contact' | null>(null);
+  const [sheet, setSheet] = useState<'attach' | 'location' | 'send' | 'schedule' | 'poll' | 'contact' | null>(null);
   const [poll, setPoll] = useState({ question: '', options: ['', ''], multi: false });
   const [locked, setLocked] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -204,9 +204,9 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     onSend({ ...base(), kind: 'file', meta: { name: a.name, size: a.size, mime }, file: { uri: a.uri, mime, purpose: 'chat' } });
   };
 
-  const location = async () => {
+  const sendLocation = async (minutes?: number) => {
     if (!(await Location.requestForegroundPermissionsAsync()).granted) return Alert.alert('Location is off', 'Allow location in Settings to share it.');
-    const send = async (minutes?: number) => {
+    try {
       const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       onSend({ ...base(), kind: 'location', body: `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`, meta: minutes ? { live: { minutes } } : undefined });
       if (minutes) {
@@ -215,27 +215,28 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         const point = await currentPoint();
         if (point) await sendPoints([point]).catch(() => {});
       }
-    };
-    const live = (minutes: number) =>
-      Alert.alert('Share live location?', 'People in this chat can follow you on the map until the time is up or you stop. Live location is not end-to-end encrypted.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Share', onPress: () => void send(minutes) },
-      ]);
-    Alert.alert('Share location', undefined, [
-      { text: 'Where I am now', onPress: () => void send() },
-      ...(Platform.OS === 'ios'
-        ? [{ text: 'Live for 15 minutes', onPress: () => live(15) }, { text: 'Live for 1 hour', onPress: () => live(60) }, { text: 'Live for 8 hours', onPress: () => live(480) }]
-        : [{ text: 'Live for 1 hour', onPress: () => live(60) }]), // Android alerts hold three buttons
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    } catch {
+      Alert.alert('Could not find you', 'Check that location is switched on and try again.');
+    }
   };
+  const live = (minutes: number) =>
+    Alert.alert('Share live location?', 'People in this chat can follow you on the map until the time is up or you stop. Live location is not end-to-end encrypted.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Share', onPress: () => void sendLocation(minutes) },
+    ]);
+  const places: SheetItem[] = [
+    { label: 'Where I am now', icon: 'location-outline', onPress: () => void sendLocation() },
+    { label: 'Live for 15 minutes', icon: 'navigate-outline', onPress: () => live(15) },
+    { label: 'Live for 1 hour', icon: 'navigate-outline', onPress: () => live(60) },
+    { label: 'Live for 8 hours', icon: 'navigate-outline', onPress: () => live(480) },
+  ];
 
   const attach: SheetItem[] = [
     { label: 'Photos and videos', icon: 'images-outline', onPress: () => void photo('library') },
     { label: 'Camera', icon: 'camera-outline', onPress: () => void photo('camera') },
     ...(snapsOn ? [{ label: 'Snap (view once)', icon: 'flame-outline', onPress: () => void photo('camera', true) } as SheetItem] : []),
     { label: 'Document', icon: 'document-outline', onPress: () => void documentFile() },
-    { label: 'My location', icon: 'location-outline', onPress: () => void location() },
+    { label: 'Location', icon: 'location-outline', onPress: () => setSheet('location') },
     { label: 'Contact', icon: 'person-outline', onPress: () => { people.load(); setSheet('contact'); } },
     { label: 'Poll', icon: 'stats-chart-outline', onPress: () => setSheet('poll') },
   ];
@@ -392,6 +393,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         </View>
       ) : null}
 
+      <Sheet visible={sheet === 'location'} title="Share location" onClose={() => setSheet((s) => (s === 'location' ? null : s))} items={places} />
       <Sheet visible={sheet === 'attach'} onClose={() => setSheet((s) => (s === 'attach' ? null : s))} items={attach} />
       <Sheet
         visible={sheet === 'send'}
