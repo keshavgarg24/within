@@ -1,6 +1,7 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
+import { useDecoy } from './decoy';
 
 const KEY = 'within.applock.v1';
 
@@ -25,6 +26,8 @@ export const useAppLock = create<LockState>((set, get) => ({
     set({ available, enabled, locked: enabled });
   },
   async setEnabled(v) {
+    // someone looking through the cover must not be able to remove the lock
+    if (useDecoy.getState().active) return false;
     if (v) {
       const ok = await get().unlock();
       if (!ok) return false;
@@ -36,7 +39,10 @@ export const useAppLock = create<LockState>((set, get) => ({
   lock: () => get().enabled && set({ locked: true }),
   async unlock() {
     const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock Within', fallbackLabel: 'Use passcode' }).catch(() => ({ success: false }));
-    if (r.success) set({ locked: false });
+    if (r.success) {
+      useDecoy.setState({ active: false });
+      set({ locked: false });
+    }
     return r.success;
   },
 }));

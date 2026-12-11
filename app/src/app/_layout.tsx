@@ -69,6 +69,8 @@ export default function RootLayout() {
               <Stack.Screen name="chat/forward" options={{ presentation: 'modal' }} />
               <Stack.Screen name="join-group" options={{ presentation: 'modal' }} />
               <Stack.Screen name="calls" />
+              <Stack.Screen name="live" />
+              <Stack.Screen name="settings/decoy" />
               <Stack.Screen name="call" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
               <Stack.Screen name="settings/chat-privacy" />
               <Stack.Screen name="settings/privacy-center" />

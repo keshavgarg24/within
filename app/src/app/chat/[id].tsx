@@ -20,11 +20,12 @@ import { api } from '@/lib/api';
 import { messagesById, roomMessages, searchMessages } from '@/lib/chat/db';
 import { unlock } from '@/lib/chat/lock';
 import { discardFile, localMedia, openOnce } from '@/lib/chat/media';
-import { discard, editMessage, extFor, loadOlder, markRead, retry, scheduleMessage, sendDraft, syncChats, toggleStar, useChats } from '@/lib/chat/store';
+import { discard, DOWNGRADE, editMessage, extFor, loadOlder, markRead, retry, scheduleMessage, sendDraft, syncChats, toggleStar, useChats } from '@/lib/chat/store';
 import { gifUrl, previewText, roomTitle, tickFor } from '@/lib/chat/text';
 import { toggleMessageLock, useCaptureGuard, usePrivacy } from '@/lib/privacy/store';
 import type { ChatMessage, Draft } from '@/lib/chat/types';
 import { startCall } from '@/lib/call/engine';
+import { mayShow } from '@/lib/decoy';
 import { ago, clock, dayLabel } from '@/lib/format';
 import { useUi } from '@/store/ui';
 import { useTheme } from '@/theme';
@@ -167,6 +168,7 @@ export default function ChatRoomScreen() {
         return syncChats();
       }
       if (m.kind === 'location') {
+        if (m.meta.live?.until && Date.parse(m.meta.live.until) > Date.now()) return router.push(`/live?room=${id}`);
         const where = m.body.replace(/\s/g, '');
         return Linking.openURL(Platform.OS === 'ios' ? `maps://?q=${where}` : `geo:${where}?q=${where}`);
       }
@@ -228,7 +230,7 @@ export default function ChatRoomScreen() {
     [],
   );
 
-  if (!room || !open) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+  if (!room || !open || !mayShow(id)) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
   const typing = Object.entries(activity ?? {});
   const subtitle = typing.length
@@ -406,9 +408,14 @@ export default function ChatRoomScreen() {
         onSend={(d) => void send(d)}
         onSchedule={(d, when) => {
           setReplyTo(null);
-          scheduleMessage(id, d, when)
-            .then(() => Alert.alert('Scheduled', `It will be sent ${when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`))
-            .catch((e) => Alert.alert('Could not schedule', e.message));
+          const later = (allowPlain: boolean) =>
+            scheduleMessage(id, d, when, allowPlain)
+              .then(() => Alert.alert('Scheduled', `It will be sent ${when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`))
+              .catch((e) => {
+                if (e.message !== DOWNGRADE) return Alert.alert('Could not schedule', e.message);
+                Alert.alert('Not encrypted', 'Someone here has no encryption keys. Schedule it without end-to-end encryption?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Schedule anyway', onPress: () => void later(true) }]);
+              });
+          void later(false);
         }}
         onEdit={(m, body) => {
           setEditing(null);

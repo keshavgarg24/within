@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { useUi } from '@/store/ui';
+import { readCache } from './cache';
 import { api } from './api';
 import { currentPoint, sendPoints, watchFor } from './tracking';
 
@@ -132,10 +133,13 @@ export async function handleNotificationAction(r: Notifications.NotificationResp
   const id = r.actionIdentifier;
   try {
     if (id === 'reply' && d.room_id && r.userText?.trim()) {
-      // with the app running the reply goes through the outbox and is encrypted; encrypted chats offer no reply button otherwise
+      // always through the chat engine and its outbox, so a reply typed here is encrypted like any other
       const chats = await import('./chat/store');
-      if (chats.useChats.getState().ready) await chats.sendDraft(d.room_id, { kind: 'text', body: r.userText.trim() });
-      else await api.post(`/v1/rooms/${d.room_id}/messages`, { client_id: `n${Date.now()}`, body: r.userText.trim(), kind: 'text' });
+      const { useAuth } = await import('@/store/auth');
+      const me = useAuth.getState().me ?? readCache<{ id: string }>('me');
+      if (!me) return false;
+      await chats.startChats(me.id);
+      await chats.sendDraft(d.room_id, { kind: 'text', body: r.userText.trim() });
       return true;
     }
     if (id === 'imok' && d.circle_id) {

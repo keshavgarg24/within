@@ -54,7 +54,8 @@ export function SecurityCode({ room, me }: { room: ChatRoom; me: string }) {
       const mine = myIdentity();
       const theirs = (devices[other.id] ?? []).map((d) => d.sign_pub);
       if (!mine || !theirs.length) return Alert.alert('Not encrypted yet', `${other.name} has to open the latest Within first.`);
-      Alert.alert(`Security code with ${other.name}`, `${safetyNumber((devices[me] ?? []).map((d) => d.sign_pub), theirs)}\n\nCompare it in person or on a call. If it is the same on both phones, nobody is in between.`);
+      const count = (n: number) => (n === 1 ? '1 phone' : `${n} phones`);
+      Alert.alert(`Security code with ${other.name}`, `${safetyNumber((devices[me] ?? []).map((d) => d.sign_pub), theirs)}\n\nYou: ${count((devices[me] ?? []).length)}. ${other.name}: ${count(theirs.length)}.\n\nCompare it in person or on a call. If it is the same on both phones, nobody is in between.`);
     } catch {
       Alert.alert('Could not load', 'Check your connection and try again.');
     }

@@ -8,6 +8,7 @@ import { ScreenFrame } from '@/components/ScreenFrame';
 import { Button, SearchField } from '@/components/ui';
 import { forwardMessages, syncChats, useChats } from '@/lib/chat/store';
 import { roomTitle } from '@/lib/chat/text';
+import { mayShow } from '@/lib/decoy';
 import { useTheme } from '@/theme';
 
 export default function Forward() {
@@ -20,7 +21,7 @@ export default function Forward() {
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
-  const list = sortRooms(Object.values(rooms).filter((r) => !r.mine.hidden && roomTitle(r, me).toLowerCase().includes(q.trim().toLowerCase())), last);
+  const list = sortRooms(Object.values(rooms).filter((r) => !r.mine.hidden && mayShow(r.id) && roomTitle(r, me).toLowerCase().includes(q.trim().toLowerCase())), last);
 
   const send = async () => {
     setBusy(true);

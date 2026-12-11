@@ -1,3 +1,4 @@
+import { useDecoy } from '@/lib/decoy';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Screen, SectionTitle } from '@/components/Screen';
@@ -23,6 +24,7 @@ const LABELS: Record<string, [IconName, string]> = {
 };
 
 export default function Notifications() {
+  const covered = useDecoy((x) => x.active);
   const router = useRouter();
   const q = useQuery(() => api.get<{ items: Notif[]; unread: number }>('/v1/notifications'), [], 'notifications');
   useEffect(() => {
@@ -48,6 +50,7 @@ export default function Notifications() {
     days.set(d, [...(days.get(d) ?? []), n]);
   });
 
+  if (covered) return <Screen title="Inbox" back><Empty art="inbox" title="Nothing yet" body="Requests, replies and news about your spaces appear here." /></Screen>;
   return (
     <Screen title="Inbox" back refreshing={q.loading} onRefresh={q.refetch}>
       {q.loading && !q.data ? <ListSkeleton rows={4} /> : null}

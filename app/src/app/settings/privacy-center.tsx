@@ -7,6 +7,7 @@ import { ScreenFrame } from '@/components/ScreenFrame';
 import { Button, Group, Row, SectionTitle, Toggle } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAppLock } from '@/lib/appLock';
+import { useDecoy } from '@/lib/decoy';
 import { mediaUsage, wipeChatMedia } from '@/lib/chat/media';
 import { useChats } from '@/lib/chat/store';
 import { changes, PROFILES, type Change, type Profile } from '@/lib/privacy/profiles';
@@ -22,7 +23,7 @@ const HELP = {
   relock: ['Lock again after', `How long you can leave Within before locked and hidden chats ask for your ${BIOMETRY} or passcode again.`],
   archive: ['Archive quiet chats', 'Chats with nothing new for this long move to Archived when you open the app. Pinned and unread chats stay.'],
   schedule: ['Scheduled profile', 'Switches to a profile during these hours. It takes effect when you open the app: nothing runs in the background.'],
-  encryption: ['How your data is protected', 'Messages travel encrypted and are stored encrypted on the server and on this phone. They are not end-to-end encrypted, so the service could technically read them. Deleting for everyone removes the message from the service and from phones that next connect; copies people saved or photographed remain.'],
+  encryption: ['How your data is protected', 'Chat messages, photos, voice notes and files are end-to-end encrypted when everyone in the chat uses a current Within: only your phones can open them. A phone you sign in on later cannot read older messages. Calls, live location, stickers, broadcast lists, profile details and who messaged whom are not end-to-end encrypted. This encryption has not been independently audited. Deleting for everyone removes the message from the service and from phones that next connect; copies people saved or photographed remain.'],
 } as const;
 
 const mb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`);
@@ -32,6 +33,7 @@ export default function PrivacyCenter() {
   const router = useRouter();
   const privacy = usePrivacy();
   const lock = useAppLock();
+  const covered = useDecoy((s) => s.active);
   const rooms = useChats((s) => s.rooms);
   const prefs = useChats((s) => s.prefs);
   const [usage, setUsage] = useState({ files: 0, bytes: 0 });
@@ -151,6 +153,7 @@ export default function PrivacyCenter() {
           right={usage.files ? <Button title="Clear" size="sm" variant="soft" onPress={() => Alert.alert('Remove downloaded media?', 'It downloads again when you open it.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { wipeChatMedia(); setUsage(mediaUsage()); } }])} /> : undefined}
         />
         <Row icon="download" title="Export or delete my data" onPress={() => router.push('/settings/account')} />
+        {!covered ? <Row icon="keypad" title="Second space" subtitle="A code that shows only chosen chats" onPress={() => router.push('/settings/decoy' as never)} /> : null}
         <Row icon="shield-checkmark" title="How your data is protected" onPress={() => Alert.alert(HELP.encryption[0], HELP.encryption[1])} />
       </Group>
 

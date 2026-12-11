@@ -80,7 +80,7 @@ const privacyBody template.HTML = `<p>Within is a private app for families and f
 <h2>Who sees it</h2>
 <p>Only the people in the spaces you share with and the people you chat with, within the privacy choices you set. Nothing is sold or used for advertising. The few people who run the service can see account and technical details to keep it working and safe.</p>
 <h2>How it is protected</h2>
-<p>Data is encrypted while travelling and on our servers' disks, and the chat history on your phone is stored in an encrypted database. Messages and calls are not end-to-end encrypted: the service can technically read stored messages, and does not do so except where needed to act on a report or a legal obligation.</p>
+<p>Data is encrypted while travelling and on our servers' disks, and the chat history on your phone is stored in an encrypted database. Chat messages, photos, voice notes and files are end-to-end encrypted when everyone in the chat uses a current version of the app: we store only ciphertext and cannot read it, and a phone you sign in on later cannot read older messages. If you report a message, your app sends us its text. Calls, live location, stickers, broadcast lists, profile details, and information about who messaged whom and when are not end-to-end encrypted. The encryption uses the TweetNaCl library; the app's use of it has not been independently audited.</p>
 <h2>Calls</h2>
 <p>Call audio passes through our server to the other people in the call. It is not recorded or stored.</p>
 <h2>Your control</h2>

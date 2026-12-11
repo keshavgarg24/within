@@ -3,8 +3,9 @@ import { create } from 'zustand';
 import { api, ApiError, uploadMedia } from '@/lib/api';
 import { realtime } from '@/lib/realtime';
 import { useUi } from '@/store/ui';
-import { closeKeys, ensureKeys, forgetRoomKeys, recipients, reveal, sealFor } from '../e2e';
+import { closeKeys, ensureKeys, forgetRoomKeys, recipients, reveal, revealAll, sealFor } from '../e2e';
 import { forgetFileKeys } from '../e2e/fileKeys';
+import { mayShow } from '../decoy';
 import * as db from './db';
 import { discardFile, encryptFile, keepCopy, localMedia, wipeChatMedia } from './media';
 import type { ChatMessage, ChatPrefs, ChatRoom, Draft, SyncResponse } from './types';
@@ -122,7 +123,7 @@ export function syncChats(): Promise<void> {
           cursors.delete(id);
           await db.clearRoom(id, true);
         }
-        res.messages = res.messages.map(reveal);
+        res.messages = await revealAll(res.messages);
         await db.saveMessages(res.messages);
         for (const [id, c] of Object.entries(res.cursors)) cursors.set(id, c);
         await db.saveRooms(res.rooms, res.cursors);
@@ -162,7 +163,8 @@ function acknowledge(list: ChatMessage[]) {
 }
 
 async function incoming(raw: ChatMessage, fresh: boolean) {
-  const m = reveal(raw);
+  const m = await reveal(raw).catch(() => null);
+  if (!m) return soon(); // the sender could not be checked just now: the sync will bring it
   if (!get().rooms[m.room_id]) return soon(); // a chat we have not heard of yet
   const known = fresh && m.id ? (await db.messagesById([m.id])).length > 0 : true;
   await db.saveMessages([m]);
@@ -297,8 +299,6 @@ export function flushOutbox(): Promise<void> {
 
 export const DOWNGRADE = 'Someone here has no encryption keys right now. Try again to send this without end-to-end encryption.';
 
-const wasSealed = async (roomId: string) => !!(await db.getKv<boolean>(`sealed:${roomId}`));
-
 /** Uploads what needs uploading and returns the request, encrypted whenever everyone in the chat can read it. */
 async function prepare(clientId: string, roomId: string, draft: Draft, force: boolean): Promise<Record<string, unknown>> {
   const me = get().me;
@@ -306,7 +306,8 @@ async function prepare(clientId: string, roomId: string, draft: Draft, force: bo
   const encryptable = draft.kind !== 'sticker';
   const to = encryptable ? await recipients(get().rooms[roomId], roomId, me, force) : null;
   const sealed = !!to && !to.missing.length;
-  if (to?.missing.length && !draft.allowPlain && (await wasSealed(roomId))) throw new ApiError(422, DOWNGRADE);
+  // nothing leaves unencrypted unless the person says so for that message
+  if (to?.missing.length && !draft.allowPlain) throw new ApiError(422, DOWNGRADE);
 
   // an attachment uploaded for the other mode cannot be reused
   if (draft.file && draft.media_key && !!draft.fileKey !== sealed) {
@@ -335,12 +336,11 @@ async function prepare(clientId: string, roomId: string, draft: Draft, force: bo
     if (parent) meta.reply = { sender_id: parent.sender_id, body: parent.expires_at || parent.view_once ? '' : parent.body.slice(0, 140), kind: parent.kind };
   }
   if (fileKey) meta.fk = fileKey;
-  await db.setKv(`sealed:${roomId}`, true);
   const { body = '', meta: _meta, ...rest } = plain;
   return {
     ...rest,
     client_id: clientId,
-    meta: { enc: sealFor(roomId, me, to.list, { body, meta }), silent, live, poll_count: meta.poll?.options.length, poll_multi: meta.poll?.multi },
+    meta: { enc: sealFor(roomId, me, to.list, { body, meta, kind: draft.kind ?? 'text', media: draft.media_key ?? null, once: draft.view_once }), silent, live, poll_count: meta.poll?.options.length, poll_multi: meta.poll?.multi },
   };
 }
 
@@ -351,7 +351,7 @@ async function deliver(clientId: string, roomId: string, draft: Draft & { failed
       draft.kind === 'sticker' && draft.media_key && !draft.file
         ? api.post<ChatMessage>(`/v1/rooms/${roomId}/sticker`, { key: draft.media_key, client_id: clientId })
         : api.post<ChatMessage>(`/v1/rooms/${roomId}/messages`, await prepare(clientId, roomId, draft, force));
-    const saved = reveal(
+    const saved = await reveal(
       await post(false).catch((e) => {
         if (e instanceof ApiError && e.message === 'keys_changed') return post(true); // someone's phone changed
         throw e;
@@ -439,7 +439,7 @@ export async function setRoomPrefs(roomId: string, p: RoomPrefs) {
 export async function loadOlder(roomId: string, beforeId: number): Promise<boolean> {
   if (!beforeId) return false;
   const older = await api.get<ChatMessage[]>(`/v1/rooms/${roomId}/messages?before=${beforeId}&limit=50`);
-  await db.saveMessages(older.map(reveal));
+  await db.saveMessages(await revealAll(older));
   bumpRooms([roomId]);
   return older.length > 0;
 }
@@ -452,15 +452,15 @@ export async function editMessage(m: ChatMessage, body: string) {
     const to = await recipients(get().rooms[m.room_id], m.room_id, me);
     if (to.missing.length) throw new Error('Someone here has no encryption keys right now. Try again later.');
     const { sealed: _s, silent: _q, live: _l, ...meta } = m.meta;
-    await api.patch(`/v1/messages/${m.id}`, { enc: sealFor(m.room_id, me, to.list, { body, meta }) });
+    await api.patch(`/v1/messages/${m.id}`, { enc: sealFor(m.room_id, me, to.list, { body, meta, kind: m.kind, media: m.media_key, once: m.view_once }) });
   }
   await syncChats();
 }
 
 /** Sends a message later. It is encrypted now, for the phones in the chat now. */
-export async function scheduleMessage(roomId: string, draft: Draft, when: Date) {
+export async function scheduleMessage(roomId: string, draft: Draft, when: Date, allowPlain = false) {
   const clientId = newClientId();
-  const { client_id: _id, ...message } = await prepare(clientId, roomId, { ...draft, file: undefined }, true);
+  const { client_id: _id, ...message } = await prepare(clientId, roomId, { ...draft, file: undefined, allowPlain }, true);
   await api.post(`/v1/rooms/${roomId}/scheduled`, { send_at: when.toISOString(), message });
 }
 
@@ -483,4 +483,4 @@ export async function setPrefs(p: Partial<ChatPrefs>) {
 }
 
 export const totalUnread = (s: ChatState) =>
-  Object.values(s.rooms).reduce((n, r) => (r.mine.archived || r.mine.hidden || r.mine.muted_until ? n : n + (r.unread || (r.mine.marked_unread ? 1 : 0))), 0);
+  Object.values(s.rooms).reduce((n, r) => (!mayShow(r.id) || r.mine.archived || r.mine.hidden || r.mine.muted_until ? n : n + (r.unread || (r.mine.marked_unread ? 1 : 0))), 0);

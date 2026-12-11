@@ -15,6 +15,7 @@ import { syncChats, useChats } from '@/lib/chat/store';
 import { previewText, roomTitle } from '@/lib/chat/text';
 import { usePrivacy } from '@/lib/privacy/store';
 import type { ChatMessage } from '@/lib/chat/types';
+import { mayShow, useDecoy } from '@/lib/decoy';
 import { useFlag } from '@/store/flags';
 import { useAuth } from '@/store/auth';
 import { usePeople } from '@/store/people';
@@ -42,7 +43,8 @@ export default function Chats() {
 
   useFocusEffect(useCallback(() => { people.load(); syncChats().catch(() => {}); }, []));
 
-  const all = useMemo(() => sortRooms(Object.values(rooms), last), [rooms, last]);
+  const decoy = useDecoy((s) => (s.active ? s.rooms : null));
+  const all = useMemo(() => sortRooms(Object.values(rooms).filter((r) => !decoy || decoy.includes(r.id)), last), [rooms, last, decoy]);
   const visible = all.filter((r) => !r.mine.hidden && !r.mine.archived);
   const folders = [...new Set(visible.map((r) => r.mine.look.folder).filter(Boolean))] as string[];
   const term = search.trim().toLowerCase();
@@ -57,7 +59,7 @@ export default function Chats() {
 
   const onSearch = async (v: string) => {
     setSearch(v);
-    if (await matchesSecretCode(v)) {
+    if (!decoy && (await matchesSecretCode(v))) {
       setSearch('');
       setFound([]);
       return router.push('/chat/folder?kind=hidden');
@@ -65,7 +67,7 @@ export default function Chats() {
     if (v.trim().length < 2) return setFound([]);
     const hits = await searchMessages(v).catch(() => []);
     const locked = usePrivacy.getState().lockedMessages;
-    setFound(hits.filter((m) => rooms[m.room_id] && !rooms[m.room_id]!.mine.hidden && !rooms[m.room_id]!.mine.locked && !locked.includes(m.id)));
+    setFound(hits.filter((m) => rooms[m.room_id] && mayShow(m.room_id) && !rooms[m.room_id]!.mine.hidden && !rooms[m.room_id]!.mine.locked && !locked.includes(m.id)));
   };
 
   const saveNote = async () => {

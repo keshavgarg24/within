@@ -6,7 +6,8 @@ import { ScreenFrame } from '@/components/ScreenFrame';
 import { Button, Empty } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
-import { reveal } from '@/lib/e2e';
+import { useDecoy } from '@/lib/decoy';
+import { revealAll, revealOwn } from '@/lib/e2e';
 import { archiveLocked, unlock } from '@/lib/chat/lock';
 import { useChats } from '@/lib/chat/store';
 import { previewText, roomTitle } from '@/lib/chat/text';
@@ -29,11 +30,12 @@ export default function Folder() {
   const rooms = useChats((s) => s.rooms);
   const last = useChats((s) => s.last);
   const [allowed, setAllowed] = useState(kind !== 'archived' && kind !== 'hidden');
-  const starred = useQuery(() => (kind === 'starred' ? api.get<ChatMessage[]>('/v1/chat/starred').then((l) => l.map(reveal)) : Promise.resolve([])), [kind]);
+  const starred = useQuery(() => (kind === 'starred' ? api.get<ChatMessage[]>('/v1/chat/starred').then(revealAll) : Promise.resolve([])), [kind]);
   const scheduled = useQuery(() => (kind === 'scheduled' ? api.get<Scheduled[]>('/v1/scheduled') : Promise.resolve([])), [kind]);
 
+  const covered = useDecoy((s) => s.active);
   const scheduledText = (s: Scheduled) => {
-    const m = reveal({ meta: s.message.meta ?? {}, body: s.message.body ?? '', room_id: s.room_id, sender_id: me, kind: s.message.kind ?? 'text', media_key: null });
+    const m = revealOwn({ meta: s.message.meta ?? {}, body: s.message.body ?? '', room_id: s.room_id, sender_id: me, kind: s.message.kind ?? 'text', media_key: null, view_once: false });
     return m.body || m.meta.poll?.question || 'Message';
   };
 
@@ -55,6 +57,8 @@ export default function Folder() {
   const card = { backgroundColor: t.surface, borderRadius: radius.md, padding: 14, gap: 4 };
 
   if (!allowed) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+  if (covered) return <ScreenFrame title={TITLES[kind]}><Empty art="chat" title="Nothing here" body="Long press a chat to file it here." /></ScreenFrame>;
+
   return (
     <ScreenFrame title={TITLES[kind] ?? 'Chats'}>
       {kind === 'archived' || kind === 'hidden' ? (

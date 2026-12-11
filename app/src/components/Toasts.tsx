@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeOutUp, SlideInUp, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDecoy } from '@/lib/decoy';
 import { useToasts, type Toast } from '@/store/toasts';
 import { shadow, useTheme, z } from '@/theme';
 import type { IconName } from './ui';
@@ -69,6 +70,8 @@ function Banner({ toast }: { toast: Toast }) {
 export function Toasts() {
   const toasts = useToasts((s) => s.toasts);
   const insets = useSafeAreaInsets();
+  const covered = useDecoy((s) => s.active);
+  if (covered) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 4, left: 10, right: 10, gap: 6, zIndex: 80 }}>
       {toasts.map((x) => (

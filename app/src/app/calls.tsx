@@ -1,3 +1,4 @@
+import { useDecoy } from '@/lib/decoy';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Alert, Pressable, Text, View } from 'react-native';
@@ -15,6 +16,7 @@ import { useTheme } from '@/theme';
 type Entry = { id: string; room_id: string; mode: 'call' | 'voiceroom' | 'broadcast'; created_by: string; created_at: string; seconds: number | null; my_state: string };
 
 export default function CallHistory() {
+  const covered = useDecoy((x) => x.active);
   const t = useTheme();
   const router = useRouter();
   const me = useChats((s) => s.me);
@@ -22,6 +24,7 @@ export default function CallHistory() {
   const q = useQuery(() => api.get<Entry[]>('/v1/calls'), []);
   const call = (roomId: string) => startCall(roomId).then(() => router.push('/call')).catch((e) => Alert.alert('Could not call', e.message));
 
+  if (covered) return <ScreenFrame title="Calls"><Empty art="chat" title="No calls yet" body="Open a chat and tap the phone to start one." /></ScreenFrame>;
   return (
     <ScreenFrame title="Calls" onRefresh={q.refetch}>
       {q.loading && !q.data ? <ListSkeleton rows={4} /> : null}
