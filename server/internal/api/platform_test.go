@@ -467,7 +467,7 @@ func TestDriveStartAndEndAreAnnounced(t *testing.T) {
 	}
 	a.mustCall("POST", "/v1/location", map[string]any{"points": pts}, 200, nil)
 	e.srv.Wait()
-	if !e.push.has("started driving") {
+	if !e.push.has("started a car trip") {
 		t.Fatal("no drive-start push")
 	}
 	stop := point(28.6+19*150/111320.0, 77.2, base.Add(10*time.Minute))
