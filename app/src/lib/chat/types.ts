@@ -1,4 +1,5 @@
 // Shapes of the chat API (server/internal/api/chat*.go).
+import type { Envelope } from '../e2e/crypto';
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'snap' | 'location' | 'sticker' | 'gif' | 'file' | 'poll' | 'contact' | 'system' | 'call';
 
 export type Meta = {
@@ -20,6 +21,16 @@ export type Meta = {
   call?: { mode: string; seconds: number; answered: boolean };
   silent?: boolean;
   broadcast?: boolean;
+  forwarded?: boolean;
+  live?: { minutes: number; until?: string };
+  /** End-to-end encryption: `enc` only exists on the wire; the app marks what it opened as `sealed`. */
+  enc?: Envelope;
+  sealed?: boolean;
+  undecryptable?: boolean;
+  /** The key of an encrypted attachment. */
+  fk?: string;
+  poll_count?: number;
+  poll_multi?: boolean;
 };
 
 export type ChatMessage = {
@@ -144,4 +155,8 @@ export type Draft = {
   expires_in?: number;
   /** A file on this phone to upload before sending. */
   file?: { uri: string; mime: string; purpose: 'chat' | 'snap' };
+  /** Set once an attachment has been encrypted and uploaded. */
+  fileKey?: string;
+  /** The person agreed to send without encryption after being warned. */
+  allowPlain?: boolean;
 };

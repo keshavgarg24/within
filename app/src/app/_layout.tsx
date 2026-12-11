@@ -1,9 +1,11 @@
 import '@/lib/tracking'; // registers the background location and geofence tasks at startup
 import '@/lib/push'; // registers the silent-push task at startup
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -33,11 +35,20 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
+    SystemUI.setBackgroundColorAsync(t.bg).catch(() => {});
+  }, [t.bg]);
+  const base = t.scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.text, border: t.border, primary: t.accent } };
+
+  useEffect(() => {
     Promise.all([useBrand.getState().restore(), useSeason.getState().restore()]).then(() => useFlags.getState().loadPublic());
     bootstrap();
   }, [bootstrap]);
 
-  const inApp = status === 'signedIn' && !pending;
+  const emailCodes = useFlags((s) => !!s.config.email_codes);
+  // an address that was never confirmed is confirmed before anything else
+  const unproved = useAuth((s) => emailCodes && s.me?.email_verified === false && !!s.me?.email);
+  const inApp = status === 'signedIn' && !pending && !unproved;
   useCaptureGuard('app', usePrivacy((s) => s.screenshots === 'app') && inApp);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
@@ -45,7 +56,8 @@ export default function RootLayout() {
         <KeyboardProvider>
         <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
         {status !== 'loading' ? (
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
+          <ThemeProvider value={navTheme}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: Platform.OS === 'android' ? 'slide_from_right' : 'default', animationDuration: 260 }}>
             <Stack.Protected guard={inApp}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="member/[id]" />
@@ -60,6 +72,8 @@ export default function RootLayout() {
               <Stack.Screen name="chat/forward" options={{ presentation: 'modal' }} />
               <Stack.Screen name="join-group" options={{ presentation: 'modal' }} />
               <Stack.Screen name="calls" />
+              <Stack.Screen name="live" />
+              <Stack.Screen name="settings/decoy" />
               <Stack.Screen name="call" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
               <Stack.Screen name="settings/chat-privacy" />
               <Stack.Screen name="settings/privacy-center" />
@@ -71,6 +85,7 @@ export default function RootLayout() {
               <Stack.Screen name="contacts" />
               <Stack.Screen name="share-links" />
               <Stack.Screen name="meetup" />
+              <Stack.Screen name="your-name" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
               <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
               <Stack.Screen name="join" options={{ presentation: 'modal' }} />
               <Stack.Screen name="place" options={{ presentation: 'modal' }} />
@@ -84,10 +99,14 @@ export default function RootLayout() {
             <Stack.Protected guard={status === 'signedIn' && pending}>
               <Stack.Screen name="restore" />
             </Stack.Protected>
+            <Stack.Protected guard={status === 'signedIn' && !pending && unproved}>
+              <Stack.Screen name="confirm-email" />
+            </Stack.Protected>
             <Stack.Protected guard={status === 'signedOut'}>
               <Stack.Screen name="(auth)" />
             </Stack.Protected>
           </Stack>
+          </ThemeProvider>
         ) : null}
         {inApp ? <Session /> : null}
         <OfflineBanner />

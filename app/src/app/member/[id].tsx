@@ -16,6 +16,7 @@ import { Button, Card, Row, Toggle, type IconName } from '@/components/ui';
 import { useCircle } from '@/hooks/useCircle';
 import { useQuery } from '@/hooks/useQuery';
 import { useWatch } from '@/hooks/useWatch';
+import { sendDraft } from '@/lib/chat/store';
 import { api } from '@/lib/api';
 import { duration, since } from '@/lib/format';
 import { directions, distance, roughEta } from '@/lib/geo';
@@ -77,7 +78,7 @@ export default function MemberScreen() {
   const text = async (body?: string) => {
     const room = await api.post<{ id: string }>('/v1/rooms', { kind: 'dm', user_ids: [id] });
     if (!body) return router.push(`/chat/${room.id}`);
-    await api.post(`/v1/rooms/${room.id}/messages`, { client_id: `${Date.now()}`, body, kind: 'text' });
+    await sendDraft(room.id, { kind: 'text', body }); // through the chat outbox, so it is encrypted like any message
     useToasts.getState().push({ title: 'Sent', body, icon: 'checkmark-circle', href: `/chat/${room.id}` });
   };
 

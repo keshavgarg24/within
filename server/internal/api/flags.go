@@ -176,7 +176,14 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		season = s.activeSeason(r.Context(), time.Now())
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"flags": flags, "season": season, "config": s.appConfig(r.Context()), "server_time": time.Now().UTC()})
+	cfg := s.appConfig(r.Context())
+	if s.VerifySignups {
+		cfg["email_codes"] = "1"
+	}
+	if s.GoogleWebClientID != "" {
+		cfg["google_web_client_id"] = s.GoogleWebClientID
+	}
+	writeJSON(w, 200, map[string]any{"flags": flags, "season": season, "config": cfg, "server_time": time.Now().UTC()})
 	return nil
 }
 
@@ -345,7 +352,7 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 }
 
 var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true,
-	"app_icon": true, "update_message": true, "download_note": true}
+	"app_icon": true, "update_message": true, "download_note": true, "android_url": true, "ios_url": true}
 
 // appIcons are the home-screen icons built into the app; "" follows the festival calendar.
 var appIcons = map[string]bool{"": true, "default": true, "new_year": true, "republic": true, "holi": true, "independence": true, "diwali": true, "christmas": true}
@@ -373,6 +380,8 @@ func (s *Server) adminPutConfig(w http.ResponseWriter, r *http.Request) error {
 			return bad("unknown app icon")
 		case (k == "min_version_ios" || k == "min_version_android") && !versionNumber.MatchString(v):
 			return bad("a version looks like 0.5 or 1.2.0")
+		case (k == "android_url" || k == "ios_url") && v != "" && !strings.HasPrefix(v, "https://"):
+			return bad("download links must start with https://")
 		case k == "support_email" && v != "":
 			if _, ok := normEmail(v); !ok {
 				return bad("enter a valid support email")

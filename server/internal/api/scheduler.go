@@ -31,6 +31,7 @@ func (s *Server) jobs() []job {
 		{"deletions", 10 * time.Minute, s.processDeletions},
 		{"lifecycle_mail", 30 * time.Minute, s.lifecycleMail},
 		{"weekly_digest", 20 * time.Minute, s.weeklyDigests},
+		{"festival_mail", time.Hour, s.festivalMail},
 		{"admin_sync", 2 * time.Minute, s.syncAdmins},
 		{"unread_nudge", 15 * time.Minute, s.unreadNudge},
 		{"season_greetings", 30 * time.Minute, s.seasonGreetings},
@@ -306,8 +307,13 @@ func (s *Server) lifecycleMail(ctx context.Context) error {
 			AND created_at > now() - interval '30 days' AND deletion_due_at IS NULL AND suspended_at IS NULL`},
 		{"no_space", "no_space", mailTips, `SELECT u.id FROM users u WHERE u.email_verified AND u.created_at < now() - interval '2 days' AND u.created_at > now() - interval '30 days'
 			AND NOT EXISTS (SELECT 1 FROM circle_members cm WHERE cm.user_id=u.id) AND u.deletion_due_at IS NULL AND u.suspended_at IS NULL`},
-		{"reengage", "reengage", mailTips, `SELECT id FROM users WHERE email_verified AND last_seen_at < now() - interval '14 days' AND last_seen_at > now() - interval '75 days'
+		{"miss_you", "miss_you", mailTips, `SELECT id FROM users WHERE email_verified AND last_seen_at < now() - interval '7 days' AND last_seen_at > now() - interval '21 days'
 			AND deletion_due_at IS NULL AND suspended_at IS NULL`},
+		{"reengage", "reengage", mailTips, `SELECT id FROM users WHERE email_verified AND last_seen_at < now() - interval '30 days' AND last_seen_at > now() - interval '120 days'
+			AND deletion_due_at IS NULL AND suspended_at IS NULL`},
+		{"add_places", "add_places", mailTips, `SELECT u.id FROM users u WHERE u.email_verified AND u.created_at < now() - interval '8 days' AND u.created_at > now() - interval '30 days'
+			AND EXISTS (SELECT 1 FROM circle_members cm WHERE cm.user_id=u.id)
+			AND NOT EXISTS (SELECT 1 FROM circle_members cm JOIN places p ON p.circle_id=cm.circle_id WHERE cm.user_id=u.id) AND u.deletion_due_at IS NULL AND u.suspended_at IS NULL`},
 	} {
 		rows, err := s.DB.Query(ctx, q.sql)
 		if err != nil {
@@ -323,13 +329,52 @@ func (s *Server) lifecycleMail(ctx context.Context) error {
 		rows.Close()
 		for _, u := range users {
 			ref := time.Now().Format("2006-01") // reengagement at most once a month
-			if q.kind == "verify_reminder" || q.kind == "no_space" {
+			if q.kind == "verify_reminder" || q.kind == "no_space" || q.kind == "add_places" {
 				ref = ""
 			}
 			tag, _ := s.DB.Exec(ctx, `INSERT INTO sent_markers(user_id,kind,ref) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, u, q.kind, ref)
 			if tag.RowsAffected() == 1 {
 				s.sendMailToUser(ctx, u, q.tpl, q.cat, map[string]any{"Details": ""})
 			}
+		}
+	}
+	return nil
+}
+
+// festivalMail sends the greeting of a festival that starts today, once to each person who has been around lately.
+func (s *Server) festivalMail(ctx context.Context) error {
+	rows, err := s.DB.Query(ctx, `SELECT key, greeting_title, greeting_body FROM seasons WHERE enabled AND greeting_title<>'' AND greeting_body<>'' AND
+		CASE WHEN yearly THEN to_char(starts_on,'MM-DD') = to_char(now(),'MM-DD') ELSE starts_on = current_date END`)
+	if err != nil {
+		return err
+	}
+	type season struct{ key, title, body string }
+	var today []season
+	for rows.Next() {
+		var x season
+		if rows.Scan(&x.key, &x.title, &x.body) == nil {
+			today = append(today, x)
+		}
+	}
+	rows.Close()
+	for _, x := range today {
+		ref := x.key + "-" + time.Now().Format("2006")
+		marked, err := s.DB.Query(ctx, `INSERT INTO sent_markers(user_id,kind,ref) SELECT id,'festival_mail',$1 FROM users
+			WHERE email_verified AND deletion_due_at IS NULL AND suspended_at IS NULL AND last_seen_at > now() - interval '90 days'
+			ON CONFLICT DO NOTHING RETURNING user_id`, ref)
+		if err != nil {
+			return err
+		}
+		var users []uuid.UUID
+		for marked.Next() {
+			var u uuid.UUID
+			if marked.Scan(&u) == nil {
+				users = append(users, u)
+			}
+		}
+		marked.Close()
+		for _, u := range users {
+			s.sendMailToUser(ctx, u, "festival", mailTips, map[string]any{"Title": x.title, "Body": x.body})
 		}
 	}
 	return nil

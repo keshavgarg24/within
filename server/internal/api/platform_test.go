@@ -62,7 +62,7 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	if !e.sentTo("vera@example.com", "Welcome") {
 		t.Fatal("no welcome email")
 	}
-	code := e.mailCode("vera@example.com", "verification code")
+	code := e.mailCode("vera@example.com", "is your Within code")
 	if c := v.call("POST", "/v1/auth/verify", map[string]any{"code": "000000"}, nil); c != 400 {
 		t.Fatalf("wrong code: %d", c)
 	}
@@ -84,7 +84,7 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 		t.Fatal("mail sent to an unknown address")
 	}
 	e.mustPublic("POST", "/v1/auth/forgot", map[string]any{"email": "VERA@example.com"}, 202)
-	reset := e.mailCode("vera@example.com", "Reset your Within password")
+	reset := e.mailCode("vera@example.com", "resets your Within password")
 	if c := e.call("POST", "/v1/auth/reset", "", map[string]any{"email": "vera@example.com", "code": reset, "new_password": "short"}, nil); c != 400 {
 		t.Fatalf("short password: %d", c)
 	}
@@ -144,7 +144,7 @@ func TestDeleteAccountGraceRestoreAndPurge(t *testing.T) {
 	if !e.sentTo("dela@example.com", "scheduled") && !e.sentTo("dela@example.com", "will be deleted") {
 		t.Fatal("no deletion email")
 	}
-	if !e.sentTo("dela@example.com", "restored") {
+	if !e.sentTo("dela@example.com", "account is back") {
 		t.Fatal("no restore email")
 	}
 
@@ -404,7 +404,7 @@ func TestPublicShareLink(t *testing.T) {
 		t.Fatalf("public data %d %+v", c, pub)
 	}
 	resp, err := http.Get(e.ts.URL + "/s/" + token)
-	if err != nil || resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src") || resp.Header.Get("Referrer-Policy") != "no-referrer" {
+	if err != nil || resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src") || resp.Header.Get("Referrer-Policy") != "strict-origin" { // the site, never the secret path
 		t.Fatalf("share page: %v %v", err, resp)
 	}
 	if c := e.call("GET", "/public/share/"+token[:len(token)-3]+"xyz", "", nil, nil); c != 404 {
@@ -762,7 +762,7 @@ func TestEmailChangeAndGoogleLinkRules(t *testing.T) {
 	a := e.register("chg")
 	a.mustCall("POST", "/v1/me/email", map[string]any{"new_email": "new@example.com", "password": "wrong-pass1"}, 403, nil)
 	a.mustCall("POST", "/v1/me/email", map[string]any{"new_email": "new@example.com", "password": "password123"}, 204, nil)
-	code := e.mailCode("new@example.com", "Confirm your new Within email")
+	code := e.mailCode("new@example.com", "confirms your new Within email")
 	a.mustCall("POST", "/v1/me/email/confirm", map[string]any{"new_email": "new@example.com", "code": code}, 200, nil)
 	if !e.sentTo("chg@example.com", "email was changed") {
 		t.Fatal("old address was not told")

@@ -3,8 +3,11 @@ import { create } from 'zustand';
 import { api, ApiError, uploadMedia } from '@/lib/api';
 import { realtime } from '@/lib/realtime';
 import { useUi } from '@/store/ui';
+import { closeKeys, ensureKeys, forgetRoomKeys, recipients, reveal, revealAll, sealFor } from '../e2e';
+import { forgetFileKeys } from '../e2e/fileKeys';
+import { mayShow } from '../decoy';
 import * as db from './db';
-import { keepCopy, wipeChatMedia } from './media';
+import { discardFile, encryptFile, keepCopy, localMedia, wipeChatMedia } from './media';
 import type { ChatMessage, ChatPrefs, ChatRoom, Draft, SyncResponse } from './types';
 
 // The sync engine. Everything the chat screens show lives here or in the local database; the network only ever
@@ -76,6 +79,7 @@ export async function startChats(me: string) {
   if (get().me === me && get().ready) return;
   await stopChats();
   await db.openChatDb(me);
+  await ensureKeys(me).catch(() => {});
   const stored = await db.loadRooms();
   const rooms: ChatState['rooms'] = {};
   for (const { room, cursor } of stored) {
@@ -97,6 +101,8 @@ export async function stopChats(wipe = false) {
   const me = get().me;
   cursors.clear();
   set({ me: '', ready: false, rooms: {}, last: {}, version: {}, activity: {}, starred: new Set() });
+  closeKeys();
+  forgetFileKeys();
   await db.closeChatDb(wipe && me ? me : undefined);
   if (wipe) wipeChatMedia();
 }
@@ -117,6 +123,7 @@ export function syncChats(): Promise<void> {
           cursors.delete(id);
           await db.clearRoom(id, true);
         }
+        res.messages = await revealAll(res.messages);
         await db.saveMessages(res.messages);
         for (const [id, c] of Object.entries(res.cursors)) cursors.set(id, c);
         await db.saveRooms(res.rooms, res.cursors);
@@ -155,7 +162,9 @@ function acknowledge(list: ChatMessage[]) {
   if (Object.keys(upTo).length) api.post('/v1/chat/delivered', { rooms: upTo }).catch(() => {});
 }
 
-async function incoming(m: ChatMessage, fresh: boolean) {
+async function incoming(raw: ChatMessage, fresh: boolean) {
+  const m = await reveal(raw).catch(() => null);
+  if (!m) return soon(); // the sender could not be checked just now: the sync will bring it
   if (!get().rooms[m.room_id]) return soon(); // a chat we have not heard of yet
   const known = fresh && m.id ? (await db.messagesById([m.id])).length > 0 : true;
   await db.saveMessages([m]);
@@ -206,7 +215,11 @@ function listen() {
       await refreshLast();
       bumpRooms([d.room_id]);
     }),
-    realtime.on('room', soon),
+    realtime.on('room', (d: { room_id?: string }) => {
+      forgetRoomKeys(d?.room_id);
+      soon();
+    }),
+    realtime.on('e2e_keys', () => forgetRoomKeys()),
     realtime.on('read', (d, f) => f.u && receipt('read', d.room_id, f.u, d.message_id)),
     realtime.on('delivered', (d, f) => f.u && receipt('delivered', d.room_id, f.u, d.message_id)),
     realtime.on('viewed', soon),
@@ -249,7 +262,7 @@ export async function sendDraft(roomId: string, draft: Draft) {
   };
   if (draft.reply_to) {
     const [parent] = await db.messagesById([draft.reply_to]);
-    if (parent) local.meta.reply = { sender_id: parent.sender_id, body: parent.body, kind: parent.kind };
+    if (parent) local.meta.reply = { sender_id: parent.sender_id, body: parent.expires_at || parent.view_once ? '' : parent.body.slice(0, 140), kind: parent.kind };
   }
   await db.enqueue(clientId, roomId, draft);
   await db.saveMessages([local]);
@@ -284,19 +297,66 @@ export function flushOutbox(): Promise<void> {
   return flushing;
 }
 
+export const DOWNGRADE = 'Someone here has no encryption keys right now. Try again to send this without end-to-end encryption.';
+
+/** Uploads what needs uploading and returns the request, encrypted whenever everyone in the chat can read it. */
+async function prepare(clientId: string, roomId: string, draft: Draft, force: boolean): Promise<Record<string, unknown>> {
+  const me = get().me;
+  // stickers are kept and re-used by the server across chats, so they travel as they are
+  const encryptable = draft.kind !== 'sticker';
+  const to = encryptable ? await recipients(get().rooms[roomId], roomId, me, force) : null;
+  const sealed = !!to && !to.missing.length;
+  // nothing leaves unencrypted unless the person says so for that message
+  if (to?.missing.length && !draft.allowPlain) throw new ApiError(422, DOWNGRADE);
+
+  // an attachment uploaded for the other mode cannot be reused
+  if (draft.file && draft.media_key && !!draft.fileKey !== sealed) {
+    draft.media_key = undefined;
+    draft.fileKey = undefined;
+  }
+  if (draft.file && !draft.media_key) {
+    if (sealed) {
+      const locked = await encryptFile(draft.file.uri);
+      try {
+        draft.media_key = await uploadMedia(locked.uri, draft.file.mime, draft.file.purpose);
+      } finally {
+        discardFile(locked.uri);
+      }
+      draft.fileKey = locked.fk;
+    } else draft.media_key = await uploadMedia(draft.file.uri, draft.file.mime, draft.file.purpose);
+    if (draft.file.purpose === 'chat') keepCopy(draft.media_key, draft.file.uri, extFor(draft.file.mime));
+    await db.updateQueued(clientId, draft);
+  }
+
+  const { file: _file, fileKey, allowPlain: _plain, ...plain } = draft;
+  if (!sealed) return { ...plain, client_id: clientId };
+  const { silent, live, ...meta } = draft.meta ?? {};
+  if (draft.reply_to) {
+    const [parent] = await db.messagesById([draft.reply_to]);
+    if (parent) meta.reply = { sender_id: parent.sender_id, body: parent.expires_at || parent.view_once ? '' : parent.body.slice(0, 140), kind: parent.kind };
+  }
+  if (fileKey) meta.fk = fileKey;
+  const { body = '', meta: _meta, ...rest } = plain;
+  return {
+    ...rest,
+    client_id: clientId,
+    meta: { enc: sealFor(roomId, me, to.list, { body, meta, kind: draft.kind ?? 'text', media: draft.media_key ?? null, once: draft.view_once }), silent, live, poll_count: meta.poll?.options.length, poll_multi: meta.poll?.multi },
+  };
+}
+
 async function deliver(clientId: string, roomId: string, draft: Draft & { failed?: string }): Promise<boolean> {
   if (draft.failed) return true; // waiting for the person to retry; it does not hold up later messages
   try {
-    if (draft.file && !draft.media_key) {
-      draft.media_key = await uploadMedia(draft.file.uri, draft.file.mime, draft.file.purpose);
-      if (draft.file.purpose === 'chat') keepCopy(draft.media_key, draft.file.uri, extFor(draft.file.mime));
-      await db.updateQueued(clientId, draft);
-    }
-    const { file: _file, ...body } = draft;
-    const saved =
+    const post = async (force: boolean) =>
       draft.kind === 'sticker' && draft.media_key && !draft.file
-        ? await api.post<ChatMessage>(`/v1/rooms/${roomId}/sticker`, { key: draft.media_key, client_id: clientId })
-        : await api.post<ChatMessage>(`/v1/rooms/${roomId}/messages`, { ...body, client_id: clientId });
+        ? api.post<ChatMessage>(`/v1/rooms/${roomId}/sticker`, { key: draft.media_key, client_id: clientId })
+        : api.post<ChatMessage>(`/v1/rooms/${roomId}/messages`, await prepare(clientId, roomId, draft, force));
+    const saved = await reveal(
+      await post(false).catch((e) => {
+        if (e instanceof ApiError && e.message === 'keys_changed') return post(true); // someone's phone changed
+        throw e;
+      }),
+    );
     await db.dequeue(clientId);
     await db.saveMessages([{ ...saved, client_id: clientId, state: undefined, error: undefined }]);
     set((s) => (s.last[roomId]?.client_id === clientId ? { last: { ...s.last, [roomId]: saved } } : {}));
@@ -321,6 +381,7 @@ export async function retry(m: ChatMessage) {
   if (!m.client_id) return;
   const item = (await db.outbox()).find((x) => x.k === m.client_id);
   if (!item) return;
+  if (item.draft.failed === DOWNGRADE) item.draft.allowPlain = true;
   delete item.draft.failed;
   await db.updateQueued(item.k, item.draft);
   await db.saveMessages([{ ...m, state: 'sending', error: undefined }]);
@@ -378,9 +439,42 @@ export async function setRoomPrefs(roomId: string, p: RoomPrefs) {
 export async function loadOlder(roomId: string, beforeId: number): Promise<boolean> {
   if (!beforeId) return false;
   const older = await api.get<ChatMessage[]>(`/v1/rooms/${roomId}/messages?before=${beforeId}&limit=50`);
-  await db.saveMessages(older);
+  await db.saveMessages(await revealAll(older));
   bumpRooms([roomId]);
   return older.length > 0;
+}
+
+/** Changes the text of a message, encrypting it again if it was encrypted. */
+export async function editMessage(m: ChatMessage, body: string) {
+  if (!m.meta.sealed) await api.patch(`/v1/messages/${m.id}`, { body });
+  else {
+    const me = get().me;
+    const to = await recipients(get().rooms[m.room_id], m.room_id, me);
+    if (to.missing.length) throw new Error('Someone here has no encryption keys right now. Try again later.');
+    const { sealed: _s, silent: _q, live: _l, ...meta } = m.meta;
+    await api.patch(`/v1/messages/${m.id}`, { enc: sealFor(m.room_id, me, to.list, { body, meta, kind: m.kind, media: m.media_key, once: m.view_once }) });
+  }
+  await syncChats();
+}
+
+/** Sends a message later. It is encrypted now, for the phones in the chat now. */
+export async function scheduleMessage(roomId: string, draft: Draft, when: Date, allowPlain = false) {
+  const clientId = newClientId();
+  const { client_id: _id, ...message } = await prepare(clientId, roomId, { ...draft, file: undefined, allowPlain }, true);
+  await api.post(`/v1/rooms/${roomId}/scheduled`, { send_at: when.toISOString(), message });
+}
+
+/** Forwards messages. Encrypted ones are encrypted again by this phone; the server cannot copy what it cannot read. */
+export async function forwardMessages(ids: number[], roomIds: string[]) {
+  const list = await db.messagesById(ids);
+  const plain = list.filter((m) => !m.meta.sealed).map((m) => m.id);
+  if (plain.length) await api.post('/v1/messages/forward', { message_ids: plain, room_ids: roomIds });
+  for (const m of list.filter((x) => x.meta.sealed && !x.meta.undecryptable && !x.view_once && !x.deleted)) {
+    const { sealed: _s, reply: _r, live: _l, fk: _k, silent: _q, broadcast: _b, ...meta } = m.meta;
+    const mime = meta.mime ?? (m.kind === 'video' ? 'video/mp4' : m.kind === 'voice' ? 'audio/mp4' : 'image/jpeg');
+    const file = m.media_key ? { uri: await localMedia(m.media_key, extFor(mime)), mime, purpose: 'chat' as const } : undefined;
+    for (const room of roomIds) await sendDraft(room, { kind: m.kind, body: m.body, meta: { ...meta, forwarded: true }, file });
+  }
 }
 
 export async function setPrefs(p: Partial<ChatPrefs>) {
@@ -389,4 +483,4 @@ export async function setPrefs(p: Partial<ChatPrefs>) {
 }
 
 export const totalUnread = (s: ChatState) =>
-  Object.values(s.rooms).reduce((n, r) => (r.mine.archived || r.mine.hidden || r.mine.muted_until ? n : n + (r.unread || (r.mine.marked_unread ? 1 : 0))), 0);
+  Object.values(s.rooms).reduce((n, r) => (!mayShow(r.id) || r.mine.archived || r.mine.hidden || r.mine.muted_until ? n : n + (r.unread || (r.mine.marked_unread ? 1 : 0))), 0);

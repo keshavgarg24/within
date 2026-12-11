@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"within/server/internal/auth"
@@ -51,7 +50,12 @@ func (s *Server) issueCode(ctx context.Context, uid *uuid.UUID, email, purpose, 
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE email_codes SET used_at=now() WHERE email=$1 AND purpose=$2 AND used_at IS NULL`, email, purpose); err != nil {
+	keep := 0 // how many earlier codes stay usable
+	if purpose == "signin" {
+		keep = 2
+	}
+	if _, err := tx.Exec(ctx, `UPDATE email_codes SET used_at=now() WHERE email=$1 AND purpose=$2 AND used_at IS NULL
+		AND id NOT IN (SELECT id FROM email_codes WHERE email=$1 AND purpose=$2 AND used_at IS NULL ORDER BY id DESC LIMIT $3)`, email, purpose, keep); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO email_codes(user_id,email,purpose,code_hash,target,expires_at) VALUES($1,$2,$3,$4,$5,$6)`,
@@ -61,34 +65,60 @@ func (s *Server) issueCode(ctx context.Context, uid *uuid.UUID, email, purpose, 
 	return code, tx.Commit(ctx)
 }
 
-// consumeCode checks a code once. Wrong guesses count against the code, so it cannot be brute-forced.
+// consumeCode checks a code once. A wrong guess counts against every code still usable, so keeping a few alive gives no
+// extra tries; a code that has used its tries is ignored, so a freshly sent one still works.
 func (s *Server) consumeCode(ctx context.Context, email, purpose, code string) (uid *uuid.UUID, target string, err error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return nil, "", err
 	}
 	defer tx.Rollback(ctx)
-	var id int64
-	var hash []byte
-	var attempts int
-	err = tx.QueryRow(ctx, `SELECT id,user_id,code_hash,target,attempts FROM email_codes
-		WHERE email=$1 AND purpose=$2 AND used_at IS NULL AND expires_at>now() ORDER BY id DESC LIMIT 1 FOR UPDATE`, email, purpose).
-		Scan(&id, &uid, &hash, &target, &attempts)
-	if err == pgx.ErrNoRows {
-		return nil, "", bad("that code has expired, ask for a new one")
-	}
+	rows, err := tx.Query(ctx, `SELECT id,user_id,code_hash,target,attempts FROM email_codes
+		WHERE email=$1 AND purpose=$2 AND used_at IS NULL AND expires_at>now() ORDER BY id DESC FOR UPDATE`, email, purpose)
 	if err != nil {
 		return nil, "", err
 	}
-	if attempts >= maxCodeAttempts {
-		return nil, "", tooMany()
+	want := s.codeHash(email, purpose, strings.TrimSpace(code))
+	var live, spent int
+	var match bool
+	for rows.Next() {
+		var id int64
+		var owner *uuid.UUID
+		var hash []byte
+		var to string
+		var attempts int
+		if err := rows.Scan(&id, &owner, &hash, &to, &attempts); err != nil {
+			rows.Close()
+			return nil, "", err
+		}
+		if attempts >= maxCodeAttempts {
+			spent++
+			continue
+		}
+		live++
+		if hmac.Equal(hash, want) {
+			match, uid, target = true, owner, to
+		}
 	}
-	if !hmac.Equal(hash, s.codeHash(email, purpose, strings.TrimSpace(code))) {
-		tx.Exec(ctx, `UPDATE email_codes SET attempts=attempts+1 WHERE id=$1`, id)
-		tx.Commit(ctx)
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	switch {
+	case live == 0 && spent > 0:
+		return nil, "", tooMany()
+	case live == 0:
+		return nil, "", bad("that code has expired, ask for a new one")
+	case !match:
+		if _, err := tx.Exec(ctx, `UPDATE email_codes SET attempts=attempts+1 WHERE email=$1 AND purpose=$2 AND used_at IS NULL`, email, purpose); err != nil {
+			return nil, "", err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, "", err
+		}
 		return nil, "", bad("incorrect code")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE email_codes SET used_at=now() WHERE id=$1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE email_codes SET used_at=now() WHERE email=$1 AND purpose=$2 AND used_at IS NULL`, email, purpose); err != nil {
 		return nil, "", err
 	}
 	return uid, target, tx.Commit(ctx)
@@ -183,6 +213,7 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.audit(r, &me, "email_verified", nil)
+	s.welcomeOnce(r.Context(), me)
 	s.maybeGrantAdmin(r.Context(), email)
 	return s.me(w, r)
 }
@@ -372,6 +403,16 @@ func (s *Server) linkGoogle(w http.ResponseWriter, r *http.Request) error {
 	gc, err := s.Google.Verify(r.Context(), in.IDToken)
 	if err != nil {
 		return &httpErr{401, err.Error()}
+	}
+	// only a proved account may gain another way in: otherwise whoever set it up could keep access after the owner arrives
+	if s.VerifySignups {
+		var verified bool
+		if err := s.DB.QueryRow(r.Context(), `SELECT email_verified FROM users WHERE id=$1`, me).Scan(&verified); err != nil {
+			return err
+		}
+		if !verified {
+			return conflict("confirm your email before linking Google")
+		}
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE users SET google_sub=$2 WHERE id=$1`, me, gc.Sub); err != nil {
 		if pe, ok := err.(*pgconn.PgError); ok && pe.Code == "23505" {

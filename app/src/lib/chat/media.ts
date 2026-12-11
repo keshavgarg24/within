@@ -1,7 +1,10 @@
+import { aesDecryptAsync, aesEncryptAsync, AESEncryptionKey, AESSealedData } from 'expo-crypto';
+import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '@/lib/api';
+import { fileKeyFor } from '../e2e/fileKeys';
 
 // Chat media is downloaded once and kept on the phone, so reopening a chat costs no data and no waiting.
 
@@ -23,12 +26,55 @@ export function localMedia(key: string, ext = ''): Promise<string> {
       const part = new File(folder(), `${f.name}.part`);
       if (part.exists) part.delete();
       await File.downloadFileAsync(url, part);
-      part.move(f);
+      const fk = fileKeyFor(key);
+      if (fk) {
+        f.write(await decrypt(await part.bytes(), fk));
+        part.delete();
+      } else part.move(f);
       return f.uri;
     })().finally(() => pending.delete(f.uri));
     pending.set(f.uri, p);
   }
   return p;
+}
+
+// Attachments of encrypted chats are encrypted with the phone's own AES-256-GCM before they are uploaded.
+
+const temp = () => new File(Paths.cache, `sealed-${Crypto.randomUUID()}`);
+
+async function decrypt(bytes: Uint8Array, fk: string): Promise<Uint8Array> {
+  return aesDecryptAsync(AESSealedData.fromCombined(bytes), await AESEncryptionKey.import(fk, 'base64'));
+}
+
+export async function encryptFile(uri: string): Promise<{ uri: string; fk: string }> {
+  const key = await AESEncryptionKey.generate();
+  const sealed = await aesEncryptAsync(await new File(uri).bytes(), key);
+  const out = temp();
+  out.write(await sealed.combined());
+  return { uri: out.uri, fk: await key.encoded('base64') };
+}
+
+/** A view-once photo: decrypted for this one look and never kept. The caller deletes it with `discardFile`. */
+export async function openOnce(key: string): Promise<string> {
+  const url = await mediaUrl(key);
+  const fk = fileKeyFor(key);
+  if (!fk) return url;
+  const part = temp();
+  await File.downloadFileAsync(url, part);
+  const out = new File(Paths.cache, `once-${Crypto.randomUUID()}.jpg`);
+  out.write(await decrypt(await part.bytes(), fk));
+  part.delete();
+  return out.uri;
+}
+
+export function discardFile(uri: string) {
+  if (!uri.startsWith('file:')) return;
+  try {
+    const f = new File(uri);
+    if (f.exists) f.delete();
+  } catch {
+    /* the system clears the cache folder anyway */
+  }
 }
 
 /** Keeps our own upload so it is never downloaded back. */

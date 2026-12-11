@@ -13,11 +13,12 @@ import logo from './logo.json';
 // "within" fades in and settles, "in" flips over into the pin-and-bubble mark while the word glides to stay centred,
 // then the screen fades into the app. Opacity and transforms only, on the native driver, so it stays smooth while
 // the app is still starting.
-const FADE_IN = 350;
-const HOLD_WORD = 400;
-const FLIP = 550;
-const HOLD_LOGO = 450;
-const FADE_OUT = 250;
+// About one second in all: the word settles, "in" turns into the mark, and the app is there.
+const FADE_IN = 160;
+const HOLD_WORD = 90;
+const FLIP = 340;
+const HOLD_LOGO = 220;
+const FADE_OUT = 190;
 
 /**
  * The only launch screen. The system's own launch screen is the same flat colour with nothing on it, so there is no

@@ -10,6 +10,7 @@ import (
 )
 
 type Config struct {
+	GoogleWebID                      string // the Google "Web application" client ID, given to the Android app
 	SFUURL, SFUSecret                string // the mediasoup process; empty SFU_URL switches calling off
 	GIFKey, GIFKeyIOS, GIFKeyAndroid string // GIPHY keys (spare, iPhone app, Android app); none set switches GIF search off
 	Addr                             string
@@ -32,6 +33,8 @@ type Config struct {
 	SMTPHost, SMTPPort, SMTPUser, SMTPPassword string   // set SMTP_PASSWORD to send through a mailbox provider
 	MailFrom                                   string   // sender for SES, e.g. "Within <noreply.within@gmail.com>"; empty turns email off
 	MailRegion                                 string
+	MailDomain, MailReplyTo                    string // per-kind sender addresses at this domain; where replies go
+	SkipEmailCodes                             bool   // EMAIL_CODES=off: sign-up without a code (only for local testing)
 	MailConfigSet                              string
 	MailPerSecond                              float64 // sending rate (SES sandbox allows 1)
 
@@ -46,34 +49,38 @@ type Config struct {
 // Load reads configuration; DATABASE_URL and JWT_SECRET are required.
 func Load() (Config, error) {
 	c := Config{
-		Addr:          env("ADDR", ":8080"),
-		SFUURL:        os.Getenv("SFU_URL"),
-		SFUSecret:     os.Getenv("SFU_SECRET"),
-		GIFKey:        os.Getenv("GIPHY_API_KEY"),
-		GIFKeyIOS:     os.Getenv("GIPHY_API_KEY_IOS"),
-		GIFKeyAndroid: os.Getenv("GIPHY_API_KEY_ANDROID"),
-		DSN:           os.Getenv("DATABASE_URL"),
-		JWTSecret:     []byte(os.Getenv("JWT_SECRET")),
-		APNsKeyPath:   os.Getenv("APNS_KEY_PATH"),
-		APNsKeyID:     os.Getenv("APNS_KEY_ID"),
-		APNsTeamID:    os.Getenv("APNS_TEAM_ID"),
-		APNsTopic:     os.Getenv("APNS_TOPIC"),
-		APNsProd:      strings.EqualFold(os.Getenv("APNS_ENV"), "production"),
-		FCMCredsPath:  os.Getenv("FCM_CREDENTIALS"),
-		S3Bucket:      os.Getenv("S3_BUCKET"),
-		S3Region:      env("S3_REGION", "ap-southeast-2"),
-		RedisURL:      env("REDIS_URL", "redis://127.0.0.1:6379/0"),
-		OriginSecret:  os.Getenv("ORIGIN_SECRET"),
-		TrustProxy:    os.Getenv("TRUST_PROXY") == "1",
-		PublicURL:     strings.TrimRight(env("PUBLIC_URL", "http://localhost:8080"), "/"),
-		MailFrom:      os.Getenv("MAIL_FROM"),
-		MailRegion:    env("MAIL_REGION", env("S3_REGION", "ap-southeast-2")),
-		MailConfigSet: os.Getenv("MAIL_CONFIG_SET"),
-		MailPerSecond: 1,
-		SMTPHost:      env("SMTP_HOST", "smtp.gmail.com"),
-		SMTPPort:      env("SMTP_PORT", "587"),
-		SMTPUser:      os.Getenv("SMTP_USER"),
-		SMTPPassword:  strings.ReplaceAll(os.Getenv("SMTP_PASSWORD"), " ", ""), // Google shows app passwords with spaces
+		Addr:           env("ADDR", ":8080"),
+		SFUURL:         os.Getenv("SFU_URL"),
+		SFUSecret:      os.Getenv("SFU_SECRET"),
+		GIFKey:         os.Getenv("GIPHY_API_KEY"),
+		GoogleWebID:    os.Getenv("GOOGLE_WEB_CLIENT_ID"),
+		GIFKeyIOS:      os.Getenv("GIPHY_API_KEY_IOS"),
+		GIFKeyAndroid:  os.Getenv("GIPHY_API_KEY_ANDROID"),
+		DSN:            os.Getenv("DATABASE_URL"),
+		JWTSecret:      []byte(os.Getenv("JWT_SECRET")),
+		APNsKeyPath:    os.Getenv("APNS_KEY_PATH"),
+		APNsKeyID:      os.Getenv("APNS_KEY_ID"),
+		APNsTeamID:     os.Getenv("APNS_TEAM_ID"),
+		APNsTopic:      os.Getenv("APNS_TOPIC"),
+		APNsProd:       strings.EqualFold(os.Getenv("APNS_ENV"), "production"),
+		FCMCredsPath:   os.Getenv("FCM_CREDENTIALS"),
+		S3Bucket:       os.Getenv("S3_BUCKET"),
+		S3Region:       env("S3_REGION", "ap-southeast-2"),
+		RedisURL:       env("REDIS_URL", "redis://127.0.0.1:6379/0"),
+		OriginSecret:   os.Getenv("ORIGIN_SECRET"),
+		TrustProxy:     os.Getenv("TRUST_PROXY") == "1",
+		PublicURL:      strings.TrimRight(env("PUBLIC_URL", "http://localhost:8080"), "/"),
+		MailFrom:       os.Getenv("MAIL_FROM"),
+		MailRegion:     env("MAIL_REGION", env("S3_REGION", "ap-southeast-2")),
+		MailConfigSet:  os.Getenv("MAIL_CONFIG_SET"),
+		MailDomain:     os.Getenv("MAIL_DOMAIN"),
+		MailReplyTo:    os.Getenv("MAIL_REPLY_TO"),
+		SkipEmailCodes: os.Getenv("EMAIL_CODES") == "off",
+		MailPerSecond:  1,
+		SMTPHost:       env("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPort:       env("SMTP_PORT", "587"),
+		SMTPUser:       os.Getenv("SMTP_USER"),
+		SMTPPassword:   strings.ReplaceAll(os.Getenv("SMTP_PASSWORD"), " ", ""), // Google shows app passwords with spaces
 	}
 	if c.SMTPUser == "" {
 		if a, err := mail.ParseAddress(c.MailFrom); err == nil {

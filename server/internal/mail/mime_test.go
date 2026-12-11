@@ -9,12 +9,12 @@ import (
 	"testing"
 )
 
-func TestBuildEmbedsTheBannerAndCannotInjectHeaders(t *testing.T) {
+func TestBuildAttachesNothingAndCannotInjectHeaders(t *testing.T) {
 	r, err := Render("welcome", map[string]any{"Name": "Asha", "AppURL": "https://example.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, id, err := Build("Within <noreply@example.test>", Message{To: "a@example.test", Subject: "Hi\r\nBcc: evil@example.test", HTML: r.HTML, Text: r.Text, Unsubscribe: "https://example.test/u"})
+	raw, id, err := Build("Within <noreply@example.test>", Message{To: "a@example.test", ReplyTo: "hello@example.test", Subject: "Hi\r\nBcc: evil@example.test", HTML: r.HTML, Text: r.Text, Unsubscribe: "https://example.test/u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,15 +22,15 @@ func TestBuildEmbedsTheBannerAndCannotInjectHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Header.Get("Bcc") != "" || m.Header.Get("Message-Id") != id || m.Header.Get("List-Unsubscribe") == "" {
+	if m.Header.Get("Bcc") != "" || m.Header.Get("Message-Id") != id || m.Header.Get("List-Unsubscribe") == "" || !strings.Contains(m.Header.Get("Reply-To"), "hello@example.test") {
 		t.Fatalf("headers: %v", m.Header)
 	}
-	_, params, err := mime.ParseMediaType(m.Header.Get("Content-Type"))
-	if err != nil {
-		t.Fatal(err)
+	kind, params, err := mime.ParseMediaType(m.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/alternative" {
+		t.Fatalf("content type %q: %v", kind, err)
 	}
 	mr := multipart.NewReader(m.Body, params["boundary"])
-	var images int
+	var parts []string
 	for {
 		p, err := mr.NextPart()
 		if err == io.EOF {
@@ -39,14 +39,12 @@ func TestBuildEmbedsTheBannerAndCannotInjectHeaders(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.HasPrefix(p.Header.Get("Content-Type"), "image/png") {
-			images++
-		}
+		parts = append(parts, p.Header.Get("Content-Type"))
 	}
-	if images != 1 {
-		t.Fatalf("banner parts: %d", images)
+	if len(parts) != 2 || !strings.HasPrefix(parts[0], "text/plain") || !strings.HasPrefix(parts[1], "text/html") {
+		t.Fatalf("parts: %v", parts)
 	}
-	if strings.Contains(string(raw), "example.test/assets/mail/") {
-		t.Fatal("the html still points at the web instead of the attached picture")
+	if !strings.Contains(r.HTML, "https://example.test/assets/mail/logo.png") {
+		t.Fatal("the logo must be in the message itself")
 	}
 }

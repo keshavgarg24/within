@@ -13,17 +13,19 @@ import { Bubble, type BubbleActions } from '@/components/chat/Bubble';
 import { ChatAvatar } from '@/components/chat/ChatAvatar';
 import { Composer } from '@/components/chat/Composer';
 import { Picker } from '@/components/chat/Picker';
+import { SecurityLine } from '@/components/chat/Security';
 import { Sheet, type SheetItem } from '@/components/chat/Sheet';
 import { stopPlayback } from '@/components/chat/VoiceNote';
-import { api, mediaUrl } from '@/lib/api';
+import { api } from '@/lib/api';
 import { messagesById, roomMessages, searchMessages } from '@/lib/chat/db';
 import { unlock } from '@/lib/chat/lock';
-import { localMedia } from '@/lib/chat/media';
-import { discard, extFor, loadOlder, markRead, retry, sendDraft, syncChats, toggleStar, useChats } from '@/lib/chat/store';
+import { discardFile, localMedia, openOnce } from '@/lib/chat/media';
+import { discard, DOWNGRADE, editMessage, extFor, loadOlder, markRead, retry, scheduleMessage, sendDraft, syncChats, toggleStar, useChats } from '@/lib/chat/store';
 import { gifUrl, previewText, roomTitle, tickFor } from '@/lib/chat/text';
 import { toggleMessageLock, useCaptureGuard, usePrivacy } from '@/lib/privacy/store';
 import type { ChatMessage, Draft } from '@/lib/chat/types';
 import { startCall } from '@/lib/call/engine';
+import { mayShow } from '@/lib/decoy';
 import { ago, clock, dayLabel } from '@/lib/format';
 import { useUi } from '@/store/ui';
 import { useTheme } from '@/theme';
@@ -57,7 +59,8 @@ export default function ChatRoomScreen() {
   const [emojiFor, setEmojiFor] = useState<ChatMessage | null>(null);
   const [infoFor, setInfoFor] = useState<ChatMessage | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
-  const [viewer, setViewer] = useState<{ uri: string; video: boolean } | null>(null);
+  const [viewer, setViewer] = useState<{ uri: string; video: boolean; once?: boolean } | null>(null);
+  useEffect(() => () => { if (viewer?.once) discardFile(viewer.uri); }, [viewer]);
   const [query, setQuery] = useState<string | null>(null);
   const [hits, setHits] = useState<ChatMessage[]>([]);
   const [highlight, setHighlight] = useState(0);
@@ -160,11 +163,12 @@ export default function ChatRoomScreen() {
     try {
       if (m.kind === 'snap') {
         if (m.sender_id === me || m.viewed || !m.media_key) return;
-        setViewer({ uri: await mediaUrl(m.media_key), video: false });
+        setViewer({ uri: await openOnce(m.media_key), video: false, once: true });
         await api.post(`/v1/messages/${m.id}/viewed`);
         return syncChats();
       }
       if (m.kind === 'location') {
+        if (m.meta.live?.until && Date.parse(m.meta.live.until) > Date.now()) return router.push(`/live?room=${id}`);
         const where = m.body.replace(/\s/g, '');
         return Linking.openURL(Platform.OS === 'ios' ? `maps://?q=${where}` : `geo:${where}?q=${where}`);
       }
@@ -226,7 +230,7 @@ export default function ChatRoomScreen() {
     [],
   );
 
-  if (!room || !open) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+  if (!room || !open || !mayShow(id)) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
   const typing = Object.entries(activity ?? {});
   const subtitle = typing.length
@@ -264,7 +268,7 @@ export default function ChatRoomScreen() {
       { label: 'Select', icon: 'checkmark-circle-outline', onPress: () => setSelected([m.id]) },
       { label: 'Delete for me', icon: 'trash-outline', danger: true, onPress: () => void api.del(`/v1/messages/${m.id}?for=me`).then(() => syncChats()) },
       ...(mine || admin ? [{ label: 'Delete for everyone', icon: 'trash', danger: true, onPress: () => void api.del(`/v1/messages/${m.id}`).then(() => syncChats()).catch((e) => Alert.alert('Could not delete', e.message)) } as SheetItem] : []),
-      ...(!mine ? [{ label: 'Report', icon: 'flag-outline', danger: true, onPress: () => void api.post('/v1/reports', { kind: 'message', target_user: m.sender_id, target_ref: String(m.id), reason: 'Inappropriate message' }).then(() => Alert.alert('Thanks', 'We will take a look.')) } as SheetItem] : []),
+      ...(!mine ? [{ label: 'Report', icon: 'flag-outline', danger: true, onPress: () => void api.post('/v1/reports', { kind: 'message', target_user: m.sender_id, target_ref: String(m.id), reason: 'Inappropriate message', details: m.meta.sealed ? m.body.slice(0, 900) : '' }).then(() => Alert.alert('Thanks', 'We will take a look.')) } as SheetItem] : []),
     ];
   };
 
@@ -333,6 +337,7 @@ export default function ChatRoomScreen() {
       </View>
 
       <View style={{ flex: 1 }}>
+        <SecurityLine room={room} me={me} />
         {query !== null && hits.length ? (
           <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: t.surface }}>
             {hits.map((h) => (
@@ -402,15 +407,19 @@ export default function ChatRoomScreen() {
         onCancelContext={() => { setReplyTo(null); setEditing(null); }}
         onSend={(d) => void send(d)}
         onSchedule={(d, when) => {
-          const { file: _file, ...message } = d;
           setReplyTo(null);
-          api.post(`/v1/rooms/${id}/scheduled`, { send_at: when.toISOString(), message })
-            .then(() => Alert.alert('Scheduled', `It will be sent ${when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`))
-            .catch((e) => Alert.alert('Could not schedule', e.message));
+          const later = (allowPlain: boolean) =>
+            scheduleMessage(id, d, when, allowPlain)
+              .then(() => Alert.alert('Scheduled', `It will be sent ${when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`))
+              .catch((e) => {
+                if (e.message !== DOWNGRADE) return Alert.alert('Could not schedule', e.message);
+                Alert.alert('Not encrypted', 'Someone here has no encryption keys. Schedule it without end-to-end encryption?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Schedule anyway', onPress: () => void later(true) }]);
+              });
+          void later(false);
         }}
         onEdit={(m, body) => {
           setEditing(null);
-          api.patch(`/v1/messages/${m.id}`, { body }).then(() => syncChats()).catch((e) => Alert.alert('Could not edit', e.message));
+          editMessage(m, body).catch((e) => Alert.alert('Could not edit', e.message));
         }}
       />
 

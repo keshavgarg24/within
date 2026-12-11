@@ -189,6 +189,7 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	}
 
 	s.deliver(mates, &frame{T: "loc", U: &uid, D: last}, nil, false)
+	s.moveLive(ctx, uid, last)
 	s.advanceJourney(ctx, uid, last)
 	// A batch can hold a whole stretch of a drive: follow every new fix in order, not just the latest.
 	newer := pts

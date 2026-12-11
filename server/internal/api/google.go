@@ -243,7 +243,7 @@ func (s *Server) googleAuth(w http.ResponseWriter, r *http.Request) error {
 	s.audit(r, &u.ID, "google_login", map[string]any{"created": created, "takeover": len(revoked) > 0})
 	code := 200
 	if created {
-		code = 201
+		code, resp.Created = 201, true
 	}
 	writeJSON(w, code, resp)
 	return nil

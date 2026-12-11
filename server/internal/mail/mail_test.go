@@ -34,3 +34,30 @@ func TestMarketingMailCarriesUnsubscribe(t *testing.T) {
 		t.Fatal("transactional mail must not carry marketing footer")
 	}
 }
+
+func TestEveryPictureATemplateAsksForExists(t *testing.T) {
+	for name, sp := range specs {
+		for _, f := range append([]feature{{Icon: ""}}, sp.Features...) {
+			if f.Icon == "" {
+				continue
+			}
+			if _, err := Art("icon-" + f.Icon + ".png"); err != nil {
+				t.Errorf("%s: missing icon %s", name, f.Icon)
+			}
+		}
+		if _, err := Art("hero-" + sp.Hero + ".png"); err != nil {
+			t.Errorf("%s: missing picture %q", name, sp.Hero)
+		}
+	}
+	if _, err := Art("logo.png"); err != nil {
+		t.Error("missing logo")
+	}
+}
+
+func TestEachKindOfMailHasItsOwnAddress(t *testing.T) {
+	for name, want := range map[string]string{"signin_code": "noreply", "signup_code": "noreply", "new_login": "noreply", "welcome": "hello", "miss_you": "hello", "broadcast": "info", "deletion_scheduled": "info"} {
+		if got := Stream(name); got != want {
+			t.Errorf("%s from %s, want %s", name, got, want)
+		}
+	}
+}

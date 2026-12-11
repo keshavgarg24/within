@@ -3,6 +3,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -14,6 +15,8 @@ import (
 
 // Message is one rendered email.
 type Message struct {
+	From        string // overrides the sender's own address when set
+	ReplyTo     string
 	To          string
 	Subject     string
 	HTML        string
@@ -43,12 +46,27 @@ func NewSES(ctx context.Context, region, from, configSet string) (*SES, error) {
 }
 
 func (s *SES) Send(ctx context.Context, m Message) (string, error) {
-	raw, _, err := Build(s.from, m)
+	from := s.from
+	if m.From != "" {
+		from = m.From
+	}
+	id, err := s.send(ctx, from, m)
+	// until the domain's DNS records are in place SES refuses its addresses: keep mail flowing from the verified one
+	var refused *types.MessageRejected
+	var unverified *types.MailFromDomainNotVerifiedException
+	if err != nil && from != s.from && (errors.As(err, &refused) || errors.As(err, &unverified)) {
+		return s.send(ctx, s.from, m)
+	}
+	return id, err
+}
+
+func (s *SES) send(ctx context.Context, from string, m Message) (string, error) {
+	raw, _, err := Build(from, m)
 	if err != nil {
 		return "", err
 	}
 	in := &sesv2.SendEmailInput{
-		FromEmailAddress: aws.String(s.from),
+		FromEmailAddress: aws.String(from),
 		Destination:      &types.Destination{ToAddresses: []string{m.To}},
 		Content:          &types.EmailContent{Raw: &types.RawMessage{Data: raw}},
 	}

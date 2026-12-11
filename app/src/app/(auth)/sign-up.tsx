@@ -6,7 +6,7 @@ import { AuthShell } from '@/components/auth/AuthShell';
 import { GoogleButton } from '@/components/GoogleButton';
 import { Button, TextField } from '@/components/ui';
 import { friendly } from '@/lib/api';
-import { googleEnabled, googleIdToken } from '@/lib/google';
+import { googleIdToken, useGoogleEnabled } from '@/lib/google';
 import { useAuth } from '@/store/auth';
 import { type, useTheme } from '@/theme';
 
@@ -23,6 +23,7 @@ function strength(p: string): number {
 }
 
 export default function SignUp() {
+  const google_ready = useGoogleEnabled();
   const t = useTheme();
   const router = useRouter();
   const { signUp, signInWithGoogle } = useAuth();
@@ -45,14 +46,19 @@ export default function SignUp() {
     setBusy(kind);
     try {
       await f();
-      router.replace('/onboarding' as never);
     } catch (e) {
       setErr(e instanceof Error ? friendly(e.message) : 'Could not create the account');
     } finally {
       setBusy(null);
     }
   };
-  const submit = () => run('email', () => signUp({ email: email.trim(), password, username: username.trim().toLowerCase(), display_name: name.trim() }));
+  const submit = () =>
+    run('email', async () => {
+      const address = email.trim().toLowerCase();
+      const signup = await signUp({ email: address, password, username: username.trim().toLowerCase(), display_name: name.trim() });
+      if (signup) router.push({ pathname: '/code' as never, params: { email: address, signup } });
+      else router.replace('/onboarding' as never);
+    });
   const google = () =>
     run('google', async () => {
       const token = await googleIdToken();
@@ -77,7 +83,7 @@ export default function SignUp() {
       </View>
       {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
       <Button title="Create account" variant="accent" onPress={submit} loading={busy === 'email'} disabled={!valid} />
-      {googleEnabled ? <GoogleButton label="Sign up with Google" onPress={google} loading={busy === 'google'} /> : null}
+      {google_ready ? <GoogleButton label="Sign up with Google" onPress={google} loading={busy === 'google'} /> : null}
       <Text style={[type.tiny, { color: t.textDim, textAlign: 'center' }]}>
         By continuing you agree to keep other people's locations private.{' '}
         <Text style={{ color: t.accent }} onPress={() => Linking.openURL(`${API_URL}/privacy`).catch(() => {})}>

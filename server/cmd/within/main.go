@@ -90,12 +90,15 @@ func run() error {
 
 	srv := api.New(pool, rdb, cfg.JWTSecret, hub.New(), router, presigner)
 	srv.PublicURL, srv.AdminEmails = cfg.PublicURL, cfg.AdminEmails
+	srv.GoogleWebClientID = cfg.GoogleWebID
 	srv.GIF = api.GIFKeys{IOS: cfg.GIFKeyIOS, Android: cfg.GIFKeyAndroid, Spare: cfg.GIFKey}
 	if cfg.SFUURL != "" && len(cfg.SFUSecret) >= 24 {
 		srv.Calls = api.NewSFU(cfg.SFUURL, cfg.SFUSecret)
 		slog.Info("calling enabled")
 	}
 	srv.MailInterval = time.Duration(float64(time.Second) / cfg.MailPerSecond)
+	srv.VerifySignups = cfg.MailFrom != "" && !cfg.SkipEmailCodes
+	srv.MailDomain, srv.MailReplyTo = cfg.MailDomain, cfg.MailReplyTo
 	// A mailbox provider's SMTP is used when configured (best delivery for an address at that provider);
 	// otherwise Amazon SES.
 	if cfg.MailFrom != "" && cfg.SMTPPassword != "" {

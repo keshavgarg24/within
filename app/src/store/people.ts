@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '@/lib/api';
+import { cacheTicket, readCache, writeCache } from '@/lib/cache';
 import type { Circle, Friend, Member, Person } from '@/types';
 
 type PeopleState = {
@@ -12,6 +13,8 @@ type PeopleState = {
 export const usePeople = create<PeopleState>((set, get) => ({
   byId: {},
   async load() {
+    if (!Object.keys(get().byId).length) set({ byId: readCache<Record<string, Person>>('people') ?? {} });
+    const ticket = cacheTicket();
     const byId: Record<string, Person> = {};
     try {
       const circles = await api.get<Circle[]>('/v1/circles');
@@ -23,6 +26,7 @@ export const usePeople = create<PeopleState>((set, get) => ({
       /* keep what we have */
     }
     set({ byId: { ...get().byId, ...byId } });
+    if (Object.keys(byId).length) writeCache('people', get().byId, ticket);
   },
   name: (id) => get().byId[id]?.display_name ?? 'Someone',
 }));

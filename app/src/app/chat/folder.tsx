@@ -6,6 +6,8 @@ import { ScreenFrame } from '@/components/ScreenFrame';
 import { Button, Empty } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
+import { useDecoy } from '@/lib/decoy';
+import { revealAll, revealOwn } from '@/lib/e2e';
 import { archiveLocked, unlock } from '@/lib/chat/lock';
 import { useChats } from '@/lib/chat/store';
 import { previewText, roomTitle } from '@/lib/chat/text';
@@ -28,8 +30,14 @@ export default function Folder() {
   const rooms = useChats((s) => s.rooms);
   const last = useChats((s) => s.last);
   const [allowed, setAllowed] = useState(kind !== 'archived' && kind !== 'hidden');
-  const starred = useQuery(() => (kind === 'starred' ? api.get<ChatMessage[]>('/v1/chat/starred') : Promise.resolve([])), [kind]);
+  const starred = useQuery(() => (kind === 'starred' ? api.get<ChatMessage[]>('/v1/chat/starred').then(revealAll) : Promise.resolve([])), [kind]);
   const scheduled = useQuery(() => (kind === 'scheduled' ? api.get<Scheduled[]>('/v1/scheduled') : Promise.resolve([])), [kind]);
+
+  const covered = useDecoy((s) => s.active);
+  const scheduledText = (s: Scheduled) => {
+    const m = revealOwn({ meta: s.message.meta ?? {}, body: s.message.body ?? '', room_id: s.room_id, sender_id: me, kind: s.message.kind ?? 'text', media_key: null, view_once: false });
+    return m.body || m.meta.poll?.question || 'Message';
+  };
 
   useEffect(() => {
     if (kind !== 'archived' && kind !== 'hidden') return;
@@ -49,6 +57,8 @@ export default function Folder() {
   const card = { backgroundColor: t.surface, borderRadius: radius.md, padding: 14, gap: 4 };
 
   if (!allowed) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+  if (covered) return <ScreenFrame title={TITLES[kind]}><Empty art="chat" title="Nothing here" body="Long press a chat to file it here." /></ScreenFrame>;
+
   return (
     <ScreenFrame title={TITLES[kind] ?? 'Chats'}>
       {kind === 'archived' || kind === 'hidden' ? (
@@ -71,7 +81,7 @@ export default function Folder() {
         ? (scheduled.data ?? []).map((s) => (
             <View key={s.id} style={card}>
               <Text style={[type.tiny, { color: t.textDim }]}>To {name(s.room_id)} · {new Date(s.send_at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</Text>
-              <Text style={{ color: t.text }}>{open(s.room_id) ? s.message.body || s.message.meta?.poll?.question || 'Message' : 'Message to a locked or hidden chat'}</Text>
+              <Text style={{ color: t.text }}>{open(s.room_id) ? scheduledText(s) : 'Message to a locked or hidden chat'}</Text>
               {s.error ? <Text style={{ color: t.danger, fontSize: 12 }}>Not sent: {s.error}</Text> : null}
               <Button title="Cancel this message" variant="soft" size="sm" onPress={() => api.del(`/v1/scheduled/${s.id}`).then(scheduled.refetch).catch((e) => Alert.alert('Could not cancel', e.message))} />
             </View>

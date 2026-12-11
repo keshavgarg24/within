@@ -3,8 +3,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { currentPoint, sendPoints, startTracking } from '@/lib/tracking';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, View, Platform } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
@@ -176,8 +177,28 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
 
   const location = async () => {
     if (!(await Location.requestForegroundPermissionsAsync()).granted) return Alert.alert('Location is off', 'Allow location in Settings to share it.');
-    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    onSend({ ...base(), kind: 'location', body: `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}` });
+    const send = async (minutes?: number) => {
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      onSend({ ...base(), kind: 'location', body: `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`, meta: minutes ? { live: { minutes } } : undefined });
+      if (minutes) {
+        // the dot follows the phone's normal location updates
+        await startTracking().catch(() => {});
+        const point = await currentPoint();
+        if (point) await sendPoints([point]).catch(() => {});
+      }
+    };
+    const live = (minutes: number) =>
+      Alert.alert('Share live location?', 'People in this chat can follow you on the map until the time is up or you stop. Live location is not end-to-end encrypted.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Share', onPress: () => void send(minutes) },
+      ]);
+    Alert.alert('Share location', undefined, [
+      { text: 'Where I am now', onPress: () => void send() },
+      ...(Platform.OS === 'ios'
+        ? [{ text: 'Live for 15 minutes', onPress: () => live(15) }, { text: 'Live for 1 hour', onPress: () => live(60) }, { text: 'Live for 8 hours', onPress: () => live(480) }]
+        : [{ text: 'Live for 1 hour', onPress: () => live(60) }]), // Android alerts hold three buttons
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const attach: SheetItem[] = [

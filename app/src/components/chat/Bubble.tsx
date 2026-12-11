@@ -204,6 +204,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-end', paddingHorizontal: 8, paddingBottom: 4, paddingTop: 1, marginLeft: 8 }}>
       {starred ? <Ionicons name="star" size={11} color={dim} /> : null}
       {m.expires_at ? <Ionicons name="timer-outline" size={11} color={dim} /> : null}
+      {!m.meta.sealed && !m.state && !m.deleted && m.kind !== 'call' && m.kind !== 'sticker' ? <Ionicons name="lock-open-outline" size={10} color={dim} accessibilityLabel="Not end-to-end encrypted" /> : null}
       <Text style={{ color: dim, fontSize: 11 }}>{m.edited_at && !m.deleted ? 'edited ' : ''}{clock(m.created_at)}</Text>
       {tick && !m.deleted ? <Ticks tick={tick} dim={dim} /> : null}
     </View>
@@ -246,7 +247,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
             />
             <View style={{ flexShrink: 1 }}>
               <Text style={{ color, fontSize: 15, fontWeight: '600' }} numberOfLines={2}>
-                {m.kind === 'file' ? m.meta.name || 'Document' : m.kind === 'contact' ? m.meta.contact?.name : m.kind === 'location' ? 'Location' : m.kind === 'call' ? callText(m.meta.call) : mine ? 'Snap' : m.viewed ? 'Snap opened' : 'Tap to view snap'}
+                {m.kind === 'file' ? m.meta.name || 'Document' : m.kind === 'contact' ? m.meta.contact?.name : m.kind === 'location' ? (m.meta.live?.until ? (Date.parse(m.meta.live.until) > Date.now() ? 'Live location · tap to see' : 'Live location ended') : 'Location') : m.kind === 'call' ? callText(m.meta.call) : mine ? 'Snap' : m.viewed ? 'Snap opened' : 'Tap to view snap'}
               </Text>
               {m.kind === 'file' && m.meta.size ? <Text style={{ color: dim, fontSize: 12 }}>{m.meta.size > 1e6 ? `${(m.meta.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(m.meta.size / 1e3))} KB`}</Text> : null}
             </View>
@@ -291,7 +292,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
                 {role ? <Text style={{ color: role.color, fontSize: 10, fontWeight: '700', borderWidth: 1, borderColor: role.color, borderRadius: 5, paddingHorizontal: 4, overflow: 'hidden' }}>{role.name}</Text> : null}
               </View>
             ) : null}
-            {m.forwarded && !m.meta.broadcast && !m.deleted ? (
+            {(m.forwarded || m.meta.forwarded) && !m.meta.broadcast && !m.deleted ? (
               <Text style={{ color: dim, fontStyle: 'italic', fontSize: 12, paddingHorizontal: 10, paddingTop: 5 }}>
                 <Ionicons name="arrow-redo" size={11} color={dim} /> Forwarded
               </Text>
