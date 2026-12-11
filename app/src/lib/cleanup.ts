@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { clearMediaCache } from './api';
 import { clearCache } from './cache';
+import { forgetSaved } from './emoji/saved';
 import { useDecoy } from './decoy';
 import { stopChats } from './chat/store';
 import { clearPrivacy } from './privacy/store';
@@ -24,6 +25,7 @@ export async function wipeLocalSession() {
   updateWidget({ circle: '', people: [] });
   clearMediaCache();
   clearCache();
+  forgetSaved();
   await useDecoy.getState().clear();
   await clearPrivacy();
   await clearSaved();
