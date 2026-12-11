@@ -19,6 +19,8 @@ import { realtime } from '@/lib/realtime';
 import { useFlag } from '@/store/flags';
 import { usePeople } from '@/store/people';
 import { BRAND, useTheme, z } from '@/theme';
+import { allEmoji } from '@/lib/emoji/data';
+import { loadSaved } from '@/lib/emoji/saved';
 import { Picker } from './Picker';
 import { Sheet, type SheetItem } from './Sheet';
 import { useVoiceRecorder } from './VoiceNote';
@@ -84,10 +86,20 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   const people = usePeople();
   const previews = useChats((s) => s.prefs.link_previews);
   const draftKey = `draft:${room.id}`;
+  const saveDraft = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { height: screen } = useWindowDimensions();
   const typingOnKeys = useKeyboardState((s) => s.isVisible);
   // the panel never crowds out the conversation, and shrinks while its own search box has the keyboard
   const panelHeight = typingOnKeys && panel ? Math.min(200, screen * 0.28) : Math.min(340, Math.max(240, screen * 0.4));
+
+  // the emoji list and the saved keyboard data are made ready while the chat opens, so the panel opens at once
+  useEffect(() => {
+    const task = setTimeout(() => {
+      void loadSaved();
+      allEmoji();
+    }, 700);
+    return () => clearTimeout(task);
+  }, []);
 
   // Android's back closes the emoji panel before it leaves the chat
   useEffect(() => {
@@ -141,7 +153,11 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
 
   const change = (v: string) => {
     setText(v);
-    if (!editing) setKv(draftKey, v).catch(() => {});
+    // saved a moment after the last key, not on every one
+    if (!editing) {
+      if (saveDraft.current) clearTimeout(saveDraft.current);
+      saveDraft.current = setTimeout(() => setKv(draftKey, v).catch(() => {}), 500);
+    }
     if (v && Date.now() - lastTyping.current > 2500) {
       lastTyping.current = Date.now();
       realtime.send('typing', { room_id: room.id });

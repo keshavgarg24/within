@@ -94,6 +94,21 @@ export function routeFor(d: PushData): string | null {
 // "Where are you?" and "someone is watching" wake the app silently, even when it is closed.
 TaskManager.defineTask(BG_PUSH_TASK, async ({ data }) => {
   const d = pushData(data);
+  if (d.type === 'msg') {
+    // A message arrived while the app was closed: fetch it now, which also tells the sender it was delivered.
+    try {
+      const { useAuth } = await import('@/store/auth');
+      const me = useAuth.getState().me ?? readCache<{ id: string }>('me');
+      if (me) {
+        const chats = await import('./chat/store');
+        await chats.startChats(me.id);
+        await chats.syncChats();
+      }
+    } catch {
+      /* the push itself already showed it */
+    }
+    return;
+  }
   if (d.type !== 'ping' && d.type !== 'watch') return;
   if (d.type === 'watch') watchFor(45);
   const p = await currentPoint();
