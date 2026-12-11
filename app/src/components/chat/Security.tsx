@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { myIdentity, roomDevices } from '@/lib/e2e';
+import { clearKeyAlert, keyAlert, myIdentity, roomDevices } from '@/lib/e2e';
 import { safetyNumber } from '@/lib/e2e/crypto';
 import { realtime } from '@/lib/realtime';
 import type { ChatRoom } from '@/lib/chat/types';
@@ -31,13 +32,20 @@ export function useRoomSecurity(room: ChatRoom | undefined, me: string) {
 export function SecurityLine({ room, me }: { room: ChatRoom; me: string }) {
   const t = useTheme();
   const missing = useRoomSecurity(room, me);
+  const other = room.kind === 'dm' ? room.members.find((m) => m.id !== me) : undefined;
+  const [changed, setChanged] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (other) keyAlert(other.id).then(setChanged).catch(() => {});
+    }, [other?.id, missing]),
+  );
   if (!missing) return null;
-  const ok = !missing.length;
+  const ok = !missing.length && !changed;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 20, paddingVertical: 6 }}>
       <Ionicons name={ok ? 'lock-closed' : 'lock-open'} size={12} color={ok ? t.textDim : t.danger} />
       <Text style={{ color: ok ? t.textDim : t.danger, fontSize: 12, flexShrink: 1, textAlign: 'center' }}>
-        {ok ? 'Messages are end-to-end encrypted' : `Not encrypted yet: ${missing.slice(0, 2).join(' and ')}${missing.length > 2 ? ' and others' : ''} must open the latest Within`}
+        {changed ? `${other?.name}'s security code changed. Open chat details to check it.` : ok ? 'Messages are end-to-end encrypted' : `Not encrypted yet: ${missing.slice(0, 2).join(' and ')}${missing.length > 2 ? ' and others' : ''} must open the latest Within`}
       </Text>
     </View>
   );
@@ -51,6 +59,7 @@ export function SecurityCode({ room, me }: { room: ChatRoom; me: string }) {
   const show = async () => {
     try {
       const devices = await roomDevices(room.id, true);
+      await clearKeyAlert(other.id);
       const mine = myIdentity();
       const theirs = (devices[other.id] ?? []).map((d) => d.sign_pub);
       if (!mine || !theirs.length) return Alert.alert('Not encrypted yet', `${other.name} has to open the latest Within first.`);

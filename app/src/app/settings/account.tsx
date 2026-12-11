@@ -1,3 +1,4 @@
+import { useDecoy } from '@/lib/decoy';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Share, Text } from 'react-native';
@@ -14,6 +15,7 @@ import type { SessionInfo } from '@/types';
 type Panel = null | 'verify' | 'email' | 'password' | 'delete';
 
 export default function Account() {
+  const covered = useDecoy((x) => x.active);
   const google_ready = useGoogleEnabled();
   const t = useTheme();
   const router = useRouter();
@@ -71,6 +73,8 @@ export default function Account() {
     router.replace('/restore');
   });
 
+  // someone looking through the second space must not export or delete the account, or see its devices
+  if (covered) return <ScreenFrame title="Account">{null}</ScreenFrame>;
   return (
     <ScreenFrame title="Account" refreshing={sessions.loading} onRefresh={sessions.refetch} keyboard>
       <Group>

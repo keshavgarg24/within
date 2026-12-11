@@ -70,6 +70,8 @@ async function watchIdentities(room: ChatRoom | undefined, devices: Record<strin
     const fresh = list.map((d) => d.sign_pub).filter((k) => !known.includes(k));
     if (!fresh.length) continue;
     if (known.length) {
+      // kept until the person looks at the code, so a warning is never lost with a dismissed banner
+      await db.setKv(`keyAlert:${user}`, true);
       const name = room?.members.find((m) => m.id === user)?.name ?? 'Someone';
       useToasts.getState().push(
         user === owner
@@ -90,6 +92,9 @@ export async function roomDevices(roomId: string, force = false, room?: ChatRoom
   if (owner) await watchIdentities(room, devices);
   return devices;
 }
+
+export const keyAlert = (user: string) => db.getKv<boolean>(`keyAlert:${user}`).then(Boolean);
+export const clearKeyAlert = (user: string) => db.setKv(`keyAlert:${user}`, false);
 
 export type Recipients = { list: PublicDevice[]; missing: string[] };
 
@@ -136,7 +141,11 @@ const trusted = (sender: string, identity: string) => (sender === owner && ident
  */
 export async function reveal<T extends Revealable>(m: T): Promise<T> {
   const env = m.meta?.enc;
-  if (!env) return m;
+  if (!env) {
+    // only this phone may mark something as encrypted
+    const { sealed: _sealed, undecryptable: _broken, fk: _fk, ...meta } = m.meta ?? {};
+    return { ...m, meta };
+  }
   if (!trusted(m.sender_id, env.sk.sign_pub)) {
     const hit = rooms.get(m.room_id);
     await roomDevices(m.room_id, !hit || Date.now() - hit.at > 10_000);
