@@ -18,7 +18,7 @@ html{scroll-behavior:smooth}
 body{font:17px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:var(--rose)}a:focus-visible{outline:3px solid #ffc2d6;outline-offset:3px;border-radius:6px}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-.hero{background:var(--rose);color:#fff}
+.hero{background:var(--rose) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 420' preserveAspectRatio='xMidYMid slice' fill='none' stroke='%23fff' stroke-opacity='.09' stroke-linecap='round'%3E%3Cpath d='M-20 300C100 270 150 370 270 320S440 230 540 270' stroke-width='26'/%3E%3Cpath d='M70-20C90 110 30 210 110 440' stroke-width='14'/%3E%3Cpath d='M390-20C360 90 450 190 410 440' stroke-width='14'/%3E%3Cpath d='M-20 90C140 120 330 30 540 80' stroke-width='9'/%3E%3C/svg%3E") center/cover no-repeat;color:#fff;position:relative}
 nav{display:flex;justify-content:space-between;align-items:center;padding:22px 0}
 nav img{width:112px;height:auto;display:block}
 nav div a{color:#fff;text-decoration:none;font-size:15px;margin-left:22px;opacity:.88}nav div a:hover{opacity:1;text-decoration:underline}
@@ -29,7 +29,8 @@ h1{font-size:clamp(40px,6.4vw,76px);font-weight:300;line-height:1.04;letter-spac
 .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
 .btn{display:inline-block;border-radius:14px;padding:13px 22px;font-weight:600;font-size:16px;text-decoration:none}
 .btn.solid{background:#fff;color:var(--rose)}.btn.ghost{color:#fff;box-shadow:inset 0 0 0 1.5px #ffffff80}
-.hero .phone{justify-self:center;margin-bottom:-60px;position:relative;z-index:2}
+.hero .stage{justify-self:center;position:relative;margin-bottom:-60px;z-index:2}
+.hero .stage .buddy{position:absolute;width:170px;left:-118px;bottom:66px;z-index:3;filter:drop-shadow(0 10px 16px #2a0f1a55)}
 .feature{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:96px 0 0}
 .feature.flip .text{order:2}
 h2{font-size:clamp(30px,4vw,44px);font-weight:300;line-height:1.12;letter-spacing:-.02em}
@@ -37,7 +38,6 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:300;line-height:1.12;letter-spacin
 .feature ul{list-style:none;margin-top:22px}
 .feature li{padding:11px 0;border-top:1px solid var(--line);font-size:16px}
 .feature .phone{justify-self:center}
-.first{padding-top:150px}
 .download{margin-top:110px;background:var(--plum);color:#fff;padding:76px 0}
 .download p{color:#e9cdd7;margin-top:14px;max-width:34em;white-space:pre-line}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:38px;list-style:none;counter-reset:s}
@@ -45,6 +45,38 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:300;line-height:1.12;letter-spacin
 .steps li::before{content:counter(s);display:block;font-size:34px;font-weight:200;color:#f08cab;margin-bottom:4px}
 footer{padding:34px 0 46px;font-size:15px;color:var(--dim)}
 footer .wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:center}footer a{color:var(--dim)}footer span{margin-left:auto;font-size:13px}
+
+
+/* a day, as it reads in the app */
+.day-strip{padding:120px 0 0}
+.day-strip ol{list-style:none;margin-top:36px;display:grid;grid-template-columns:repeat(5,1fr);position:relative}
+.day-strip ol::before{content:"";position:absolute;left:0;right:0;top:41px;border-top:3px dotted #d9a9ba}
+.day-strip li{position:relative;padding:0 16px 0 0}
+.day-strip time{display:block;font-size:14px;color:var(--dim);height:28px}
+.day-strip i{display:block;width:17px;height:17px;border-radius:50%;background:var(--rose);border:4px solid var(--paper);box-shadow:0 0 0 2px var(--rose);margin:5px 0 18px}
+.day-strip b{display:block;font-size:17px;line-height:1.3}.day-strip p{font-size:15px;color:var(--dim);margin-top:6px;line-height:1.5}
+
+.everything{padding:116px 0 0}
+.everything ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;column-gap:56px;margin-top:30px}
+.everything li{display:flex;gap:16px;padding:18px 0;border-top:1px solid var(--line)}
+.everything img{width:46px;height:46px;flex:none}.everything b{display:block;line-height:1.3}.everything span{display:block;color:var(--dim);font-size:15px;margin-top:3px;line-height:1.5}
+
+.honest{margin-top:116px;background:#fff;border:1px solid var(--line);border-radius:28px;padding:44px}
+.honest>p{color:var(--dim);margin-top:12px;max-width:36em}
+.honest .two{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px}
+.honest h3{font-size:18px;padding-bottom:10px;border-bottom:3px solid var(--rose)}.honest .two>div+div h3{border-color:#cbbfc4}
+.honest ul{list-style:none}.honest li{padding:10px 0;border-bottom:1px solid var(--line);font-size:16px}
+
+.faq{padding:112px 0 0;max-width:760px}
+.faq details{border-top:1px solid var(--line);padding:4px 0}.faq details:first-of-type{margin-top:26px}
+.faq summary{cursor:pointer;font-weight:600;padding:16px 0;list-style:none;display:flex;justify-content:space-between;gap:16px}
+.faq summary::after{content:"+";color:var(--rose);font-size:24px;font-weight:300;line-height:1}.faq details[open] summary::after{content:"\2212"}
+.faq summary:focus-visible{outline:3px solid #ffc2d6}
+.faq details p{color:var(--dim);padding:0 0 18px;max-width:38em}
+
+.download .wrap{position:relative}
+.download .buddy{position:absolute;right:24px;top:-18px;width:170px}
+.download .actions{margin-top:28px}
 
 /* app screens */
 .phone{width:282px;height:590px;flex:none;border-radius:46px;padding:9px;background:#17141a;box-shadow:0 30px 60px -22px #2a0f1a80,0 0 0 1.5px #3d363f inset}
@@ -99,9 +131,13 @@ h4{font-size:15px;margin-bottom:7px}
 @media(max-width:860px){
  .hero .grid,.feature{grid-template-columns:1fr}
  .hero .copy{padding:18px 0 40px}
- .hero .phone{margin-bottom:-80px}
  .feature{padding-top:76px;gap:34px}.first{padding-top:150px}.feature.flip .text{order:0}
  .steps{grid-template-columns:1fr}footer span{margin-left:0;width:100%}
+ .hero .stage{margin-bottom:-80px}.hero .stage .buddy{display:none}
+ nav div a:not(:last-child){display:none}
+ .day-strip{padding-top:140px}.day-strip ol{grid-template-columns:1fr;border-left:3px dotted #d9a9ba;margin-left:8px}.day-strip ol::before{display:none}
+ .day-strip li{padding:0 0 26px 24px}.day-strip i{position:absolute;left:-10px;top:2px;margin:0}
+ .everything ul,.honest .two{grid-template-columns:1fr}.honest{padding:28px 22px;margin-top:84px}.download .buddy{display:none}
 }
 @media(prefers-reduced-motion:reduce){.m2{animation:none}html{scroll-behavior:auto}}
 </style>
@@ -111,7 +147,7 @@ h4{font-size:15px;margin-bottom:7px}
   <div class="wrap">
     <nav>
       <img src="/site/logo.svg" alt="within" width="112" height="38">
-      <div><a href="#features">Features</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+      <div><a href="#features">Features</a><a href="#safe">What is private</a><a href="#download">Get the app</a></div>
     </nav>
     <div class="grid">
       <div class="copy">
@@ -119,6 +155,7 @@ h4{font-size:15px;margin-bottom:7px}
         <p>Within is a private app for family and friends. See each other on one map, chat and call, and know when everyone gets home safe.</p>
         <div class="actions"><a class="btn solid" href="#download">Download the app</a><a class="btn ghost" href="#features">See what it does</a></div>
       </div>
+      <div class="stage"><img class="buddy" src="/site/buddy-wave.svg" alt="">
       <figure class="phone" role="img" aria-label="The Within home screen: a map with three family members and a list showing who is home"><div class="screen">
 <svg class="map" viewBox="0 0 270 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
 <rect width="270" height="380" fill="#f1efe8"/>
@@ -145,12 +182,24 @@ h4{font-size:15px;margin-bottom:7px}
 </div>
 <div class="tabbar"><span class="on"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><em>Spaces</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16V11l2-4h10l2 4v5M3 16h18M7 19v-3M17 19v-3"/></svg><em>Driving</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6z"/></svg><em>Safety</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8c-1.3 0-2.6-.3-3.7-.9L4 20l1.4-4.6A8 8 0 1 1 21 11.5z"/></svg><em>Chat</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-4 3 2 3-3 3 3"/></svg><em>Feed</em></span></div>
 </div></figure>
+      </div>
     </div>
   </div>
 </header>
 
 <main class="wrap" id="features">
-  <section class="feature first">
+  <section class="day-strip">
+    <h2>One ordinary day</h2>
+    <ol>
+      <li><time>7:40 am</time><i></i><b>Asha leaves home</b><p>You get a quiet note. No need to ask.</p></li>
+      <li><time>8:05 am</time><i></i><b>Arrived at school</b><p>Saved places tell the whole space.</p></li>
+      <li><time>1:15 pm</time><i></i><b>Poll for dinner</b><p>Home food wins, three to one.</p></li>
+      <li><time>6:30 pm</time><i></i><b>Ravi is driving</b><p>His live location is on the map for the ride.</p></li>
+      <li><time>9:10 pm</time><i></i><b>Everyone is home</b><p>That is the whole point.</p></li>
+    </ol>
+  </section>
+
+  <section class="feature">
     <div class="text">
       <h2>Talk the way you already do</h2>
       <p>Chats open instantly and work offline. Everything a family group needs is built in.</p>
@@ -217,11 +266,45 @@ h4{font-size:15px;margin-bottom:7px}
 </div>
 </div></figure>
   </section>
+
+  <section class="everything">
+    <h2>Everything in one small app</h2>
+    <ul>
+      <li><img src="/assets/mail/icon-pin.png" alt="" width="46" height="46" loading="lazy"><div><b>Live map</b><span>Your spaces on one map. Pause any time, or share only an area.</span></div></li>
+      <li><img src="/assets/mail/icon-bell.png" alt="" width="46" height="46" loading="lazy"><div><b>Arrival alerts</b><span>Told when someone reaches or leaves a saved place.</span></div></li>
+      <li><img src="/assets/mail/icon-lock.png" alt="" width="46" height="46" loading="lazy"><div><b>Encrypted chat</b><span>Messages, photos, voice notes and files, sealed on your phone.</span></div></li>
+      <li><img src="/assets/mail/icon-phone.png" alt="" width="46" height="46" loading="lazy"><div><b>Voice calls</b><span>One person or the whole group.</span></div></li>
+      <li><img src="/assets/mail/icon-sos.png" alt="" width="46" height="46" loading="lazy"><div><b>SOS and crash alerts</b><span>Your location reaches your people at once.</span></div></li>
+      <li><img src="/assets/mail/icon-car.png" alt="" width="46" height="46" loading="lazy"><div><b>Driving reports</b><span>Speed, braking and phone use, week by week.</span></div></li>
+      <li><img src="/assets/mail/icon-link.png" alt="" width="46" height="46" loading="lazy"><div><b>Live links</b><span>Let someone without the app follow your way home. It switches itself off.</span></div></li>
+      <li><img src="/assets/mail/icon-people.png" alt="" width="46" height="46" loading="lazy"><div><b>Locks and a second space</b><span>Lock or hide chats, and keep a code that shows only the ones you pick.</span></div></li>
+    </ul>
+  </section>
+
+  <section class="honest" id="safe">
+    <h2>What is private, said plainly</h2>
+    <p>Many apps just say “secure”. Here is the actual line, so you can decide what to share.</p>
+    <div class="two">
+      <div><h3>Only your phones can read</h3><ul><li>Chat messages and polls</li><li>Photos, videos and view-once snaps</li><li>Voice notes and files</li></ul></div>
+      <div><h3>Our server can see</h3><ul><li>Locations, so it can show them to your spaces</li><li>Calls pass through it while you talk, and are not recorded</li><li>Names, who messaged whom, and when</li></ul></div>
+    </div>
+    <p>Chats are end-to-end encrypted when everyone in them uses a current version. This has not been independently audited. <a href="/privacy">Read the privacy policy</a>.</p>
+  </section>
+
+  <section class="faq">
+    <h2>Questions</h2>
+    <details><summary>Does it cost anything?</summary><p>No. There are no ads and your data is not sold.</p></details>
+    <details><summary>Will it drain my battery?</summary><p>It asks for location often only while you are moving or someone is watching the map, and rests when you stay still.</p></details>
+    <details><summary>Can I stop sharing where I am?</summary><p>Yes, per space, at any moment. You can also share an approximate area instead of an exact point.</p></details>
+    <details><summary>I got a new phone. Where are my old messages?</summary><p>Encrypted messages can only be read on phones that had them. A new phone starts fresh with them.</p></details>
+  </section>
 </main>
 
 <section class="download" id="download">
   <div class="wrap">
+    <img class="buddy" src="/site/buddy-peek.svg" alt="" loading="lazy">
     <h2>Download the app</h2>
+    {{if or .Android .IOS}}<div class="actions">{{if .Android}}<a class="btn solid" href="{{.Android}}" rel="noopener">Get it for Android</a>{{end}}{{if .IOS}}<a class="btn ghost" href="{{.IOS}}" rel="noopener">Get it for iPhone</a>{{end}}</div>{{end}}
     {{if .Note}}<p>{{.Note}}</p>{{else}}
     <p>Within is not in the app stores yet. It is shared directly with invited families and friends, on iPhone and Android.</p>
     <ol class="steps">

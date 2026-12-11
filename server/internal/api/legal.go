@@ -29,7 +29,7 @@ func publicHeaders(h http.Header, cache string) {
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	cfg := s.appConfig(r.Context())
 	publicHeaders(w.Header(), "public, max-age=300")
-	if err := homeTemplate.Execute(w, map[string]string{"Base": s.PublicURL, "Note": cfg["download_note"], "Support": cfg["support_email"]}); err != nil {
+	if err := homeTemplate.Execute(w, map[string]string{"Base": s.PublicURL, "Note": cfg["download_note"], "Support": cfg["support_email"], "Android": cfg["android_url"], "IOS": cfg["ios_url"]}); err != nil {
 		return
 	}
 }
