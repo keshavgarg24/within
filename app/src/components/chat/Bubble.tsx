@@ -291,7 +291,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
                 {role ? <Text style={{ color: role.color, fontSize: 10, fontWeight: '700', borderWidth: 1, borderColor: role.color, borderRadius: 5, paddingHorizontal: 4, overflow: 'hidden' }}>{role.name}</Text> : null}
               </View>
             ) : null}
-            {m.forwarded && !m.meta.broadcast && !m.deleted ? (
+            {(m.forwarded || m.meta.forwarded) && !m.meta.broadcast && !m.deleted ? (
               <Text style={{ color: dim, fontStyle: 'italic', fontSize: 12, paddingHorizontal: 10, paddingTop: 5 }}>
                 <Ionicons name="arrow-redo" size={11} color={dim} /> Forwarded
               </Text>

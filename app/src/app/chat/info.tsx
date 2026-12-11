@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
+import { SecurityCode } from '@/components/chat/Security';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Share, Text, View } from 'react-native';
@@ -104,6 +105,7 @@ export default function ChatInfo() {
         </View>
       ) : null}
 
+      <SecurityCode room={room} me={me} />
       <SectionTitle>This chat</SectionTitle>
       <Group>
         <Row icon="notifications-off" title="Mute" subtitle={room.mine.muted_until ? 'Muted' : 'Notifications on'} right={<Toggle value={!!room.mine.muted_until} onChange={(v) => prefs({ mute_minutes: v ? -1 : 0 })} />} />

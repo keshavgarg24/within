@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
+import { noteFileKeys } from '../e2e/fileKeys';
 import type { ChatMessage, ChatRoom } from './types';
 
 // The phone's copy of the chats. Screens read from here, so they open instantly and work offline; the sync engine
@@ -70,6 +71,11 @@ export const rowKey = (m: { id: number; client_id?: string }) => m.client_id ?? 
 
 type Row = { json: string };
 const parse = <T>(rows: Row[]) => rows.map((r) => JSON.parse(r.json) as T);
+const messagesFrom = (rows: Row[]) => {
+  const list = parse<ChatMessage>(rows);
+  noteFileKeys(list);
+  return list;
+};
 
 async function putMessage(d: SQLite.SQLiteDatabase, m: ChatMessage) {
   const found =
@@ -79,6 +85,8 @@ async function putMessage(d: SQLite.SQLiteDatabase, m: ChatMessage) {
   if (found) {
     const old = JSON.parse(found.json) as ChatMessage;
     if (old.rev > m.rev && m.id) return; // an older copy arriving late
+    // a message opened once stays readable even after the key that opened it has been retired
+    if (m.meta?.undecryptable && !old.meta?.undecryptable && old.edited_at === m.edited_at && !m.deleted) m = { ...m, kind: old.kind, body: old.body, media_key: old.media_key, meta: old.meta };
     // fields only this phone knows
     m = { ...m, client_id: m.client_id ?? old.client_id, local_uri: m.local_uri ?? old.local_uri, viewed: m.viewed || old.viewed };
   }
@@ -87,7 +95,8 @@ async function putMessage(d: SQLite.SQLiteDatabase, m: ChatMessage) {
     k, m.id || null, m.room_id, Date.parse(m.created_at), JSON.stringify(m),
   );
   await d.runAsync('DELETE FROM search WHERE k = ?', k);
-  const text = [m.body, m.meta?.name, m.meta?.poll?.question, m.meta?.link?.title].filter(Boolean).join(' ');
+  noteFileKeys([m]);
+  const text = [m.meta?.undecryptable ? '' : m.body, m.meta?.name, m.meta?.poll?.question, m.meta?.link?.title].filter(Boolean).join(' ');
   if (text && !m.deleted && !m.view_once) await d.runAsync('INSERT INTO search (body, k, room_id) VALUES (?, ?, ?)', text, k, m.room_id);
 }
 
@@ -106,14 +115,14 @@ export const roomMessages = (roomId: string, limit: number, topic?: string | nul
       topic ? [roomId, topic, limit] : [roomId, limit],
     );
     const now = Date.now();
-    return parse<ChatMessage>(rows).filter((m) => !m.expires_at || Date.parse(m.expires_at) > now);
+    return messagesFrom(rows).filter((m) => !m.expires_at || Date.parse(m.expires_at) > now);
   });
 
 export const messagesById = (idList: number[]) =>
-  serial(async (d) => (idList.length ? parse<ChatMessage>(await d.getAllAsync<Row>(`SELECT json FROM messages WHERE id IN (${idList.map(() => '?').join(',')})`, idList)) : []));
+  serial(async (d) => (idList.length ? messagesFrom(await d.getAllAsync<Row>(`SELECT json FROM messages WHERE id IN (${idList.map(() => '?').join(',')})`, idList)) : []));
 
 export const lastMessages = () =>
-  serial(async (d) => parse<ChatMessage>(await d.getAllAsync<Row>('SELECT json FROM (SELECT json, ROW_NUMBER() OVER (PARTITION BY room_id ORDER BY ts DESC) n FROM messages) WHERE n = 1')));
+  serial(async (d) => messagesFrom(await d.getAllAsync<Row>('SELECT json FROM (SELECT json, ROW_NUMBER() OVER (PARTITION BY room_id ORDER BY ts DESC) n FROM messages) WHERE n = 1')));
 
 export const searchMessages = (query: string, roomId?: string) =>
   serial(async (d) => {

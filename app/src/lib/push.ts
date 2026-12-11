@@ -132,7 +132,10 @@ export async function handleNotificationAction(r: Notifications.NotificationResp
   const id = r.actionIdentifier;
   try {
     if (id === 'reply' && d.room_id && r.userText?.trim()) {
-      await api.post(`/v1/rooms/${d.room_id}/messages`, { client_id: `n${Date.now()}`, body: r.userText.trim(), kind: 'text' });
+      // with the app running the reply goes through the outbox and is encrypted; encrypted chats offer no reply button otherwise
+      const chats = await import('./chat/store');
+      if (chats.useChats.getState().ready) await chats.sendDraft(d.room_id, { kind: 'text', body: r.userText.trim() });
+      else await api.post(`/v1/rooms/${d.room_id}/messages`, { client_id: `n${Date.now()}`, body: r.userText.trim(), kind: 'text' });
       return true;
     }
     if (id === 'imok' && d.circle_id) {
