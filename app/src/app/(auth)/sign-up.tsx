@@ -46,15 +46,19 @@ export default function SignUp() {
     setBusy(kind);
     try {
       await f();
-      // a new Google account is asked for its name first (the session opens that screen itself)
-      if (kind === 'email') router.replace('/onboarding' as never);
     } catch (e) {
       setErr(e instanceof Error ? friendly(e.message) : 'Could not create the account');
     } finally {
       setBusy(null);
     }
   };
-  const submit = () => run('email', () => signUp({ email: email.trim(), password, username: username.trim().toLowerCase(), display_name: name.trim() }));
+  const submit = () =>
+    run('email', async () => {
+      const address = email.trim().toLowerCase();
+      const signup = await signUp({ email: address, password, username: username.trim().toLowerCase(), display_name: name.trim() });
+      if (signup) router.push({ pathname: '/code' as never, params: { email: address, signup } });
+      else router.replace('/onboarding' as never);
+    });
   const google = () =>
     run('google', async () => {
       const token = await googleIdToken();

@@ -16,6 +16,7 @@ export class ApiError extends Error {
 
 // Server errors are short codes where the app has its own wording.
 const FRIENDLY: Record<string, string> = {
+  verify_email: 'Confirm your email address to continue.',
   account_suspended: 'This account has been suspended. Contact support if you think this is a mistake.',
   account_pending_deletion: 'This account is scheduled for deletion.',
   'invalid email or password': 'That email or password is not right.',

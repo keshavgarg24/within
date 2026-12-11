@@ -45,7 +45,10 @@ export default function RootLayout() {
     bootstrap();
   }, [bootstrap]);
 
-  const inApp = status === 'signedIn' && !pending;
+  const emailCodes = useFlags((s) => !!s.config.email_codes);
+  // an address that was never confirmed is confirmed before anything else
+  const unproved = useAuth((s) => emailCodes && s.me?.email_verified === false && !!s.me?.email);
+  const inApp = status === 'signedIn' && !pending && !unproved;
   useCaptureGuard('app', usePrivacy((s) => s.screenshots === 'app') && inApp);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
@@ -95,6 +98,9 @@ export default function RootLayout() {
             </Stack.Protected>
             <Stack.Protected guard={status === 'signedIn' && pending}>
               <Stack.Screen name="restore" />
+            </Stack.Protected>
+            <Stack.Protected guard={status === 'signedIn' && !pending && unproved}>
+              <Stack.Screen name="confirm-email" />
             </Stack.Protected>
             <Stack.Protected guard={status === 'signedOut'}>
               <Stack.Screen name="(auth)" />

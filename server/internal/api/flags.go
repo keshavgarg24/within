@@ -177,6 +177,9 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	cfg := s.appConfig(r.Context())
+	if s.VerifySignups {
+		cfg["email_codes"] = "1"
+	}
 	if s.GoogleWebClientID != "" {
 		cfg["google_web_client_id"] = s.GoogleWebClientID
 	}
