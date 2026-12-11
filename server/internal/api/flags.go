@@ -177,6 +177,11 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	cfg := s.appConfig(r.Context())
+	for k := range cfg {
+		if strings.HasPrefix(k, "mail_") {
+			delete(cfg, k) // how email is sent is the server's business
+		}
+	}
 	if s.VerifySignups {
 		cfg["email_codes"] = "1"
 	}
@@ -352,7 +357,8 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 }
 
 var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true,
-	"app_icon": true, "update_message": true, "download_note": true, "android_url": true, "ios_url": true}
+	"app_icon": true, "update_message": true, "download_note": true, "android_url": true, "ios_url": true,
+	"mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
 
 // appIcons are the home-screen icons built into the app; "" follows the festival calendar.
 var appIcons = map[string]bool{"": true, "default": true, "new_year": true, "republic": true, "holi": true, "independence": true, "diwali": true, "christmas": true}

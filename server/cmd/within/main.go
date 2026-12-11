@@ -98,7 +98,7 @@ func run() error {
 	}
 	srv.MailInterval = time.Duration(float64(time.Second) / cfg.MailPerSecond)
 	srv.VerifySignups = cfg.MailFrom != "" && !cfg.SkipEmailCodes
-	srv.MailDomain, srv.MailReplyTo = cfg.MailDomain, cfg.MailReplyTo
+	srv.MailDomain = cfg.MailDomain
 	// A mailbox provider's SMTP is used when configured (best delivery for an address at that provider);
 	// otherwise Amazon SES.
 	if cfg.MailFrom != "" && cfg.SMTPPassword != "" {

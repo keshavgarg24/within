@@ -93,6 +93,7 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) error {
 		"emails_failed":     one(`SELECT count(*) FROM email_outbox WHERE status='failed'`),
 		"limit_requests":    one(`SELECT count(*) FROM limit_requests WHERE status='pending'`),
 		"reports_open":      one(`SELECT count(*) FROM reports WHERE status='open'`),
+		"support_waiting":   one(`SELECT count(*) FROM support_tickets WHERE status='open' AND unread`),
 		"database_bytes":    one(`SELECT pg_database_size(current_database())`),
 		"websocket_clients": s.Hub.Connections(),
 		"server_time":       time.Now().UTC(),
@@ -434,7 +435,9 @@ func (s *Server) adminTestEmail(w http.ResponseWriter, r *http.Request) error {
 	if _, err := mail.Render(in.Template, nil); err != nil {
 		return bad("unknown template: " + strings.Join(mail.Names(), ", "))
 	}
-	s.sendMail(r.Context(), nil, to, in.Template, mailAccount, map[string]any{"Name": "Test", "Code": "123456", "Email": to, "Title": "Test message", "Body": "This is a test."}, 0)
+	data := sampleMail(s.PublicURL)
+	data["Email"] = to
+	s.sendMail(r.Context(), nil, to, in.Template, mailAccount, data, 0)
 	s.adminAudit(r, "test_email", nil, map[string]any{"to": to, "template": in.Template})
 	w.WriteHeader(204)
 	return nil

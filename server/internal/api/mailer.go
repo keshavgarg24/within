@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -158,13 +160,21 @@ func (s *Server) deliverMail(ctx context.Context, uid *uuid.UUID, to, tpl, cat s
 		}
 	}
 	data["AppURL"] = s.PublicURL
-	msg := mail.Message{To: to, ReplyTo: s.MailReplyTo}
+	cfg := s.appConfig(ctx)
+	if slices.Contains(optionalTemplates, tpl) && slices.Contains(strings.Split(cfg["mail_off"], ","), tpl) {
+		return "skipped", "switched off in the admin console", ""
+	}
+	msg := mail.Message{To: to}
 	if s.MailDomain != "" {
 		stream := mail.Stream(tpl)
-		msg.From = fmt.Sprintf("Within <%s@%s>", stream, s.MailDomain)
-		if stream == "noreply" {
-			msg.ReplyTo = ""
+		if tpl == "custom" {
+			if c, ok := data["Custom"].(map[string]any); ok {
+				if f, _ := c["from"].(string); f == "hello" || f == "info" || f == "noreply" {
+					stream = f
+				}
+			}
 		}
+		msg.From = s.fromAddress(cfg, stream)
 	}
 	if uid != nil && optionalMail(cat) {
 		u := s.unsubURL(*uid, cat)

@@ -29,7 +29,7 @@ func publicHeaders(h http.Header, cache string) {
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	cfg := s.appConfig(r.Context())
 	publicHeaders(w.Header(), "public, max-age=300")
-	if err := homeTemplate.Execute(w, map[string]string{"Base": s.PublicURL, "Note": cfg["download_note"], "Support": cfg["support_email"], "Android": cfg["android_url"], "IOS": cfg["ios_url"]}); err != nil {
+	if err := homeTemplate.Execute(w, map[string]string{"Base": s.PublicURL, "Note": cfg["download_note"], "Android": cfg["android_url"], "IOS": cfg["ios_url"]}); err != nil {
 		return
 	}
 }
@@ -69,7 +69,7 @@ main{max-width:700px;margin:0 auto;padding:30px 24px 60px}h2{margin:34px 0 6px;f
 footer{border-top:1px solid #eadfe3;max-width:700px;margin:0 auto;padding:22px 24px 40px;font-size:15px}footer a{margin-right:20px;color:#6d6068}</style></head>
 <body><header><div class="in"><nav><a href="/" aria-label="Within home"><img src="/site/logo.svg" alt="within"></a><span><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span></nav>
 <h1>{{.Title}}</h1><p>Last updated 11 December 2026</p></div></header><main>{{.Body}}
-<h2>Contact</h2><p>{{if .Support}}Write to <a href="mailto:{{.Support}}">{{.Support}}</a>.{{else}}Write to the person who invited you to Within, or reply to any email Within sent you.{{end}}</p></main>
+<h2>Contact</h2><p>Write to us on the <a href="/support">support page</a>, or in the app under Settings, Help and support.</p></main>
 <footer><a href="/">Home</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a></footer></body></html>`))
 
 const privacyBody template.HTML = `<p>Within is a private app for families and friends to share where they are and stay in touch. This explains what we keep, why, and what you control.</p>
@@ -109,7 +109,7 @@ const termsBody template.HTML = `<p>By using Within you agree to the following.<
 func (s *Server) legal(title string, body template.HTML) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		publicHeaders(w.Header(), "public, max-age=600")
-		if err := legalTemplate.Execute(w, map[string]any{"Title": title, "Body": body, "Support": s.appConfig(r.Context())["support_email"]}); err != nil {
+		if err := legalTemplate.Execute(w, map[string]any{"Title": title, "Body": body}); err != nil {
 			return
 		}
 	}
