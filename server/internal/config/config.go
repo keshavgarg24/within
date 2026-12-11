@@ -53,7 +53,7 @@ func Load() (Config, error) {
 		SFUURL:         os.Getenv("SFU_URL"),
 		SFUSecret:      os.Getenv("SFU_SECRET"),
 		GIFKey:         os.Getenv("GIPHY_API_KEY"),
-		GoogleWebID:    os.Getenv("GOOGLE_WEB_CLIENT_ID"),
+		GoogleWebID:    env("GOOGLE_WEB_CLIENT_ID", "250413373127-qm5t92fdi6f4053deb7h6ujcab93990k.apps.googleusercontent.com"), // public, not a secret
 		GIFKeyIOS:      os.Getenv("GIPHY_API_KEY_IOS"),
 		GIFKeyAndroid:  os.Getenv("GIPHY_API_KEY_ANDROID"),
 		DSN:            os.Getenv("DATABASE_URL"),

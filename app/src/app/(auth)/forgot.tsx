@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { CodeInput } from '@/components/auth/CodeInput';
 import { Banner, Button, TextField } from '@/components/ui';
 import { api, friendly } from '@/lib/api';
 import { type, useTheme } from '@/theme';
@@ -57,7 +58,7 @@ export default function Forgot() {
         </>
       ) : (
         <>
-          <TextField label="6-digit code" icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" />
+          <CodeInput value={code} onChange={setCode} onDone={() => {}} error={!!err} />
           <TextField label="New password" icon="lock-closed-outline" value={pw} onChangeText={setPw} secureTextEntry textContentType="newPassword" hint="At least 8 characters" />
           {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
           <Button title="Change password" variant="accent" onPress={reset} loading={busy} disabled={code.length !== 6 || pw.length < 8} />
