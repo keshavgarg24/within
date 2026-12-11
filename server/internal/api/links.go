@@ -47,10 +47,10 @@ func (s *Server) inviteLanding(kind string) http.HandlerFunc {
 		v := map[string]any{"Base": s.PublicURL, "Code": strings.ToUpper(code), "Kind": kind, "Android": cfg["android_url"], "IOS": cfg["ios_url"]}
 		if kind == "group" {
 			v["Title"], v["Body"] = "You're invited to a group", "Open Within to see the group and join it."
-			v["Scheme"] = "within://join-group?code=" + code
+			v["Scheme"] = template.URL("within://join-group?code=" + code) // the code is already checked: letters and digits only
 		} else {
 			v["Title"], v["Body"] = "Join a space on Within", "Your people are waiting. Open Within to join with this code."
-			v["Scheme"] = "within://join?code=" + code
+			v["Scheme"] = template.URL("within://join?code=" + code)
 		}
 		publicHeaders(w.Header(), "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'")
