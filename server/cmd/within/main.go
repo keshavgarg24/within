@@ -91,9 +91,6 @@ func run() error {
 	srv := api.New(pool, rdb, cfg.JWTSecret, hub.New(), router, presigner)
 	srv.PublicURL, srv.AdminEmails = cfg.PublicURL, cfg.AdminEmails
 	srv.GoogleWebClientID = cfg.GoogleWebID
-	if cfg.GoogleWebID != "" && srv.Google != nil {
-		srv.Google.Audiences[cfg.GoogleWebID] = true // Android tokens are issued to the Web client
-	}
 	srv.GIF = api.GIFKeys{IOS: cfg.GIFKeyIOS, Android: cfg.GIFKeyAndroid, Spare: cfg.GIFKey}
 	if cfg.SFUURL != "" && len(cfg.SFUSecret) >= 24 {
 		srv.Calls = api.NewSFU(cfg.SFUURL, cfg.SFUSecret)
@@ -123,6 +120,9 @@ func run() error {
 	srv.OriginSecret, srv.TrustProxy, srv.RetentionDays, srv.RegLimitPerHour = cfg.OriginSecret, cfg.TrustProxy, cfg.RetentionDays, cfg.RegLimitPerHour
 	if len(cfg.GoogleClientIDs) > 0 {
 		srv.Google = api.NewGoogle(cfg.GoogleClientIDs)
+		if cfg.GoogleWebID != "" {
+			srv.Google.Audiences[cfg.GoogleWebID] = true // Android tokens are issued to the Web client
+		}
 		slog.Info("Google sign-in enabled", "clients", len(cfg.GoogleClientIDs))
 	} else {
 		slog.Warn("GOOGLE_CLIENT_IDS not set: Google sign-in disabled")
