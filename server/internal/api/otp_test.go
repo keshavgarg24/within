@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"context"
+
 	"strings"
 	"testing"
+	"within/server/internal/api"
 )
 
 func wrong(code string) string {
@@ -139,5 +141,30 @@ func TestAFreshCodeWorksAfterTooManyWrongTries(t *testing.T) {
 	e.mail.Sent = nil
 	if c := try(ask()); c != 200 {
 		t.Fatalf("the new code: %d", c)
+	}
+}
+
+// Linking Google to an account whose address was already confirmed must not take away its password.
+func TestGoogleDoesNotWipeAProvedAccountsPassword(t *testing.T) {
+	e := newEnv(t)
+	u := e.register("owner")
+	e.sql(`UPDATE users SET email_verified=true WHERE id=$1`, u.id)
+	fg := newFakeGoogle(t)
+	g := api.NewGoogle([]string{"client-ios"})
+	g.JWKSURL = fg.ts.URL
+	e.srv.Google = g
+	if c := e.call("POST", "/v1/auth/google", "", map[string]string{"id_token": fg.token(t, fg.key, fg.claims("owner@example.com"))}, nil); c != 200 {
+		t.Fatalf("google: %d", c)
+	}
+	// a Google-only account may set its first password without an old one
+	e.sql(`UPDATE users SET password_hash='!' WHERE id=$1`, u.id)
+	if c := u.call("GET", "/v1/me", nil, nil); c != 200 {
+		t.Fatalf("existing session was signed out: %d", c)
+	}
+	if c := u.call("POST", "/v1/auth/password", map[string]string{"new_password": "brand-new-pass1"}, nil); c != 204 {
+		t.Fatalf("setting a first password: %d", c)
+	}
+	if c := e.call("POST", "/v1/auth/login", "", map[string]string{"email": "owner@example.com", "password": "brand-new-pass1"}, nil); c != 200 {
+		t.Fatalf("the new password does not work: %d", c)
 	}
 }

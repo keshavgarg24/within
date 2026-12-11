@@ -58,10 +58,16 @@ function select(opts,value){var s=el('select',null,opts.map(function(o){return e
 function fail(e){toast(e.message)}
 var LINKS=[['','Open the app'],['/chat','Chats'],['/feed','Feed'],['/safety','Safety'],['/driving','Driving'],['/notifications','Notification inbox'],['/settings','Settings'],['/settings/chat-privacy','Chat privacy']];
 function login(){
- var email=el('input',{type:'email',placeholder:'Admin email',autocomplete:'username'}),pw=el('input',{type:'password',placeholder:'Password',autocomplete:'current-password'}),err=el('p',{class:'muted'});
- function go(){api('POST','/v1/auth/login',{email:email.value,password:pw.value,device_name:'Admin console'}).then(function(r){if(!r.user.is_admin){err.textContent='This account is not an administrator.';return}tok=r.access_token;sessionStorage.setItem('admin_ref',r.refresh_token);sessionStorage.setItem('admin_tok',tok);render()}).catch(function(e){err.textContent=e.message})}
- pw.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
- return el('div',{class:'login card'},[el('h2',null,'within admin'),email,pw,el('button',{class:'btn',onclick:go},'Sign in'),err])}
+ var email=el('input',{type:'email',placeholder:'Admin email',autocomplete:'username'}),pw=el('input',{type:'password',placeholder:'Password',autocomplete:'current-password'}),code=el('input',{inputmode:'numeric',maxlength:6,placeholder:'6-digit code from your email',autocomplete:'one-time-code'}),err=el('p',{class:'muted'}),box=el('div',{class:'login card'});
+ function done(r){if(!r.user.is_admin){err.textContent='This account is not an administrator.';return}tok=r.access_token;sessionStorage.setItem('admin_ref',r.refresh_token);sessionStorage.setItem('admin_tok',tok);render()}
+ function go(){err.textContent='';api('POST','/v1/auth/login',{email:email.value,password:pw.value,device_name:'Admin console'}).then(done).catch(function(e){err.textContent=e.message==='verify_email'?'Check your email for a code, then use "Email me a code".':e.message})}
+ function ask(){err.textContent='';api('POST','/v1/auth/code',{email:email.value}).then(function(){mode('code');err.textContent='If that address has an account, a code is on its way.'}).catch(function(e){err.textContent=e.message})}
+ function verify(){err.textContent='';api('POST','/v1/auth/code/verify',{email:email.value,code:code.value,device_name:'Admin console'}).then(done).catch(function(e){err.textContent=e.message})}
+ function mode(m){box.replaceChildren(el('h2',null,'within admin'),email,m==='code'?code:pw,
+  m==='code'?el('button',{class:'btn',onclick:verify},'Sign in with the code'):el('button',{class:'btn',onclick:go},'Sign in'),
+  el('button',{class:'btn sec',style:'margin-top:8px',onclick:m==='code'?function(){mode('pw')}:ask},m==='code'?'Use my password instead':'Email me a code instead'),err);
+  (m==='code'?code:pw).addEventListener('keydown',function(e){if(e.key==='Enter')(m==='code'?verify:go)()})}
+ mode('pw');return box}
 var views={
  support:function(box){var s=select([['open','Waiting and open'],['resolved','Resolved'],['','All']],'open'),out=el('div'),detail=el('div');
   function show(id){api('GET','/v1/admin/support/'+id).then(function(t){

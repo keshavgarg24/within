@@ -1,7 +1,7 @@
 import * as AppIntents from 'expo-app-intents';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
@@ -28,6 +28,7 @@ import type { Circle, Member, Point } from '@/types';
 /** Everything that runs while signed in: live socket, banners, push, location, widgets and Siri. */
 export function Session() {
   const me = useAuth((s) => s.me);
+  const welcomed = useRef(false); // the welcome screens open once, however many times this effect runs
 
   useEffect(() => {
     if (!me) return;
@@ -154,7 +155,10 @@ export function Session() {
     // new accounts go through onboarding first, which asks for permissions at the right moment
     isOnboarded(me.id).then((done) => {
       if (useAuth.getState().needsName) router.replace('/your-name' as never);
-      else if (!done) router.replace('/onboarding' as never);
+      else if (!done && !welcomed.current) {
+        welcomed.current = true;
+        router.replace('/onboarding' as never);
+      }
       else registerForPush().then(() => reportDeviceState()).catch(() => {});
     });
     useSettings.getState().load();

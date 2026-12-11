@@ -1,3 +1,4 @@
+import { API_URL } from '@/lib/config';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { SecurityCode } from '@/components/chat/Security';
@@ -47,7 +48,7 @@ export default function ChatInfo() {
   const canEdit = group && (admin || room.settings.edit_policy === 'all');
   const other = room.kind === 'dm' ? room.members.find((m) => m.id !== me) : undefined;
   const code = detail.data?.room.invite_code;
-  const link = code ? `within://join-group?code=${code}` : '';
+  const link = code ? `${API_URL}/g/${code}` : '';
 
   const run = (p: Promise<unknown>) => p.then(() => syncChats()).catch((e) => Alert.alert('Could not save', e.message));
   const patch = (body: object) => run(api.patch(`/v1/rooms/${id}`, body));

@@ -370,7 +370,8 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1`, userID(r)).Scan(&hash); err != nil {
 		return err
 	}
-	if !auth.CheckPassword(in.Old, hash) {
+	// an account that signs in with Google has no password yet: it may set its first one without an old one
+	if hash != "!" && !auth.CheckPassword(in.Old, hash) {
 		return &httpErr{403, "current password is incorrect"}
 	}
 	nh, err := auth.HashPassword(in.New)

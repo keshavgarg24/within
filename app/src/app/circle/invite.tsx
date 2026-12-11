@@ -1,3 +1,4 @@
+import { API_URL } from '@/lib/config';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -20,7 +21,8 @@ export default function Invite() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
-  const message = `Join "${circle?.name}" on Within. Open the app, tap Join, and enter ${circle?.invite_code}.`;
+  const link = `${API_URL}/join/${circle?.invite_code}`;
+  const message = `Join "${circle?.name}" on Within: ${link}\nOr open the app, tap Join and enter ${circle?.invite_code}.`;
   const invite = async () => {
     setBusy(true);
     try {
@@ -43,7 +45,7 @@ export default function Invite() {
     <ScreenFrame title="Invite people" modal keyboard>
       {circle?.invite_code ? (
         <Card style={{ alignItems: 'center', gap: 14, paddingVertical: 24 }}>
-          <QrCode value={`within://join?code=${circle.invite_code}`} size={190} />
+          <QrCode value={link} size={190} />
           <Text selectable style={{ color: t.text, fontSize: 34, fontWeight: '900', letterSpacing: 6 }}>{circle.invite_code}</Text>
           <Text style={[type.small, { color: t.textDim, textAlign: 'center' }]}>Point a camera at the code, or share it.{circle.settings.join_approval ? ' New people need your approval.' : ''}</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
