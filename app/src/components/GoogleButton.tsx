@@ -35,7 +35,7 @@ export function GoogleButton({ label = 'Continue with Google', onPress, loading,
             <Path d="M3.964 10.71c-.18-.54-.2822-1.1168-.2822-1.71s.1022-1.17.2822-1.71V4.9582H.9574C.3477 6.1732 0 7.5477 0 9s.3477 2.8268.9574 4.0418L3.964 10.71z" fill="#FBBC05" />
             <Path d="M9 3.5795c1.3214 0 2.5077.4545 3.4405 1.346l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9574 4.9582L3.964 7.29C4.6718 5.1627 6.656 3.5795 9 3.5795z" fill="#EA4335" />
           </Svg>
-          <Text style={{ color: dark ? '#e3e3e3' : '#1f1f1f', fontSize: 16, fontWeight: '600' }}>{label}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color: dark ? '#e3e3e3' : '#1f1f1f', fontSize: 16, fontWeight: '600' }}>{label}</Text>
         </>
       )}
     </Pressable>

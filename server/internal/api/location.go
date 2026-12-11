@@ -81,6 +81,7 @@ const (
 type prevFix struct {
 	TS       time.Time
 	Lat, Lng float64
+	Accuracy float64
 }
 
 // filterPoints drops fixes that cannot be right (a GPS jump, a very poor fix) and fills in a missing speed from
@@ -89,6 +90,9 @@ func filterPoints(prev *prevFix, pts []pointDTO) []pointDTO {
 	out := make([]pointDTO, 0, len(pts))
 	last := prev
 	for _, p := range pts {
+		if float64(p.Accuracy) > maxSpeedAccuracy {
+			p.Speed = 0 // a speed measured from a fix that vague is noise
+		}
 		if p.Accuracy > maxStoredAccuracy && last != nil {
 			continue
 		}
@@ -98,14 +102,17 @@ func filterPoints(prev *prevFix, pts []pointDTO) []pointDTO {
 				if d/dt > maxPlausibleSpeed && d > 100 {
 					continue
 				}
-				if p.Speed <= 0 && dt >= 1 && dt <= 120 && d > 25 {
-					p.Speed = float32(math.Min(d/dt, 80))
+				// Filling in a missing speed from distance: only between two good fixes, and only for the ground that
+				// their own error cannot explain. A phone lying still must never come out as "moving at 66 km/h".
+				if moved := d - float64(p.Accuracy) - last.Accuracy; p.Speed <= 0 && dt >= 5 && dt <= 120 && moved > 25 &&
+					float64(p.Accuracy) <= maxSpeedAccuracy && last.Accuracy <= maxSpeedAccuracy {
+					p.Speed = float32(math.Min(moved/dt, 80))
 				}
 			}
 		}
 		out = append(out, p)
 		if last == nil || p.TS.After(last.TS) {
-			last = &prevFix{p.TS, p.Lat, p.Lng}
+			last = &prevFix{p.TS, p.Lat, p.Lng, float64(p.Accuracy)}
 		}
 	}
 	return out
@@ -124,7 +131,7 @@ func (s *Server) ingest(ctx context.Context, uid uuid.UUID, raw []pointDTO) (int
 	}
 	var prev *prevFix
 	var pf prevFix
-	if s.DB.QueryRow(ctx, `SELECT ts,lat,lng FROM last_location WHERE user_id=$1`, uid).Scan(&pf.TS, &pf.Lat, &pf.Lng) == nil {
+	if s.DB.QueryRow(ctx, `SELECT ts,lat,lng,accuracy FROM last_location WHERE user_id=$1`, uid).Scan(&pf.TS, &pf.Lat, &pf.Lng, &pf.Accuracy) == nil {
 		prev = &pf
 	}
 	if pts = filterPoints(prev, pts); len(pts) == 0 {
@@ -238,7 +245,11 @@ func (s *Server) broadcastToSharingCircles(ctx context.Context, uid uuid.UUID, k
 	rows.Close()
 	name := s.displayName(ctx, uid)
 	for _, c := range circles {
-		s.announce(ctx, c, uid, kind, data, note(name, c.String()), false)
+		var n *push.Notification
+		if note != nil {
+			n = note(name, c.String())
+		}
+		s.announce(ctx, c, uid, kind, data, n, false)
 	}
 }
 

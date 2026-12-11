@@ -10,7 +10,7 @@ const SPLASH = '#a63d60';
 // Client IDs are public identifiers (not secrets). The Web one, which Android sign-in needs, can also arrive from the
 // server at run time, so adding it later needs no new build.
 const G_IOS = process.env.GOOGLE_IOS_CLIENT_ID ?? '250413373127-na01asgm670qrj069lv6r28buljp9p6v.apps.googleusercontent.com';
-const G_WEB = process.env.GOOGLE_WEB_CLIENT_ID ?? '';
+const G_WEB = process.env.GOOGLE_WEB_CLIENT_ID ?? '250413373127-qm5t92fdi6f4053deb7h6ujcab93990k.apps.googleusercontent.com';
 const googlePlugin: NonNullable<ExpoConfig['plugins']> = G_IOS
   ? [['@react-native-google-signin/google-signin', { iosUrlScheme: `com.googleusercontent.apps.${G_IOS.split('.apps.googleusercontent.com')[0]}` }]]
   : [];

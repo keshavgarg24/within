@@ -1,7 +1,7 @@
 // Android: MapLibre with free OpenStreetMap vector styles and Esri imagery (no API key or billing account).
 import { Camera, CameraRef, GeoJSONSource, Layer, Map, ViewAnnotation } from '@maplibre/maplibre-react-native';
-import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MAP_STYLE, SATELLITE_STYLE } from '@/lib/config';
 import { useTheme } from '@/theme';
 import { PersonMarker, PlaceDot, RouteDot } from './Marker';
@@ -27,6 +27,7 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
 ) {
   const t = useTheme();
   const camera = useRef<CameraRef>(null);
+  const [failed, setFailed] = useState(false);
   const shown = useSmooth(people);
 
   useImperativeHandle(ref, () => ({
@@ -53,12 +54,21 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
   const routePoints = route?.map(([lat, lng]) => ({ lat, lng }));
 
   return (
+    <>
     <Map
       style={StyleSheet.absoluteFill}
       mapStyle={style}
       logo={false}
-      compass={false}
+      compass={!preview}
+      compassPosition={{ top: 112, right: 14 }}
       attribution
+      // the credit the map data requires, kept above the sheet instead of hidden behind it
+      attributionPosition={{ bottom: bottomInset + 8, left: 8 }}
+      touchRotate={!preview}
+      touchPitch={!preview}
+      doubleTapZoom={!preview}
+      onDidFailLoadingMap={() => setFailed(true)}
+      onDidFinishLoadingMap={() => setFailed(false)}
       dragPan={!preview}
       touchZoom={!preview}
       onPress={(e) => onPressMap?.({ lng: e.nativeEvent.lngLat[0], lat: e.nativeEvent.lngLat[1] })}
@@ -68,10 +78,12 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
         initialViewState={routePoints?.length ? { bounds: bounds(routePoints), padding: { top: 30, bottom: 30, left: 30, right: 30 } } : pin ? { center: [pin.lng, pin.lat], zoom: 15 } : { center: [79, 22.6], zoom: 3.4 }}
       />
       <GeoJSONSource id="areas" data={areas}>
-        <Layer id="areas-fill" type="fill" paint={{ 'fill-color': t.accent, 'fill-opacity': 0.15 }} />
+        <Layer id="areas-fill" type="fill" paint={{ 'fill-color': t.accent, 'fill-opacity': 0.14 }} />
+        <Layer id="areas-line" type="line" paint={{ 'line-color': t.accent, 'line-width': 1.5, 'line-opacity': 0.6 }} />
       </GeoJSONSource>
       {route && route.length > 1 ? (
         <GeoJSONSource id="route" data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.map(([lat, lng]) => [lng, lat]) } }}>
+          <Layer id="route-casing" type="line" paint={{ 'line-color': '#ffffff', 'line-width': 9 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
           <Layer id="route-line" type="line" paint={{ 'line-color': t.accent, 'line-width': 5 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
         </GeoJSONSource>
       ) : null}
@@ -96,5 +108,11 @@ export const CircleMap = forwardRef<MapHandle, CircleMapProps>(function CircleMa
         </ViewAnnotation>
       ))}
     </Map>
+    {failed ? (
+      <View pointerEvents="none" style={{ position: 'absolute', top: '40%', alignSelf: 'center', backgroundColor: t.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 }}>
+        <Text style={{ color: t.textDim, fontWeight: '600' }}>The map needs a connection. People and places are still listed below.</Text>
+      </View>
+    ) : null}
+    </>
   );
 });

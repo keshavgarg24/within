@@ -19,7 +19,41 @@ const (
 	driveMinDist    = 800.0           // shorter hops are not announced
 	driveMinTime    = 2 * time.Minute
 	speedPushEvery  = 15 * time.Minute // a fast driver is reported at most this often
+
+	// A poor fix can sit hundreds of metres from the truth, so its speed means nothing.
+	maxSpeedAccuracy = 65.0
+	driveStartDist   = 250.0            // a trip starts only once the phone has really gone somewhere
+	driveStartTime   = 20 * time.Second // ... and not from one burst of readings
+	speedWindowMin   = 10 * time.Second // a speed alert needs the speed to hold for this long
+	speedWindowMax   = time.Minute
 )
+
+// trustedSpeed is the speed of a fix that is accurate enough to believe, otherwise zero.
+func trustedSpeed(p pointDTO) float64 {
+	if float64(p.Accuracy) > maxSpeedAccuracy {
+		return 0
+	}
+	return float64(p.Speed)
+}
+
+// sustained is the speed the person has really kept up: what the phone reports, checked against the ground covered
+// since the last anchor. Zero until there is enough of a window to judge.
+func (st *driveState) sustained(p pointDTO, speed float64) float64 {
+	dt := p.TS.Sub(st.AnchorTS)
+	if speed < driveSpeed || st.AnchorTS.IsZero() || dt > speedWindowMax {
+		st.AnchorTS, st.AnchorLat, st.AnchorLng = time.Time{}, 0, 0
+		if speed >= driveSpeed {
+			st.AnchorTS, st.AnchorLat, st.AnchorLng = p.TS, p.Lat, p.Lng
+		}
+		return 0
+	}
+	if dt < speedWindowMin {
+		return 0
+	}
+	covered := geo.Haversine(st.AnchorLat, st.AnchorLng, p.Lat, p.Lng) / dt.Seconds()
+	st.AnchorTS, st.AnchorLat, st.AnchorLng = p.TS, p.Lat, p.Lng
+	return min(speed, covered*1.15) // a bend makes the straight line a little short
+}
 
 // driveState lives in Redis while someone is driving, so any server instance can continue it.
 type driveState struct {
@@ -35,6 +69,11 @@ type driveState struct {
 	MaxSpeed  float64   `json:"x"`
 	Risky     int       `json:"r"`
 	SpeedPush time.Time `json:"p"`
+	FirstLat  float64   `json:"fa"` // where the would-be trip began
+	FirstLng  float64   `json:"fo"`
+	AnchorTS  time.Time `json:"at"` // start of the window a speed alert is judged over
+	AnchorLat float64   `json:"aa"`
+	AnchorLng float64   `json:"ao"`
 }
 
 const driveZSet = "drv:active"
@@ -62,7 +101,7 @@ func (s *Server) clearDrive(uid uuid.UUID) {
 // driving to circles whose admins set a speed alert.
 func (s *Server) trackDrive(ctx context.Context, uid uuid.UUID, p pointDTO) {
 	st := s.loadDrive(uid)
-	speed := float64(p.Speed)
+	speed := trustedSpeed(p)
 	if !st.LastTS.IsZero() && p.TS.Before(st.LastTS) {
 		return // an old point arriving late
 	}
@@ -88,17 +127,17 @@ func (s *Server) trackDrive(ctx context.Context, uid uuid.UUID, p pointDTO) {
 		}
 		st.Cand++
 		if st.Cand == 1 {
-			st.Start = p.TS
+			st.Start, st.FirstLat, st.FirstLng, st.DistM = p.TS, p.Lat, p.Lng, 0
 		}
 		if !st.LastTS.IsZero() && dt > 0 && dt <= 60 {
 			st.DistM += geo.Haversine(st.LastLat, st.LastLng, p.Lat, p.Lng)
 		}
 		st.MaxSpeed = max(st.MaxSpeed, speed)
 		st.LastLat, st.LastLng, st.LastTS, st.LastSpeed, st.LastMove = p.Lat, p.Lng, p.TS, speed, p.TS
-		if st.Cand >= 3 {
+		if st.Cand >= 3 && p.TS.Sub(st.Start) >= driveStartTime && geo.Haversine(st.FirstLat, st.FirstLng, p.Lat, p.Lng) >= driveStartDist {
 			st.Active = true
 			s.announceDrive(ctx, uid, "drive_start", nil, func(name string, circle string) *push.Notification {
-				return &push.Notification{Title: name, Body: "started driving", Thread: "drive:" + uid.String(), Collapse: "drive:" + uid.String(),
+				return &push.Notification{Title: name, Body: "started a car trip", Thread: "drive:" + uid.String(), Collapse: "drive:" + uid.String(),
 					Data: map[string]string{"type": "drive_start", "user_id": uid.String(), "circle_id": circle}}
 			})
 		}
@@ -127,7 +166,7 @@ func (s *Server) trackDrive(ctx context.Context, uid uuid.UUID, p pointDTO) {
 		s.clearDrive(uid)
 		return
 	}
-	if time.Since(st.SpeedPush) > speedPushEvery && s.speedAlert(ctx, uid, speed) {
+	if held := st.sustained(p, speed); held > 0 && time.Since(st.SpeedPush) > speedPushEvery && s.speedAlert(ctx, uid, held) {
 		st.SpeedPush = time.Now()
 	}
 	s.saveDrive(uid, st)
@@ -141,7 +180,7 @@ func (s *Server) finishDrive(ctx context.Context, uid uuid.UUID, st driveState) 
 		return
 	}
 	km := st.DistM / 1000
-	body := fmt.Sprintf("finished a %.1f km drive (%d min)", km, int(dur.Minutes()))
+	body := fmt.Sprintf("finished a %.1f km trip (%d min)", km, int(dur.Minutes()))
 	if st.Risky > 0 {
 		body += fmt.Sprintf(", %d risky moment", st.Risky)
 		if st.Risky > 1 {
@@ -155,12 +194,31 @@ func (s *Server) finishDrive(ctx context.Context, uid uuid.UUID, st driveState) 
 	})
 }
 
-// announceDrive tells every circle where the person shares (and is not in a bubble).
+// announceDrive records the trip in every circle where the person shares (and is not in a bubble), and notifies the
+// people who are not with them.
 func (s *Server) announceDrive(ctx context.Context, uid uuid.UUID, kind string, data map[string]any, note func(name, circle string) *push.Notification) {
 	if data == nil {
 		data = map[string]any{}
 	}
-	s.broadcastToSharingCircles(ctx, uid, kind, data, note)
+	s.broadcastToSharingCircles(ctx, uid, kind, data, nil)
+	name := s.displayName(ctx, uid)
+	rows, err := s.DB.Query(ctx, `SELECT circle_id FROM circle_members WHERE user_id=$1 AND sharing AND (bubble_until IS NULL OR bubble_until <= now())`, uid)
+	if err != nil {
+		return
+	}
+	var circles []uuid.UUID
+	for rows.Next() {
+		var c uuid.UUID
+		if rows.Scan(&c) == nil {
+			circles = append(circles, c)
+		}
+	}
+	rows.Close()
+	for _, c := range circles {
+		if mates, err := s.circleMates(ctx, c, uid); err == nil {
+			s.deliver(s.apart(ctx, uid, mates), nil, note(name, c.String()), false)
+		}
+	}
 }
 
 // speedAlert reports a fast driver to the admins of circles that set a threshold they exceed.
@@ -198,7 +256,7 @@ func (s *Server) speedAlert(ctx context.Context, uid uuid.UUID, speed float64) b
 		}
 		b, _ := json.Marshal(map[string]any{"kmh": kmh, "limit": h.limit})
 		s.DB.Exec(ctx, `INSERT INTO events(circle_id,user_id,kind,data) VALUES($1,$2,'speeding',$3)`, h.circle, uid, b)
-		s.deliver(to, nil, &push.Notification{Title: name, Subtitle: "Driving fast", Body: fmt.Sprintf("is driving %d km/h (alert at %d)", kmh, h.limit),
+		s.deliver(s.apart(ctx, uid, to), nil, &push.Notification{Title: name, Subtitle: "Moving fast", Body: fmt.Sprintf("is travelling at %d km/h (alert at %d)", kmh, h.limit),
 			Thread: "speed:" + uid.String(), Collapse: "speed:" + uid.String(), Data: map[string]string{"type": "speeding", "user_id": uid.String(), "circle_id": h.circle.String()}}, false)
 	}
 	return true

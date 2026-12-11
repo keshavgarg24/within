@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html"
 	"strings"
@@ -43,7 +44,7 @@ func Stream(name string) string {
 	switch name {
 	case "welcome", "circle_invite", "weekly_digest", "reengage", "miss_you", "no_space", "tips", "add_places", "festival":
 		return "hello"
-	case "broadcast", "limit_decided", "limit_request_admin", "account_suspended", "deletion_scheduled", "deletion_reminder", "deletion_cancelled", "deletion_complete":
+	case "broadcast", "support_reply", "support_resolved", "support_received", "limit_decided", "limit_request_admin", "account_suspended", "deletion_scheduled", "deletion_reminder", "deletion_cancelled", "deletion_complete":
 		return "info"
 	}
 	return "noreply"
@@ -130,7 +131,7 @@ var specs = map[string]spec{
 	"account_suspended": {
 		Subject: "Your Within account was suspended", Preheader: "Your account is paused.",
 		Hero: "security", Label: "Your account", Heading: "Your account was suspended",
-		Body: []string{"Your Within account has been suspended.{{if .Reason}} Reason: {{.Reason}}{{end}}", "If you think this is a mistake, write to us."},
+		Body: []string{"Your Within account has been suspended.{{if .Reason}} Reason: {{.Reason}}{{end}}", "If you think this is a mistake, tell us at {{.AppURL}}/support."},
 	},
 	"deletion_scheduled": {
 		Subject: "Your Within account will be deleted on {{.DueDate}}", Preheader: "You have 7 days to change your mind.",
@@ -235,6 +236,26 @@ var specs = map[string]spec{
 		Body:   []string{"{{.Body}}"},
 		Button: &button{"Send your wishes", "{{.AppURL}}"}, Sign: "With love,\nThe Within team", Marketing: true,
 	},
+	"support_received": {
+		Subject: "We got your message (#{{.Ticket}})", Preheader: "{{.Subject}}",
+		Hero: "news", Label: "Support", Heading: "We've got it",
+		Body: []string{"Hi {{.Name}}, your message \"{{.Subject}}\" reached the Within team. You'll get an answer by email and in the app.", "To add anything, open Within, then Settings, then Help and support."},
+		Note: "This address does not receive replies.",
+	},
+	"support_reply": {
+		Subject: "Re: {{.Subject}} (#{{.Ticket}})", Preheader: "The Within team replied.",
+		Hero: "news", Label: "Support", Heading: "A reply from the team",
+		Body:   []string{"Hi {{.Name}},", "{{.Reply}}"},
+		Button: &button{"Answer us", "{{.AppURL}}/support"},
+		Note:   "Please don't reply to this email, it isn't read. Answer in the app under Settings, Help and support, or with the button above.",
+	},
+	"support_resolved": {
+		Subject: "Resolved: {{.Subject}} (#{{.Ticket}})", Preheader: "We have marked your request as resolved.",
+		Hero: "welcome", Label: "Support", Heading: "All sorted",
+		Body:   []string{"Hi {{.Name}},", "{{.Reply}}", "We have marked this request as resolved. If something is still not right, just write to us again."},
+		Button: &button{"Write to us again", "{{.AppURL}}/support"},
+		Note:   "Please don't reply to this email, it isn't read.",
+	},
 	"verify_reminder": {
 		Subject: "Confirm your email for Within", Preheader: "It only takes a moment.",
 		Hero: "security", Label: "Your account", Heading: "Please confirm your email",
@@ -278,8 +299,23 @@ func fill(src string, data map[string]any) (string, error) {
 // alt text. The pictures are loaded from our own address (AppURL/assets/mail/), never attached.
 func Render(name string, data map[string]any) (Rendered, error) {
 	sp, ok := specs[name]
+	// a custom email arrives as data and is taken word for word
+	literal := name == "custom"
+	if literal {
+		who, _ := data["Name"].(string)
+		var c Custom
+		raw, _ := json.Marshal(data["Custom"])
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return Rendered{}, fmt.Errorf("mail: bad custom email: %w", err)
+		}
+		sp, ok = c.spec(who), true
+	}
 	if !ok {
 		return Rendered{}, fmt.Errorf("mail: unknown template %q", name)
+	}
+	fill := fill
+	if literal {
+		fill = func(src string, _ map[string]any) (string, error) { return src, nil }
 	}
 	var (
 		r   Rendered

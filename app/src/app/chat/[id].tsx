@@ -14,6 +14,7 @@ import { ChatAvatar } from '@/components/chat/ChatAvatar';
 import { Composer } from '@/components/chat/Composer';
 import { Picker } from '@/components/chat/Picker';
 import { SecurityLine } from '@/components/chat/Security';
+import { TypingBubble } from '@/components/chat/Typing';
 import { Sheet, type SheetItem } from '@/components/chat/Sheet';
 import { stopPlayback } from '@/components/chat/VoiceNote';
 import { api } from '@/lib/api';
@@ -364,6 +365,11 @@ export default function ChatRoomScreen() {
               setAtBottom(contentSize.height - contentOffset.y - layoutMeasurement.height < 140);
             }}
             contentContainerStyle={{ paddingVertical: 8 }}
+            ListFooterComponent={
+              typing.length ? (
+                <TypingBubble recording={typing[0]![1].kind === 'recording'} names={room.kind === 'dm' ? [] : typing.map(([u]) => room.members.find((m) => m.id === u)?.name.split(' ')[0] ?? 'Someone')} />
+              ) : null
+            }
             renderItem={({ item: m, index }) => {
               const prev = messages[index - 1];
               const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
@@ -464,7 +470,7 @@ export default function ChatRoomScreen() {
         }
       />
 
-      <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)}>
+      <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)} statusBarTranslucent navigationBarTranslucent>
         <View style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }}>
           {viewer?.video ? <Video uri={viewer.uri} /> : viewer ? <Image source={{ uri: viewer.uri }} style={{ width: '100%', height: '84%' }} contentFit="contain" /> : null}
           <Pressable onPress={() => setViewer(null)} accessibilityLabel="Close" style={{ position: 'absolute', top: insets.top + 6, left: 12, padding: 8 }}>

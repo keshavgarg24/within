@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bigEmojiCount, clockTime, firstLink, gifUrl, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
+import { bigEmojiCount, dropLast, clockTime, firstLink, gifUrl, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
 
 test('only short emoji messages are shown large', () => {
   assert.equal(bigEmojiCount('😂'), 1);
@@ -37,4 +37,14 @@ test('only GIPHY addresses are loaded from a message', () => {
   assert.equal(gifUrl({ kind: 'gif', meta: { url: 'https://media1.giphy.com/a.webp' } }), 'https://media1.giphy.com/a.webp');
   assert.equal(gifUrl({ kind: 'gif', meta: { url: 'https://giphy.com.evil.example/a.webp' } }), null);
   assert.equal(gifUrl({ kind: 'text', meta: { url: 'https://media1.giphy.com/a.webp' } }), null);
+});
+
+test('delete removes one whole emoji', () => {
+  assert.equal(dropLast('hi 👨‍👩‍👧'), 'hi ');
+  assert.equal(dropLast('a🇮🇳'), 'a');
+  assert.equal(dropLast('ok👍🏽'), 'ok');
+  assert.equal(dropLast('❤️'), '');
+  assert.equal(dropLast('1️⃣'), '');
+  assert.equal(dropLast('ab'), 'a');
+  assert.equal(dropLast(''), '');
 });

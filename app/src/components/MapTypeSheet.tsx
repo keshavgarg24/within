@@ -18,7 +18,7 @@ export function MapTypeSheet({ visible, onClose }: { visible: boolean; onClose()
   const ui = useUi();
   const { mapType, setMapType } = ui;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={{ flex: 1, backgroundColor: t.overlay }} onPress={onClose} accessibilityLabel="Close" />
       <View style={{ position: 'absolute', left: 10, right: 10, bottom: insets.bottom + 8, backgroundColor: t.surface, borderRadius: 36, padding: 24, gap: 18 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>

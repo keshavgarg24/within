@@ -31,9 +31,9 @@ type Config struct {
 	PublicURL                                  string   // https address people reach the server at (links in emails and share pages)
 	AdminEmails                                []string // become administrators once their email address is verified
 	SMTPHost, SMTPPort, SMTPUser, SMTPPassword string   // set SMTP_PASSWORD to send through a mailbox provider
-	MailFrom                                   string   // sender for SES, e.g. "Within <noreply.within@gmail.com>"; empty turns email off
+	MailFrom                                   string   // sender for SES, e.g. "Within <noreply@within.example.com>"; empty turns email off
 	MailRegion                                 string
-	MailDomain, MailReplyTo                    string // per-kind sender addresses at this domain; where replies go
+	MailDomain                                 string // per-kind sender addresses (noreply@, hello@, info@) at this domain
 	SkipEmailCodes                             bool   // EMAIL_CODES=off: sign-up without a code (only for local testing)
 	MailConfigSet                              string
 	MailPerSecond                              float64 // sending rate (SES sandbox allows 1)
@@ -53,7 +53,7 @@ func Load() (Config, error) {
 		SFUURL:         os.Getenv("SFU_URL"),
 		SFUSecret:      os.Getenv("SFU_SECRET"),
 		GIFKey:         os.Getenv("GIPHY_API_KEY"),
-		GoogleWebID:    os.Getenv("GOOGLE_WEB_CLIENT_ID"),
+		GoogleWebID:    env("GOOGLE_WEB_CLIENT_ID", "250413373127-qm5t92fdi6f4053deb7h6ujcab93990k.apps.googleusercontent.com"), // public, not a secret
 		GIFKeyIOS:      os.Getenv("GIPHY_API_KEY_IOS"),
 		GIFKeyAndroid:  os.Getenv("GIPHY_API_KEY_ANDROID"),
 		DSN:            os.Getenv("DATABASE_URL"),
@@ -74,7 +74,6 @@ func Load() (Config, error) {
 		MailRegion:     env("MAIL_REGION", env("S3_REGION", "ap-southeast-2")),
 		MailConfigSet:  os.Getenv("MAIL_CONFIG_SET"),
 		MailDomain:     os.Getenv("MAIL_DOMAIN"),
-		MailReplyTo:    os.Getenv("MAIL_REPLY_TO"),
 		SkipEmailCodes: os.Getenv("EMAIL_CODES") == "off",
 		MailPerSecond:  1,
 		SMTPHost:       env("SMTP_HOST", "smtp.gmail.com"),

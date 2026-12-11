@@ -103,10 +103,10 @@ func TestWebsiteSettingsAndValidation(t *testing.T) {
 		return res.StatusCode, string(b)
 	}
 	code, home := get("/")
-	if code != 200 || !strings.Contains(home, "help@example.com") || strings.Contains(home, "<script>alert") {
+	if code != 200 || !strings.Contains(home, `href="/support"`) || strings.Contains(home, "<script>alert") {
 		t.Fatalf("home page %d", code)
 	}
-	for _, p := range []string{"/privacy", "/terms", "/site/logo.svg", "/site/icon.png", "/site/appicon-diwali.png", "/robots.txt", "/admin"} {
+	for _, p := range []string{"/support", "/privacy", "/terms", "/site/logo.svg", "/site/icon.png", "/site/appicon-diwali.png", "/robots.txt", "/admin"} {
 		if code, _ := get(p); code != 200 {
 			t.Fatalf("%s = %d", p, code)
 		}

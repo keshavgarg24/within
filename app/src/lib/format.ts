@@ -32,7 +32,7 @@ export const kmh = (ms: number) => Math.round(ms * 3.6);
 export const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 
 export function motion(speed: number): string {
-  if (speed > 6) return `Driving · ${kmh(speed)} km/h`;
+  if (speed > 6) return `On the road · ${kmh(speed)} km/h`; // driver or passenger: a phone cannot tell
   if (speed > 0.7) return `Walking · ${kmh(speed)} km/h`;
   return 'Not moving';
 }

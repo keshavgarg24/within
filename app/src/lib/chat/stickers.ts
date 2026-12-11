@@ -38,8 +38,14 @@ export const findSticker = (pack: string, id: string) => {
 
 export const ANIMATED_PACK = 'noto';
 
-/** Popular emoji that have an animated version. */
-export const ANIMATED = '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 🤗 🤭 🤔 🤨 😐 😏 😒 🙄 😬 😌 😔 😴 🤒 🥵 🥶 🥳 😎 🤓 😕 🙁 😮 😲 😳 🥺 😢 😭 😱 😤 😡 🤬 💀 💩 🤡 👻 👽 🤖 🎃 ❤️ 🧡 💛 💚 💙 💜 💔 💯 💥 💫 🔥 ✨ 🎉 🎊 🎂 🎈 🎁 🌹 🌻 👍 👎 👏 🙌 🙏 🤝 👋 🤞 💪 👀 🐶 🐱 🐼 🦄 🍕 ☕'.split(' ');
+/** Shown until the full animated catalogue has loaded from the server (or when offline). */
+export const ANIMATED = '😀 😂 🥰 😍 😘 🤗 🤔 😎 🥳 🥺 😭 😡 ❤️ 💯 🔥 ✨ 🎉 🎂 👍 👏 🙏 👋 🐶 🐱 ☕'.split(' ');
+
+export const fromCodepoints = (id: string) => String.fromCodePoint(...id.split('_').map((c) => parseInt(c, 16)));
+
+/** GIPHY's see-through stickers travel as their id only, so the address a phone loads is always GIPHY's own. */
+export const GIPHY_PACK = 'giphy';
+export const giphyStickerUrl = (id: string) => `https://media.giphy.com/media/${id}/200w.webp`;
 
 export const codepoints = (emoji: string) => [...emoji].map((c) => c.codePointAt(0)!.toString(16)).join('_');
 export const animatedUrl = (id: string) => `https://fonts.gstatic.com/s/e/notoemoji/latest/${id}/512.webp`;

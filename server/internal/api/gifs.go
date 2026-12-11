@@ -71,11 +71,12 @@ func (s *Server) spendGIFBudget(key string) bool {
 	return n <= gifHourlyBudget
 }
 
-func fetchGIFs(ctx context.Context, key, q string, offset int) ([]gifDTO, int) {
+// fetchGIFs asks GIPHY for GIFs, or with kind "stickers" for its see-through animated stickers.
+func fetchGIFs(ctx context.Context, key, kind, q string, offset int) ([]gifDTO, int) {
 	v := url.Values{"api_key": {key}, "limit": {"24"}, "offset": {strconv.Itoa(offset)}, "rating": {"pg-13"}, "bundle": {"messaging_non_clips"}}
-	endpoint := giphyBase + "/v1/gifs/trending"
+	endpoint := giphyBase + "/v1/" + kind + "/trending"
 	if q != "" {
-		endpoint = giphyBase + "/v1/gifs/search"
+		endpoint = giphyBase + "/v1/" + kind + "/search"
 		v.Set("q", q)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -133,7 +134,14 @@ func (s *Server) searchGIFs(w http.ResponseWriter, r *http.Request) error {
 	q := clip(strings.ToLower(strings.Join(strings.Fields(r.URL.Query().Get("q")), " ")), 50)
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	offset = min(max(offset, 0), 96) / 24 * 24
+	kind := "gifs"
+	if r.URL.Query().Get("kind") == "stickers" {
+		kind = "stickers"
+	}
 	id := q + ":" + strconv.Itoa(offset)
+	if kind == "stickers" {
+		id = "st:" + id
+	}
 
 	var out []gifDTO
 	if s.cacheGet("gif:"+id, &out) {
@@ -143,9 +151,9 @@ func (s *Server) searchGIFs(w http.ResponseWriter, r *http.Request) error {
 	key := s.GIF.forPlatform(r.Header.Get("X-Platform"))
 	status := 0
 	if s.allow("giffetch:"+userID(r).String(), gifPerPerson, time.Hour) && s.spendGIFBudget(key) {
-		out, status = fetchGIFs(r.Context(), key, q, offset)
+		out, status = fetchGIFs(r.Context(), key, kind, q, offset)
 		if (status == http.StatusUnauthorized || status == http.StatusForbidden) && s.GIF.Spare != "" && s.GIF.Spare != key && s.spendGIFBudget(s.GIF.Spare) {
-			out, status = fetchGIFs(r.Context(), s.GIF.Spare, q, offset)
+			out, status = fetchGIFs(r.Context(), s.GIF.Spare, kind, q, offset)
 		}
 	}
 	if status == http.StatusOK {
@@ -159,7 +167,7 @@ func (s *Server) searchGIFs(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	// out of budget or GIPHY is unwell: an older answer, or failing that what was trending, beats an error
-	if s.cacheGet("gifold:"+id, &out) || s.cacheGet("gifold::0", &out) {
+	if s.cacheGet("gifold:"+id, &out) || (kind == "gifs" && s.cacheGet("gifold::0", &out)) || (kind == "stickers" && s.cacheGet("gifold:st::0", &out)) {
 		writeJSON(w, 200, out)
 		return nil
 	}

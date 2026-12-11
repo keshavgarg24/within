@@ -98,7 +98,7 @@ func run() error {
 	}
 	srv.MailInterval = time.Duration(float64(time.Second) / cfg.MailPerSecond)
 	srv.VerifySignups = cfg.MailFrom != "" && !cfg.SkipEmailCodes
-	srv.MailDomain, srv.MailReplyTo = cfg.MailDomain, cfg.MailReplyTo
+	srv.MailDomain = cfg.MailDomain
 	// A mailbox provider's SMTP is used when configured (best delivery for an address at that provider);
 	// otherwise Amazon SES.
 	if cfg.MailFrom != "" && cfg.SMTPPassword != "" {
@@ -120,6 +120,9 @@ func run() error {
 	srv.OriginSecret, srv.TrustProxy, srv.RetentionDays, srv.RegLimitPerHour = cfg.OriginSecret, cfg.TrustProxy, cfg.RetentionDays, cfg.RegLimitPerHour
 	if len(cfg.GoogleClientIDs) > 0 {
 		srv.Google = api.NewGoogle(cfg.GoogleClientIDs)
+		if cfg.GoogleWebID != "" {
+			srv.Google.Audiences[cfg.GoogleWebID] = true // Android tokens are issued to the Web client
+		}
 		slog.Info("Google sign-in enabled", "clients", len(cfg.GoogleClientIDs))
 	} else {
 		slog.Warn("GOOGLE_CLIENT_IDS not set: Google sign-in disabled")

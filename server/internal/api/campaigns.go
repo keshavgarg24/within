@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"within/server/internal/mail"
 	"within/server/internal/push"
 )
 
@@ -148,8 +149,9 @@ func (s *Server) sendCampaign(ctx context.Context, id uuid.UUID) (int, error) {
 	var title, body, priority, link string
 	var raw []byte
 	var wantPush, wantEmail bool
+	var custom []byte
 	err := s.DB.QueryRow(ctx, `UPDATE campaigns SET sent_at=now() WHERE id=$1 AND sent_at IS NULL
-		RETURNING title,body,priority,link,push,email,audience`, id).Scan(&title, &body, &priority, &link, &wantPush, &wantEmail, &raw)
+		RETURNING title,body,priority,link,push,email,audience,mail`, id).Scan(&title, &body, &priority, &link, &wantPush, &wantEmail, &raw, &custom)
 	if err == pgx.ErrNoRows {
 		return 0, nil
 	}
@@ -180,8 +182,19 @@ func (s *Server) sendCampaign(ctx context.Context, id uuid.UUID) (int, error) {
 		s.enqueuePush(users, note, true)
 	}
 	if wantEmail {
+		var c mail.Custom
+		written := len(custom) > 0 && json.Unmarshal(custom, &c) == nil
 		for _, u := range users {
-			s.sendMailToUser(ctx, u, "broadcast", mailTips, map[string]any{"Title": title, "Body": body})
+			if !written {
+				s.sendMailToUser(ctx, u, "broadcast", mailTips, map[string]any{"Title": title, "Body": body})
+				continue
+			}
+			// an email with an unsubscribe link respects the person's choice; a service notice always arrives
+			category := mailAccount
+			if c.Unsubscribe {
+				category = mailTips
+			}
+			s.sendMailToUser(ctx, u, "custom", category, map[string]any{"Custom": c, "Campaign": id.String()})
 		}
 	}
 	_, err = s.DB.Exec(ctx, `UPDATE campaigns SET recipients=$2 WHERE id=$1`, id, len(users))
@@ -211,7 +224,7 @@ func (s *Server) adminCampaigns(w http.ResponseWriter, r *http.Request) error {
 		(SELECT count(*) FROM push_log p WHERE p.campaign_id=c.id AND p.status='sent') AS delivered,
 		(SELECT count(*) FROM push_log p WHERE p.campaign_id=c.id AND p.status='failed') AS failed,
 		(SELECT count(*) FROM push_log p WHERE p.campaign_id=c.id AND p.status IN ('filtered','no_device','skipped')) AS held
-		FROM campaigns c ORDER BY COALESCE(c.sent_at,c.send_at) DESC LIMIT 50`)
+		FROM campaigns c WHERE c.mail IS NULL ORDER BY COALESCE(c.sent_at,c.send_at) DESC LIMIT 50`)
 }
 
 func (s *Server) adminCancelCampaign(w http.ResponseWriter, r *http.Request) error {

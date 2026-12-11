@@ -38,8 +38,8 @@ type Server struct {
 	// VerifySignups makes an emailed code part of signing up. On whenever email is configured.
 	VerifySignups bool
 	// MailDomain sends each kind of mail from its own address (noreply@, hello@, info@); empty uses the sender's one.
-	MailDomain, MailReplyTo string
-	Places                  *places.Client
+	MailDomain string
+	Places     *places.Client
 	// Calls reaches the media server; nil switches calling off.
 	Calls CallEngine
 	// GoogleWebClientID is handed to the Android app at run time, so adding it needs no new build.

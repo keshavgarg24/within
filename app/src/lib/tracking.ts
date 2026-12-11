@@ -20,6 +20,7 @@ let watchedUntil = 0;
 let lastMovingAt = 0;
 let handledPhone = 0;
 let lastSpeed = 0;
+let lastSpeedAt = 0;
 let sensors: { remove(): void }[] = [];
 
 const OPTIONS: Record<Mode, Location.LocationTaskOptions> = {
@@ -50,7 +51,8 @@ function setSensors(on: boolean) {
   Gyroscope.setUpdateInterval(200);
   sensors = [
     Accelerometer.addListener(({ x, y, z }) => {
-      if (Math.hypot(x, y, z) > 4 && lastSpeed > 6) crashSuspected(lastSpeed);
+      // the speed must be from just now: a phone dropped at home minutes after a ride is not a crash
+      if (Math.hypot(x, y, z) > 4 && lastSpeed > 6 && Date.now() - lastSpeedAt < 30_000) crashSuspected(lastSpeed);
     }),
     Gyroscope.addListener(({ x, y, z }) => {
       if (Math.hypot(x, y, z) > 2) handledPhone = Date.now();
@@ -70,6 +72,7 @@ async function setMode(next: Mode) {
 function adapt(speed: number) {
   const now = Date.now();
   lastSpeed = speed;
+  lastSpeedAt = now;
   if (speed > 6) lastMovingAt = now;
   const driving = now - lastMovingAt < 3 * 60_000;
   setMode(now < watchedUntil ? 'watched' : driving ? 'driving' : 'idle').catch(() => {});
@@ -92,12 +95,14 @@ async function battery() {
 }
 
 export async function toPoint(l: Location.LocationObject): Promise<Point> {
-  const speed = Math.max(0, l.coords.speed ?? 0);
+  const accuracy = l.coords.accuracy ?? 0;
+  // a speed read from a vague fix (indoors, between buildings) is noise, and noise raises false driving alerts
+  const speed = accuracy <= 65 ? Math.max(0, l.coords.speed ?? 0) : 0;
   return {
     ts: new Date(l.timestamp).toISOString(),
     lat: l.coords.latitude,
     lng: l.coords.longitude,
-    accuracy: l.coords.accuracy ?? 0,
+    accuracy,
     speed,
     heading: Math.max(0, l.coords.heading ?? 0),
     ...(await battery()),

@@ -72,7 +72,7 @@ export function Session() {
           case 'drive_end':
             return push({ title: who, body: `Finished a ${((d.data?.distance_m ?? 0) / 1000).toFixed(1)} km drive`, icon: 'flag', href });
           case 'speeding':
-            return push({ title: who, body: `Driving ${d.data?.kmh} km/h`, icon: 'speedometer', tone: 'danger', href });
+            return push({ title: who, body: `Travelling at ${d.data?.kmh} km/h`, icon: 'speedometer', tone: 'danger', href });
           case 'meetup':
             return push({ title: who, body: `Wants to meet at ${d.data?.place}`, icon: 'flag', href: `/meetup?circle=${d.circle_id}` });
           case 'meetup_arrive':

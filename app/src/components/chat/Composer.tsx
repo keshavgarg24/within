@@ -5,14 +5,15 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { currentPoint, sendPoints, startTracking } from '@/lib/tracking';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, View, Platform } from 'react-native';
+import { Alert, BackHandler, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
 import { getKv, setKv } from '@/lib/chat/db';
 import { preparePhoto } from '@/lib/chat/media';
 import { useChats } from '@/lib/chat/store';
-import { clockTime, firstLink, keptMentions, mentionQuery } from '@/lib/chat/text';
+import { clockTime, dropLast, firstLink, keptMentions, mentionQuery } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom, Draft, Meta } from '@/lib/chat/types';
 import { realtime } from '@/lib/realtime';
 import { useFlag } from '@/store/flags';
@@ -72,7 +73,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<Mention[]>([]);
   const [panel, setPanel] = useState(false);
-  const [sheet, setSheet] = useState<'attach' | 'send' | 'schedule' | 'poll' | 'contact' | null>(null);
+  const [sheet, setSheet] = useState<'attach' | 'location' | 'send' | 'schedule' | 'poll' | 'contact' | null>(null);
   const [poll, setPoll] = useState({ question: '', options: ['', ''], multi: false });
   const [locked, setLocked] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -83,6 +84,33 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   const people = usePeople();
   const previews = useChats((s) => s.prefs.link_previews);
   const draftKey = `draft:${room.id}`;
+  const { height: screen } = useWindowDimensions();
+  const typingOnKeys = useKeyboardState((s) => s.isVisible);
+  // the panel never crowds out the conversation, and shrinks while its own search box has the keyboard
+  const panelHeight = typingOnKeys && panel ? Math.min(200, screen * 0.28) : Math.min(340, Math.max(240, screen * 0.4));
+
+  // Android's back closes the emoji panel before it leaves the chat
+  useEffect(() => {
+    if (!panel) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanel(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [panel]);
+
+  // emoji go where the cursor is
+  const insert = (e: string) => {
+    const at = Math.min(cursor, text.length);
+    change(text.slice(0, at) + e + text.slice(at));
+    setCursor(at + e.length);
+  };
+  const erase = () => {
+    const at = Math.min(cursor, text.length);
+    const left = dropLast(text.slice(0, at));
+    change(left + text.slice(at));
+    setCursor(left.length);
+  };
 
   const base = (): Partial<Draft> => ({ reply_to: replyTo?.id ?? null, topic_id: topic });
 
@@ -142,6 +170,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     }
     const draft = textDraft({ ...(silent ? { meta: { silent: true } } : {}), ...(expiresIn ? { expires_in: expiresIn } : {}) });
     clear();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onSend(await draft);
   };
 
@@ -175,9 +204,9 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
     onSend({ ...base(), kind: 'file', meta: { name: a.name, size: a.size, mime }, file: { uri: a.uri, mime, purpose: 'chat' } });
   };
 
-  const location = async () => {
+  const sendLocation = async (minutes?: number) => {
     if (!(await Location.requestForegroundPermissionsAsync()).granted) return Alert.alert('Location is off', 'Allow location in Settings to share it.');
-    const send = async (minutes?: number) => {
+    try {
       const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       onSend({ ...base(), kind: 'location', body: `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`, meta: minutes ? { live: { minutes } } : undefined });
       if (minutes) {
@@ -186,27 +215,28 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         const point = await currentPoint();
         if (point) await sendPoints([point]).catch(() => {});
       }
-    };
-    const live = (minutes: number) =>
-      Alert.alert('Share live location?', 'People in this chat can follow you on the map until the time is up or you stop. Live location is not end-to-end encrypted.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Share', onPress: () => void send(minutes) },
-      ]);
-    Alert.alert('Share location', undefined, [
-      { text: 'Where I am now', onPress: () => void send() },
-      ...(Platform.OS === 'ios'
-        ? [{ text: 'Live for 15 minutes', onPress: () => live(15) }, { text: 'Live for 1 hour', onPress: () => live(60) }, { text: 'Live for 8 hours', onPress: () => live(480) }]
-        : [{ text: 'Live for 1 hour', onPress: () => live(60) }]), // Android alerts hold three buttons
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    } catch {
+      Alert.alert('Could not find you', 'Check that location is switched on and try again.');
+    }
   };
+  const live = (minutes: number) =>
+    Alert.alert('Share live location?', 'People in this chat can follow you on the map until the time is up or you stop. Live location is not end-to-end encrypted.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Share', onPress: () => void sendLocation(minutes) },
+    ]);
+  const places: SheetItem[] = [
+    { label: 'Where I am now', icon: 'location-outline', onPress: () => void sendLocation() },
+    { label: 'Live for 15 minutes', icon: 'navigate-outline', onPress: () => live(15) },
+    { label: 'Live for 1 hour', icon: 'navigate-outline', onPress: () => live(60) },
+    { label: 'Live for 8 hours', icon: 'navigate-outline', onPress: () => live(480) },
+  ];
 
   const attach: SheetItem[] = [
     { label: 'Photos and videos', icon: 'images-outline', onPress: () => void photo('library') },
     { label: 'Camera', icon: 'camera-outline', onPress: () => void photo('camera') },
     ...(snapsOn ? [{ label: 'Snap (view once)', icon: 'flame-outline', onPress: () => void photo('camera', true) } as SheetItem] : []),
     { label: 'Document', icon: 'document-outline', onPress: () => void documentFile() },
-    { label: 'My location', icon: 'location-outline', onPress: () => void location() },
+    { label: 'Location', icon: 'location-outline', onPress: () => setSheet('location') },
     { label: 'Contact', icon: 'person-outline', onPress: () => { people.load(); setSheet('contact'); } },
     { label: 'Poll', icon: 'stats-chart-outline', onPress: () => setSheet('poll') },
   ];
@@ -285,7 +315,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         </View>
       ) : null}
 
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: panel ? 8 : Math.max(insets.bottom, 8) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: panel || typingOnKeys ? 8 : Math.max(insets.bottom, 8) }}>
         {voice.recording ? (
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, paddingHorizontal: 8 }}>
             <Ionicons name="ellipse" size={11} color={t.danger} />
@@ -295,7 +325,7 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
                 <Text style={{ color: t.danger, fontWeight: '700' }}>Cancel</Text>
               </Pressable>
             ) : (
-              <Text style={{ flex: 1, color: t.textDim, textAlign: 'center' }}>‹ slide to cancel · up to lock</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, color: t.textDim, textAlign: 'center' }}>‹ slide to cancel · up to lock</Text>
             )}
           </View>
         ) : (
@@ -321,6 +351,8 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
                 placeholder={room.settings.disappear_seconds ? 'Disappearing message' : 'Message'}
                 placeholderTextColor={t.textDim}
                 multiline
+                underlineColorAndroid="transparent"
+                textAlignVertical="center"
                 style={{ flex: 1, maxHeight: 130, minHeight: z(43), paddingHorizontal: 4, paddingTop: z(11), paddingBottom: z(10), color: t.text, fontSize: z(17) }}
               />
               {!editing ? (
@@ -356,11 +388,12 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
       </View>
 
       {panel ? (
-        <View style={{ paddingBottom: insets.bottom }}>
-          <Picker height={320} onEmoji={(e) => change(text + e)} onBackspace={() => change([...text].slice(0, -1).join(''))} onSend={(d) => onSend({ ...base(), ...d })} />
+        <View style={{ paddingBottom: typingOnKeys ? 0 : insets.bottom }}>
+          <Picker height={panelHeight} onEmoji={insert} onBackspace={erase} onSend={(d) => onSend({ ...base(), ...d })} />
         </View>
       ) : null}
 
+      <Sheet visible={sheet === 'location'} title="Share location" onClose={() => setSheet((s) => (s === 'location' ? null : s))} items={places} />
       <Sheet visible={sheet === 'attach'} onClose={() => setSheet((s) => (s === 'attach' ? null : s))} items={attach} />
       <Sheet
         visible={sheet === 'send'}
