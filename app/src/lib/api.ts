@@ -102,7 +102,13 @@ export async function request<T>(method: string, path: string, body?: unknown, a
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  const json = text ? JSON.parse(text) : undefined;
+  let json: any;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch {
+    // a gateway's error page, or a captive Wi-Fi sign-in page
+    if (res.ok) throw new ApiError(502, 'The connection returned something unexpected. Try again.');
+  }
   if (!res.ok) {
     const code: string = (json && json.error) || `Request failed (${res.status})`;
     if (res.status === 423) accountListeners.forEach((f) => f('pending_deletion'));
