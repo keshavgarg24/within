@@ -5,6 +5,9 @@ import type { ExpoConfig } from 'expo/config';
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://within.keshavgarg.com';
 const BRAND = '#a63d60';
 const SPLASH = '#a63d60';
+const CAMERA = 'Within uses the camera for photos, snaps, stories and your profile picture.';
+const MIC = 'Within uses the microphone for calls, voice messages and videos.';
+const PHOTOS = 'Within lets you choose photos and videos to share and for your profile picture.';
 
 // Google sign-in is switched on by providing the OAuth client IDs (see README: Google sign-in).
 // Client IDs are public identifiers (not secrets). The Web one, which Android sign-in needs, can also arrive from the
@@ -41,10 +44,12 @@ const config: ExpoConfig = {
       NSLocationAlwaysUsageDescription:
         'Within shares your location with your spaces in the background so they can see you are safe.',
       NSMotionUsageDescription: 'Within uses motion data to detect driving and to notice a possible crash.',
-      NSCameraUsageDescription: 'Within uses the camera for snaps, stories and profile photos.',
-      NSPhotoLibraryUsageDescription: 'Within lets you choose photos for posts, stories and your profile picture.',
+      NSCameraUsageDescription: CAMERA,
+      NSPhotoLibraryUsageDescription: PHOTOS,
+      // the share sheet's "Save Image" needs this, or it closes the app
+      NSPhotoLibraryAddUsageDescription: 'Within saves a photo to your library when you choose Save.',
       NSFaceIDUsageDescription: 'Within can ask for Face ID before opening, to keep your family\'s locations private.',
-      NSMicrophoneUsageDescription: 'Within uses the microphone for calls, voice messages and videos.',
+      NSMicrophoneUsageDescription: MIC,
       LSApplicationQueriesSchemes: ['tel', 'sms', 'maps', 'comgooglemaps'],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -72,11 +77,11 @@ const config: ExpoConfig = {
     './plugins/android-release',
     // chat: encrypted local database with full-text search
     ['expo-sqlite', { useSQLCipher: true, enableFTS: true }],
-    ['expo-audio', { microphonePermission: 'Within uses the microphone for calls, voice messages and videos.' }],
+    ['expo-audio', { microphonePermission: MIC }],
     'expo-video',
     // calls: media engine, then the system call screen and VoIP push
-    ['@config-plugins/react-native-webrtc', { microphonePermission: 'Within uses the microphone for calls and voice messages.', cameraPermission: 'Within uses the camera for snaps, stories and profile photos.' }],
-    ['expo-callkit-telecom', { microphonePermission: 'Within uses the microphone for calls and voice messages.', cameraPermission: false, supportsVideo: false, incomingCallTimeout: 45 }],
+    ['@config-plugins/react-native-webrtc', { microphonePermission: MIC, cameraPermission: CAMERA }],
+    ['expo-callkit-telecom', { microphonePermission: MIC, cameraPermission: CAMERA, supportsVideo: false, incomingCallTimeout: 45 }],
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'expo-secure-store',
     'expo-image',
@@ -93,7 +98,8 @@ const config: ExpoConfig = {
         return { name, ios: `./assets/icons/${file}-icon.png`, android: { foregroundImage: `./assets/icons/${file}-foreground.png`, backgroundColor: SPLASH } };
       }),
     ],
-    ['expo-image-picker', { photosPermission: false, cameraPermission: false }],
+    // "false" here deletes the permission text from the app, and iOS then closes it the moment the camera is asked for
+    ['expo-image-picker', { photosPermission: PHOTOS, cameraPermission: CAMERA, microphonePermission: MIC }],
     '@maplibre/maplibre-react-native',
     'expo-app-intents',
     [

@@ -111,6 +111,11 @@ func TestAWrittenEmailIsSentAsWritten(t *testing.T) {
 	if !strings.Contains(m.From, `"Within Family" <hello@within.example.com>`) || m.Unsubscribe == "" {
 		t.Fatalf("from %q unsubscribe %q", m.From, m.Unsubscribe)
 	}
+	var sent struct{ Recipients int }
+	boss.mustCall("POST", "/v1/admin/mail/send", map[string]any{"custom": custom, "emails": []string{"outsider@example.com", "reader@example.com"}}, 200, &sent)
+	if sent.Recipients != 2 || !e.sentTo("outsider@example.com", "Hello outsider") {
+		t.Fatalf("an address without an account was dropped: %+v", sent)
+	}
 	boss.mustCall("POST", "/v1/admin/mail/send", map[string]any{"update": map[string]any{"version": "0.6.0", "notes": "Chat: now encrypted", "url": "https://example.com/app"}, "all": true}, 200, nil)
 	if !e.sentTo("reader@example.com", "Within 0.6.0 is ready") {
 		t.Fatal("update note not delivered")

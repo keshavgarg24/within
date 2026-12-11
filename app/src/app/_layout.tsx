@@ -1,3 +1,5 @@
+import '@/lib/crashGuard';
+import { CrashScreen } from '@/components/CrashScreen';
 import '@/lib/tracking'; // registers the background location and geofence tasks at startup
 import '@/lib/push'; // registers the silent-push task at startup
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
@@ -26,6 +28,10 @@ import { useTheme } from '@/theme';
 
 // The native splash stays until the animated one is on screen, so there is no flash between them.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+export function ErrorBoundary({ retry }: { retry(): Promise<void> }) {
+  return <CrashScreen retry={() => void retry()} />;
+}
 
 export default function RootLayout() {
   const status = useAuth((s) => s.status);

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -153,13 +154,21 @@ func (s *Server) adminMailSend(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// addresses typed by hand are written to whether or not they have an account
+	others, err := s.addressesWithoutAccount(ctx, in.Emails)
+	if err != nil {
+		return err
+	}
+	if len(users)+len(others) == 0 {
+		return bad("nobody matches: check the addresses")
+	}
 	if !at.After(time.Now()) {
 		if _, err := s.sendCampaign(ctx, id); err != nil {
 			return err
 		}
 	}
-	s.adminAudit(r, "email_campaign", nil, map[string]any{"subject": c.Subject, "recipients": len(users)})
-	writeJSON(w, 200, map[string]any{"id": id, "recipients": len(users), "scheduled": at.After(time.Now())})
+	s.adminAudit(r, "email_campaign", nil, map[string]any{"subject": c.Subject, "recipients": len(users) + len(others)})
+	writeJSON(w, 200, map[string]any{"id": id, "recipients": len(users) + len(others), "without_account": others, "scheduled": at.After(time.Now())})
 	return nil
 }
 
@@ -206,4 +215,40 @@ func (s *Server) senderName(cfg map[string]string, stream string) string {
 func (s *Server) fromAddress(cfg map[string]string, stream string) string {
 	name := strings.NewReplacer(`"`, "", "<", "", ">", "", "\r", "", "\n", "").Replace(s.senderName(cfg, stream))
 	return fmt.Sprintf("%q <%s@%s>", name, stream, s.MailDomain)
+}
+
+const maxTypedAddresses = 200
+
+// addressesWithoutAccount returns the valid typed addresses that belong to nobody on Within.
+func (s *Server) addressesWithoutAccount(ctx context.Context, typed []string) ([]string, error) {
+	if len(typed) > maxTypedAddresses {
+		return nil, bad("at most 200 addresses at a time")
+	}
+	var list []string
+	for _, e := range typed {
+		a, ok := normEmail(e)
+		if !ok {
+			return nil, bad("not an email address: " + clip(e, 80))
+		}
+		if !slices.Contains(list, a) {
+			list = append(list, a)
+		}
+	}
+	if len(list) == 0 {
+		return []string{}, nil
+	}
+	rows, err := s.DB.Query(ctx, `SELECT a FROM unnest($1::text[]) a WHERE NOT EXISTS(SELECT 1 FROM users u WHERE lower(u.email)=a)`, list)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }

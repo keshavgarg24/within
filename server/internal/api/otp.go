@@ -176,7 +176,13 @@ func (s *Server) sendSignInCode(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) mailSignInCode(ctx context.Context, email, template string) {
 	var uid uuid.UUID
 	var suspended bool
-	if s.DB.QueryRow(ctx, `SELECT id, suspended_at IS NOT NULL FROM users WHERE email=$1`, email).Scan(&uid, &suspended) != nil || suspended {
+	err := s.DB.QueryRow(ctx, `SELECT id, suspended_at IS NOT NULL FROM users WHERE email=$1`, email).Scan(&uid, &suspended)
+	if err == pgx.ErrNoRows && template == "signin_code" {
+		// only the owner of the inbox learns there is no account, so nothing is given away on screen
+		s.sendMail(ctx, nil, email, "no_account", mailAccount, map[string]any{"Email": email}, 0)
+		return
+	}
+	if err != nil || suspended {
 		return
 	}
 	if code, err := s.issueCode(ctx, &uid, email, "signin", ""); err == nil {

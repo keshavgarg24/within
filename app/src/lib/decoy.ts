@@ -24,7 +24,11 @@ type DecoyState = {
 const hash = (code: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `within-decoy:${code}`);
 const read = async (): Promise<Saved | null> => {
   const v = await SecureStore.getItemAsync(KEY).catch(() => null);
-  return v ? (JSON.parse(v) as Saved) : null;
+  try {
+    return v ? (JSON.parse(v) as Saved) : null;
+  } catch {
+    return null;
+  }
 };
 
 export const useDecoy = create<DecoyState>((set, get) => ({
