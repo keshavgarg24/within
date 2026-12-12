@@ -123,17 +123,23 @@ func codeHash(sid uuid.UUID, code string) string {
 
 // hasKeys says whether this administrator has registered a security key. Once they have, an emailed code is no longer accepted
 // as the second step: a mailbox that is broken into must not be enough to open the console.
-func (s *Server) hasKeys(ctx context.Context, user uuid.UUID) bool {
+func (s *Server) hasKeys(ctx context.Context, user uuid.UUID) (bool, error) {
 	var n int
-	s.DB.QueryRow(ctx, `SELECT count(*) FROM admin_credentials WHERE user_id=$1`, user).Scan(&n)
-	return n > 0
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM admin_credentials WHERE user_id=$1`, user).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 // emailCodeAllowed applies the two rules for the emailed code: the person has no security key yet, and the address the code
 // goes to is one of the administrator addresses set in the server's own settings (so changing the email on an account cannot
 // redirect a code).
 func (s *Server) emailCodeAllowed(ctx context.Context, user uuid.UUID, email string) error {
-	if s.hasKeys(ctx, user) {
+	has, err := s.hasKeys(ctx, user)
+	if err != nil {
+		return &httpErr{503, "try again in a moment"} // if it cannot be checked, no code is sent
+	}
+	if has {
 		return &httpErr{403, "use your security key: emailed codes are switched off once a key is added"}
 	}
 	if len(s.AdminEmails) > 0 {
@@ -188,15 +194,29 @@ func (s *Server) mfaEmailVerify(w http.ResponseWriter, r *http.Request) error {
 	sid, who := sessionID(r), userID(r)
 	ctx, cancel := rctx()
 	defer cancel()
-	if s.hasKeys(ctx, who) {
+	has, herr := s.hasKeys(ctx, who)
+	if herr != nil {
+		return &httpErr{503, "try again in a moment"}
+	}
+	if has {
 		return &httpErr{403, "use your security key: emailed codes are switched off once a key is added"}
 	}
-	tries, err := s.Redis.Incr(ctx, "adm2try:"+who.String()).Result()
-	if err != nil {
-		return &httpErr{503, "try again in a moment"} // if the counter cannot be kept, nothing is accepted
+	// Wrong tries are limited twice: five for this session (so a stolen session cannot guess for long), and, as a slower cap that
+	// does not renew itself, twenty an hour for the person (so guessing across many sessions is stopped too). If a counter cannot
+	// be kept, nothing is accepted.
+	count := func(key string, ttl time.Duration) (int64, error) {
+		n, err := s.Redis.Incr(ctx, key).Result()
+		if err == nil && n == 1 {
+			err = s.Redis.Expire(ctx, key, ttl).Err()
+		}
+		return n, err
 	}
-	s.Redis.Expire(ctx, "adm2try:"+who.String(), 15*time.Minute)
-	if tries > 5 {
+	ses, err1 := count("adm2try:"+sid.String(), 10*time.Minute)
+	usr, err2 := count("adm2user:"+who.String(), time.Hour)
+	if err1 != nil || err2 != nil {
+		return &httpErr{503, "try again in a moment"}
+	}
+	if ses > 5 || usr > 20 {
 		s.Redis.Del(ctx, "adm2c:"+sid.String())
 		return tooMany()
 	}
@@ -206,7 +226,7 @@ func (s *Server) mfaEmailVerify(w http.ResponseWriter, r *http.Request) error {
 		s.audit(r, nil, "admin_mfa_failed", map[string]any{"how": "email"})
 		return &httpErr{401, "that code is not right"}
 	}
-	s.Redis.Del(ctx, "adm2c:"+sid.String(), "adm2try:"+who.String())
+	s.Redis.Del(ctx, "adm2c:"+sid.String(), "adm2try:"+sid.String(), "adm2user:"+who.String())
 	s.markMFA(r, "email")
 	me := userID(r)
 	s.audit(r, &me, "admin_mfa_ok", map[string]any{"how": "email"})
