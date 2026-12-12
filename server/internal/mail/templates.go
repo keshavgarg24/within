@@ -72,6 +72,12 @@ var specs = map[string]spec{
 		Body: []string{"Type this code in Within to sign in. It works once, for 15 minutes."},
 		Note: "Didn't ask for this? Ignore it. Nobody can sign in without the code, so don't share it with anyone. We will never ask you for it.",
 	},
+	"admin_code": {
+		Subject: "{{.Code}} is your Within admin code", Preheader: "Type it in the admin console to finish signing in.",
+		Hero: "security", Label: "Admin sign-in", Heading: "Your admin console code", Code: true,
+		Body: []string{"Type this code in the admin console to finish signing in. It works once, for 10 minutes."},
+		Note: "Didn't ask for this? Someone knows your password. Change it now, and do not share this code with anyone.",
+	},
 	"no_account": {
 		Subject: "There's no Within account for this address yet", Preheader: "Create one in the app. It takes a minute.",
 		Hero: "invite", Label: "Sign-in request", Heading: "Let's make your account",

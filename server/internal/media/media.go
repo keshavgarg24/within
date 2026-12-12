@@ -4,6 +4,8 @@ package media
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -82,6 +84,53 @@ func (s *S3) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 }
 
 // Fake is an in-memory presigner for local development and tests.
+// Usage is what is stored under one kind of key (chat, post, story, snap, backups and so on).
+type Usage struct {
+	Prefix  string `json:"prefix"`
+	Objects int    `json:"objects"`
+	Bytes   int64  `json:"bytes"`
+}
+
+// Usage lists the bucket and adds it up by the first part of each key. It looks at the first 30 000 objects at most, so on a
+// very large bucket the totals are a floor, which `partial` says.
+func (s *S3) Usage(ctx context.Context) (out []Usage, partial bool, err error) {
+	by := map[string]*Usage{}
+	seen := 0
+	p := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket)})
+	for p.HasMorePages() {
+		page, err := p.NextPage(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, o := range page.Contents {
+			key := aws.ToString(o.Key)
+			pre := key
+			if i := strings.IndexByte(key, '/'); i >= 0 {
+				pre = key[:i]
+			}
+			u := by[pre]
+			if u == nil {
+				u = &Usage{Prefix: pre}
+				by[pre] = u
+			}
+			u.Objects++
+			u.Bytes += aws.ToInt64(o.Size)
+			if seen++; seen >= 30000 {
+				partial = true
+				break
+			}
+		}
+		if partial {
+			break
+		}
+	}
+	for _, u := range by {
+		out = append(out, *u)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
+	return out, partial, nil
+}
+
 type Fake struct{}
 
 func (Fake) PutURL(_ context.Context, key, ct string, size int64, _ time.Duration) (string, error) {

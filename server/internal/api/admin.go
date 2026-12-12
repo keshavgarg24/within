@@ -20,7 +20,12 @@ import (
 var adminPage []byte
 
 func (s *Server) adminPageHandler(w http.ResponseWriter, r *http.Request) {
+	if !s.adminNetworkOK(r) {
+		http.NotFound(w, r)
+		return
+	}
 	h := w.Header()
+	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Frame-Options", "DENY")

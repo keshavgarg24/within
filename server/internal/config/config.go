@@ -30,6 +30,9 @@ type Config struct {
 	S3Region string
 
 	PublicURL                                  string   // https address people reach the server at (links in emails and share pages)
+	AdminMFA                                   bool     // ADMIN_MFA=on: the console needs a second step
+	AdminPath                                  string   // ADMIN_PATH: a secret address for the console page
+	AdminIPs                                   string   // ADMIN_IPS: only these addresses or ranges may open the console
 	AdminEmails                                []string // become administrators once their email address is verified
 	SMTPHost, SMTPPort, SMTPUser, SMTPPassword string   // set SMTP_PASSWORD to send through a mailbox provider
 	MailFrom                                   string   // sender for SES, e.g. "Within <noreply@within.example.com>"; empty turns email off
@@ -55,6 +58,9 @@ func Load() (Config, error) {
 		SFUSecret:      os.Getenv("SFU_SECRET"),
 		GIFKey:         os.Getenv("GIPHY_API_KEY"),
 		TomTomKey:      os.Getenv("TOMTOM_API_KEY"),
+		AdminMFA:       strings.EqualFold(os.Getenv("ADMIN_MFA"), "on"),
+		AdminPath:      strings.Trim(strings.TrimSpace(os.Getenv("ADMIN_PATH")), "/"),
+		AdminIPs:       os.Getenv("ADMIN_IPS"),
 		GoogleWebID:    env("GOOGLE_WEB_CLIENT_ID", "250413373127-qm5t92fdi6f4053deb7h6ujcab93990k.apps.googleusercontent.com"), // public, not a secret
 		GIFKeyIOS:      os.Getenv("GIPHY_API_KEY_IOS"),
 		GIFKeyAndroid:  os.Getenv("GIPHY_API_KEY_ANDROID"),

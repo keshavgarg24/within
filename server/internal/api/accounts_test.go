@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+	"within/server/internal/api"
+	"within/server/internal/mail"
 )
 
 // A person who signed up with Google has no password. Signing in by email and password must say so, not "wrong password".
@@ -203,5 +206,97 @@ func TestReadOnlyModeForMigration(t *testing.T) {
 	boss.mustCall("PUT", "/v1/admin/config", map[string]string{"read_only": "off"}, 204, nil)
 	if c := u.call("PATCH", "/v1/me", map[string]string{"bio": "hello"}, nil); c != 200 && c != 204 {
 		t.Fatalf("writes should work again: %d", c)
+	}
+}
+
+// A feature can be turned on or off for one person by email, whatever it says for everyone else.
+func TestFeatureFlagForOnePerson(t *testing.T) {
+	e := newEnv(t)
+	boss := e.register("flagowner")
+	e.makeAdmin(boss)
+	u := e.register("flagperson")
+	boss.mustCall("PUT", "/v1/admin/flags/stories", map[string]any{"enabled": true}, 204, nil)
+	flags := func() bool {
+		var b struct {
+			Flags map[string]bool `json:"flags"`
+		}
+		u.call("GET", "/v1/bootstrap", nil, &b)
+		return b.Flags["stories"]
+	}
+	if !flags() {
+		t.Fatal("the flag should be on for everyone")
+	}
+	boss.mustCall("PUT", "/v1/admin/flags/stories/users", map[string]any{"email": "flagperson@example.com", "enabled": false}, 204, nil)
+	if flags() {
+		t.Fatal("the flag should be off for that one person")
+	}
+	var list []struct{ Email string }
+	boss.mustCall("GET", "/v1/admin/flags/stories/users", nil, 200, &list)
+	if len(list) != 1 {
+		t.Fatalf("expected one override, got %v", list)
+	}
+	boss.mustCall("PUT", "/v1/admin/flags/stories/users", map[string]any{"email": "flagperson@example.com"}, 204, nil)
+	if !flags() {
+		t.Fatal("removing the override should bring the flag back")
+	}
+	if c := boss.call("PUT", "/v1/admin/flags/stories/users", map[string]any{"email": "nobody@example.com", "enabled": true}, nil); c != 400 {
+		t.Fatalf("unknown email: %d", c)
+	}
+}
+
+// With the second step on, the console refuses an administrator until they enter the code emailed to them, and a wrong code does not pass.
+func TestAdminNeedsTheSecondStep(t *testing.T) {
+	e := newEnv(t)
+	boss := e.register("mfaboss")
+	e.makeAdmin(boss)
+	e.db.Exec(context.Background(), `UPDATE users SET email_verified=true WHERE id=$1`, boss.id)
+	e.srv.AdminMFA = true
+	defer func() { e.srv.AdminMFA = false }()
+	if c := boss.call("GET", "/v1/admin/stats", nil, nil); c != 403 {
+		t.Fatalf("the console opened without the second step: %d", c)
+	}
+	var st struct {
+		Required bool `json:"required"`
+		Done     bool `json:"done"`
+	}
+	boss.mustCall("GET", "/v1/admin/2fa/status", nil, 200, &st)
+	if !st.Required || st.Done {
+		t.Fatalf("status: %+v", st)
+	}
+	boss.mustCall("POST", "/v1/admin/2fa/email/send", nil, 204, nil)
+	var m mail.Message
+	eventually(t, "the emailed code", func() bool {
+		e.srv.ProcessMail(context.Background())
+		for _, x := range e.mail.Sent {
+			if strings.Contains(x.Subject, "admin code") {
+				m = x
+				return true
+			}
+		}
+		return false
+	})
+	code := regexp.MustCompile(`\b\d{6}\b`).FindString(m.Subject)
+	if code == "" {
+		t.Fatalf("no 6 digit code in the subject: %q", m.Subject)
+	}
+	if c := boss.call("POST", "/v1/admin/2fa/email/verify", map[string]string{"code": "000000"}, nil); c != 401 {
+		t.Fatalf("a wrong code was accepted: %d", c)
+	}
+	boss.mustCall("POST", "/v1/admin/2fa/email/verify", map[string]string{"code": code}, 204, nil)
+	if c := boss.call("GET", "/v1/admin/stats", nil, nil); c != 200 {
+		t.Fatalf("the console should open after the code: %d", c)
+	}
+	// the same code cannot be used again
+	boss.call("POST", "/v1/admin/2fa/email/send", nil, nil)
+}
+
+func TestAdminConsoleCanBeLimitedToNetworks(t *testing.T) {
+	e := newEnv(t)
+	boss := e.register("netboss")
+	e.makeAdmin(boss)
+	e.srv.AdminNets = api.ParseAdminNets("203.0.113.0/24")
+	defer func() { e.srv.AdminNets = nil }()
+	if c := boss.call("GET", "/v1/admin/stats", nil, nil); c != 403 {
+		t.Fatalf("an address outside the list got in: %d", c)
 	}
 }

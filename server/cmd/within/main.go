@@ -93,6 +93,7 @@ func run() error {
 	srv.GoogleWebClientID = cfg.GoogleWebID
 	srv.GIF = api.GIFKeys{IOS: cfg.GIFKeyIOS, Android: cfg.GIFKeyAndroid, Spare: cfg.GIFKey}
 	srv.TrafficKey = cfg.TomTomKey
+	srv.AdminMFA, srv.AdminPath, srv.AdminNets = cfg.AdminMFA, cfg.AdminPath, api.ParseAdminNets(cfg.AdminIPs)
 	api.WarmKitchen() // read the Emoji Kitchen list in the background
 	if cfg.SFUURL != "" && len(cfg.SFUSecret) >= 24 {
 		srv.Calls = api.NewSFU(cfg.SFUURL, cfg.SFUSecret)

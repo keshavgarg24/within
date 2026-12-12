@@ -88,6 +88,20 @@ func (s *Server) flagsFor(ctx context.Context, uid uuid.UUID, platform, version 
 		}
 		out[f.Key] = on
 	}
+	rows.Close()
+	// a person's own setting beats the flag's setting for everyone (the console sets these by email)
+	if uid != uuid.Nil {
+		if ov, err := s.DB.Query(ctx, `SELECT flag_key, enabled FROM feature_flag_users WHERE user_id=$1`, uid); err == nil {
+			for ov.Next() {
+				var k string
+				var en bool
+				if ov.Scan(&k, &en) == nil {
+					out[k] = en
+				}
+			}
+			ov.Close()
+		}
+	}
 	return out
 }
 
@@ -389,7 +403,7 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 
 var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true,
 	"app_icon": true, "update_message": true, "download_note": true, "android_url": true, "ios_url": true,
-	"map_places_url": true, "push_sound": true, "read_only": true, "android_version": true, "ios_version": true, "ios_ipa_url": true, "ios_ipa_size": true, "home_message": true, "home_message_link": true, "coffee_url": true, "github_url": true, "portfolio_url": true, "mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
+	"map_places_url": true, "push_sound": true, "stats_since": true, "read_only": true, "android_version": true, "ios_version": true, "ios_ipa_url": true, "ios_ipa_size": true, "home_message": true, "home_message_link": true, "coffee_url": true, "github_url": true, "portfolio_url": true, "mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
 
 // appIcons are the home-screen icons built into the app; "" follows the festival calendar.
 var appIcons = map[string]bool{"": true, "default": true, "new_year": true, "republic": true, "holi": true, "independence": true, "diwali": true, "christmas": true}
@@ -424,6 +438,10 @@ func (s *Server) adminPutConfig(w http.ResponseWriter, r *http.Request) error {
 			return bad("download links must start with https://")
 		case k == "map_places_url" && v != "" && !placesURL.MatchString(v):
 			return bad("the places file must be an https address ending in .pmtiles")
+		case k == "stats_since" && v != "":
+			if _, err := time.Parse(time.RFC3339, v); err != nil {
+				return bad("the start time looks like 2026-12-12T00:00:00Z")
+			}
 		case k == "read_only" && v != "" && v != "on" && v != "off":
 			return bad("read only is on or off")
 		case k == "push_sound" && v != "" && v != "within" && v != "default" && v != "none":

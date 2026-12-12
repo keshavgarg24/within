@@ -251,6 +251,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("DELETE "+v+"/admin/brand/{kind}", s.admin(s.adminDeleteBrand))
 	m.HandleFunc("GET "+v+"/admin/flags", s.admin(s.adminFlags))
 	m.HandleFunc("PUT "+v+"/admin/flags/{key}", s.admin(s.adminPutFlag))
+	m.HandleFunc("GET "+v+"/admin/flags/{key}/users", s.admin(s.adminFlagUsers))
+	m.HandleFunc("PUT "+v+"/admin/flags/{key}/users", s.admin(s.adminSetFlagUser))
 	m.HandleFunc("DELETE "+v+"/admin/flags/{key}", s.admin(s.adminDeleteFlag))
 	m.HandleFunc("GET "+v+"/admin/seasons", s.admin(s.adminSeasons))
 	m.HandleFunc("POST "+v+"/admin/seasons", s.admin(s.adminPutSeason))
@@ -260,8 +262,18 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET "+v+"/admin/admins", s.admin(s.adminAdmins))
 	m.HandleFunc("POST "+v+"/admin/admins", s.admin(s.adminAddAdmin))
 	m.HandleFunc("DELETE "+v+"/admin/admins", s.admin(s.adminRemoveAdmin))
+	m.HandleFunc("GET "+v+"/admin/2fa/status", s.adminLoose(s.mfaStatus))
+	m.HandleFunc("POST "+v+"/admin/2fa/email/send", s.adminLoose(s.mfaEmailSend))
+	m.HandleFunc("POST "+v+"/admin/2fa/email/verify", s.adminLoose(s.mfaEmailVerify))
+	m.HandleFunc("POST "+v+"/admin/2fa/key/register/begin", s.adminLoose(s.mfaKeyBegin))
+	m.HandleFunc("POST "+v+"/admin/2fa/key/register/finish", s.adminLoose(s.mfaKeyFinish))
+	m.HandleFunc("POST "+v+"/admin/2fa/key/login/begin", s.adminLoose(s.mfaKeyLoginBegin))
+	m.HandleFunc("POST "+v+"/admin/2fa/key/login/finish", s.adminLoose(s.mfaKeyLoginFinish))
+	m.HandleFunc("DELETE "+v+"/admin/2fa/key/{id}", s.adminLoose(s.mfaKeyDelete))
 	m.HandleFunc("GET "+v+"/admin/stats", s.admin(s.adminStats))
 	m.HandleFunc("GET "+v+"/admin/installs", s.admin(s.adminInstalls))
+	m.HandleFunc("GET "+v+"/admin/system", s.admin(s.adminSystem))
+	m.HandleFunc("POST "+v+"/admin/installs/reset", s.admin(s.adminResetInstalls))
 	m.HandleFunc("GET "+v+"/admin/users", s.admin(s.adminUsers))
 	m.HandleFunc("GET "+v+"/admin/users/{uid}", s.admin(s.adminUser))
 	for _, a := range []string{"suspend", "unsuspend", "delete", "restore", "revoke-sessions", "verify-email", "admin"} {
@@ -310,7 +322,12 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /altstore.json", s.altSource)
 	m.HandleFunc("GET /site/{name}", siteAsset)
 	m.HandleFunc("GET /robots.txt", robots)
-	m.HandleFunc("GET /admin", s.adminPageHandler)
+	// The console page sits at /admin, or at a secret address when ADMIN_PATH is set (then /admin is not there at all).
+	if s.AdminPath != "" && s.AdminPath != "admin" {
+		m.HandleFunc("GET /"+s.AdminPath, s.adminPageHandler)
+	} else {
+		m.HandleFunc("GET /admin", s.adminPageHandler)
+	}
 	m.HandleFunc("GET /assets/mail/{name}", mailAsset)
 	m.HandleFunc("GET /assets/brand/{kind}", s.brandImage)
 	m.HandleFunc("GET /privacy", s.legal("Privacy policy", privacyBody))

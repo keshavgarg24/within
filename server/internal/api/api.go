@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"strings"
@@ -54,6 +55,11 @@ type Server struct {
 	PublicURL string
 	// AdminEmails get admin rights once their email address is verified.
 	AdminEmails []string
+	// AdminMFA makes every admin call need the second step (emailed code or security key). AdminPath moves the console page to a
+	// secret address, and AdminNets limits it to those networks. All are off by default.
+	AdminMFA  bool
+	AdminPath string
+	AdminNets []*net.IPNet
 
 	// Inst identifies this process on the Redis bus so it ignores its own broadcasts.
 	Inst string
@@ -222,8 +228,11 @@ func (s *Server) siriAuthed(f handlerFunc) http.HandlerFunc {
 // admin requires an administrator on a full-scope session.
 func (s *Server) admin(f handlerFunc) http.HandlerFunc {
 	return s.authed(func(w http.ResponseWriter, r *http.Request) error {
-		if !isAdmin(r) {
+		if !isAdmin(r) || !s.adminNetworkOK(r) {
 			return forbidden()
+		}
+		if s.AdminMFA && !s.mfaDone(r) {
+			return &httpErr{403, "mfa_required"}
 		}
 		return f(w, r)
 	})
