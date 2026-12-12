@@ -3,8 +3,10 @@
 # Safe to re-run: secrets are created once, the stack is updated in place, the release is replaced.
 set -euo pipefail
 cd "$(dirname "$0")"
-[ -f config.env ] || { echo "Create config.env from config.env.example"; exit 1; }
-set -a; . ./config.env; set +a
+# CONFIG_FILE lets the same script deploy to another AWS account (see migrate/): CONFIG_FILE=config.new-account.env ./deploy.sh
+CONFIG="${CONFIG_FILE:-config.env}"
+[ -f "$CONFIG" ] || { echo "Create $CONFIG from config.env.example"; exit 1; }
+set -a; . "./$CONFIG"; set +a
 export AWS_PROFILE AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
 STACK=within-prod
 PFX=/within/prod
@@ -62,11 +64,15 @@ if [ "$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks
 fi
 # The custom address is attached once its certificate has been issued (it needs the DNS records first).
 DOMAIN="${DOMAIN:-within.keshavgarg.com}"
+# While moving to another account the new distribution first answers to a wildcard name (ALIAS_DOMAIN='*.example.com') and only
+# later to the real one, and ATTACH_ALIAS=no keeps it off the custom name until the cutover. Normal deploys need none of these.
+ALIAS_DOMAIN="${ALIAS_DOMAIN:-$DOMAIN}"; CERT_DOMAIN="${CERT_DOMAIN:-$ALIAS_DOMAIN}"; ATTACH_ALIAS="${ATTACH_ALIAS:-yes}"
 CERT=$(aws acm list-certificates --region us-east-1 --certificate-statuses ISSUED \
-  --query "CertificateSummaryList[?DomainName=='$DOMAIN'].CertificateArn | [0]" --output text)
+  --query "CertificateSummaryList[?DomainName=='$CERT_DOMAIN'].CertificateArn | [0]" --output text)
 if [ -z "$CERT" ] || [ "$CERT" = None ]; then
-  echo "   certificate for $DOMAIN is not issued yet: deploying without the custom address"; CERT=""
+  echo "   certificate for $CERT_DOMAIN is not issued yet: deploying without the custom address"; CERT=""
 fi
+[ "$ATTACH_ALIAS" = yes ] || { echo "   ATTACH_ALIAS=no: the custom address is left off"; CERT=""; }
 # Keep the size the server already has unless INSTANCE_TYPE asks for another (AWS free-plan accounts cannot go above small).
 if [ -z "${INSTANCE_TYPE:-}" ]; then
   INSTANCE_TYPE=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Parameters[?ParameterKey=='InstanceType'].ParameterValue | [0]" --output text 2>/dev/null || true)
@@ -77,10 +83,10 @@ aws cloudformation deploy --stack-name "$STACK" --template-file template.yaml \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides AmiId="$AMI" VpcId="$VPC" SubnetId="$SUBNET" AvailabilityZone="$AZ" CloudFrontPrefixListId="$PL" \
     OriginSecret="$ORIGIN_SECRET" ParamPrefix="$PFX" InstanceType="$INSTANCE_TYPE" \
-    DomainName="${CERT:+$DOMAIN}" CertificateArn="$CERT"
+    DomainName="${CERT:+$ALIAS_DOMAIN}" CertificateArn="$CERT"
 # Links in emails and the public share page need the address people reach the server at.
 URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
-[ -n "$CERT" ] && URL="https://$DOMAIN"
+[ -n "$CERT" ] && [ "$ALIAS_DOMAIN" = "$DOMAIN" ] && URL="https://$DOMAIN"
 [ -n "$URL" ] && put PUBLIC_URL String "$URL" overwrite
 echo "== release"
 exec ./release.sh

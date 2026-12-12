@@ -389,7 +389,7 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 
 var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true,
 	"app_icon": true, "update_message": true, "download_note": true, "android_url": true, "ios_url": true,
-	"map_places_url": true, "push_sound": true, "android_version": true, "ios_version": true, "ios_ipa_url": true, "ios_ipa_size": true, "home_message": true, "home_message_link": true, "coffee_url": true, "github_url": true, "portfolio_url": true, "mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
+	"map_places_url": true, "push_sound": true, "read_only": true, "android_version": true, "ios_version": true, "ios_ipa_url": true, "ios_ipa_size": true, "home_message": true, "home_message_link": true, "coffee_url": true, "github_url": true, "portfolio_url": true, "mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
 
 // appIcons are the home-screen icons built into the app; "" follows the festival calendar.
 var appIcons = map[string]bool{"": true, "default": true, "new_year": true, "republic": true, "holi": true, "independence": true, "diwali": true, "christmas": true}
@@ -424,6 +424,8 @@ func (s *Server) adminPutConfig(w http.ResponseWriter, r *http.Request) error {
 			return bad("download links must start with https://")
 		case k == "map_places_url" && v != "" && !placesURL.MatchString(v):
 			return bad("the places file must be an https address ending in .pmtiles")
+		case k == "read_only" && v != "" && v != "on" && v != "off":
+			return bad("read only is on or off")
 		case k == "push_sound" && v != "" && v != "within" && v != "default" && v != "none":
 			return bad("the notification sound is Within's own, the phone's default, or none")
 		case (k == "coffee_url" || k == "github_url" || k == "portfolio_url") && v != "" && !strings.HasPrefix(v, "https://"):

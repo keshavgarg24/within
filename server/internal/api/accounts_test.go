@@ -158,3 +158,50 @@ func TestPlaceIdeasRespectBubblesAndJoinDates(t *testing.T) {
 		t.Fatal("a stay from before the viewer joined was counted")
 	}
 }
+
+// The console lists every install with its phone, version and first and last use, and counts them by phone and version.
+func TestAdminInstallsList(t *testing.T) {
+	e := newEnv(t)
+	boss := e.register("instboss")
+	e.makeAdmin(boss)
+	e.register("instuser")
+	var out struct {
+		Summary struct {
+			Total      int `json:"total"`
+			ByPlatform []struct {
+				Key string `json:"key"`
+				N   int    `json:"n"`
+			} `json:"by_platform"`
+		} `json:"summary"`
+		Installs []struct {
+			Email string `json:"email"`
+		} `json:"installs"`
+	}
+	boss.mustCall("GET", "/v1/admin/installs", nil, 200, &out)
+	if out.Summary.Total < 2 || len(out.Installs) < 2 || len(out.Summary.ByPlatform) == 0 {
+		t.Fatalf("installs not listed: %+v", out)
+	}
+	plain := e.register("instplain")
+	if c := plain.call("GET", "/v1/admin/installs", nil, nil); c != 403 {
+		t.Fatalf("a non-admin saw the installs: %d", c)
+	}
+}
+
+// In read-only mode reads and sign-in carry on, writes are turned away politely, and the console can switch it off.
+func TestReadOnlyModeForMigration(t *testing.T) {
+	e := newEnv(t)
+	boss := e.register("moveboss")
+	e.makeAdmin(boss)
+	u := e.register("moveuser")
+	boss.mustCall("PUT", "/v1/admin/config", map[string]string{"read_only": "on"}, 204, nil)
+	if c := u.call("GET", "/v1/me", nil, nil); c != 200 {
+		t.Fatalf("reads must keep working: %d", c)
+	}
+	if c := u.call("PATCH", "/v1/me", map[string]string{"bio": "hello"}, nil); c != 503 {
+		t.Fatalf("a write should wait: %d", c)
+	}
+	boss.mustCall("PUT", "/v1/admin/config", map[string]string{"read_only": "off"}, 204, nil)
+	if c := u.call("PATCH", "/v1/me", map[string]string{"bio": "hello"}, nil); c != 200 && c != 204 {
+		t.Fatalf("writes should work again: %d", c)
+	}
+}

@@ -6,3 +6,5 @@ server/deploy/secrets/
 CONTEXT.md
 dist/
 server/sfu/node_modules/
+server/deploy/aws/config.*.env
+server/deploy/aws/migrate/migrate.env
