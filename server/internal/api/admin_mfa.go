@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 )
 
 // The admin console needs a second proof after the password: a one-time code emailed to the administrator, or a security key or
@@ -25,6 +26,13 @@ import (
 // (ADMIN_MFA=on, ADMIN_PATH, ADMIN_IPS), so tests and development keep working.
 
 const mfaTTL = 8 * time.Hour
+
+// tryCounter adds one to a counter and makes sure it has an expiry, in one step: a counter can never be left without one, and
+// the expiry is set once and not renewed by later tries.
+var tryCounter = redis.NewScript(`
+local n = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return n`)
 
 func mfaKey(sid uuid.UUID) string { return "adm2:" + sid.String() }
 
@@ -205,11 +213,7 @@ func (s *Server) mfaEmailVerify(w http.ResponseWriter, r *http.Request) error {
 	// does not renew itself, twenty an hour for the person (so guessing across many sessions is stopped too). If a counter cannot
 	// be kept, nothing is accepted.
 	count := func(key string, ttl time.Duration) (int64, error) {
-		n, err := s.Redis.Incr(ctx, key).Result()
-		if err == nil && n == 1 {
-			err = s.Redis.Expire(ctx, key, ttl).Err()
-		}
-		return n, err
+		return tryCounter.Run(ctx, s.Redis, []string{key}, int(ttl.Seconds())).Int64()
 	}
 	ses, err1 := count("adm2try:"+sid.String(), 10*time.Minute)
 	usr, err2 := count("adm2user:"+who.String(), time.Hour)
