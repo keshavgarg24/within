@@ -121,10 +121,46 @@ func codeHash(sid uuid.UUID, code string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// hasKeys says whether this administrator has registered a security key. Once they have, an emailed code is no longer accepted
+// as the second step: a mailbox that is broken into must not be enough to open the console.
+func (s *Server) hasKeys(ctx context.Context, user uuid.UUID) bool {
+	var n int
+	s.DB.QueryRow(ctx, `SELECT count(*) FROM admin_credentials WHERE user_id=$1`, user).Scan(&n)
+	return n > 0
+}
+
+// emailCodeAllowed applies the two rules for the emailed code: the person has no security key yet, and the address the code
+// goes to is one of the administrator addresses set in the server's own settings (so changing the email on an account cannot
+// redirect a code).
+func (s *Server) emailCodeAllowed(ctx context.Context, user uuid.UUID, email string) error {
+	if s.hasKeys(ctx, user) {
+		return &httpErr{403, "use your security key: emailed codes are switched off once a key is added"}
+	}
+	if len(s.AdminEmails) > 0 {
+		ok := false
+		for _, a := range s.AdminEmails {
+			if strings.EqualFold(strings.TrimSpace(a), email) {
+				ok = true
+			}
+		}
+		if !ok {
+			return &httpErr{403, "this address is not one of the administrator addresses in the server settings"}
+		}
+	}
+	return nil
+}
+
 func (s *Server) mfaEmailSend(w http.ResponseWriter, r *http.Request) error {
 	sid, me := sessionID(r), userID(r)
-	if !s.allow("adm2send:"+sid.String(), 5, 10*time.Minute) {
+	if !s.allow("adm2send:"+me.String(), 5, 10*time.Minute) {
 		return tooMany()
+	}
+	var email string
+	if err := s.DB.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, me).Scan(&email); err != nil {
+		return err
+	}
+	if err := s.emailCodeAllowed(r.Context(), me, email); err != nil {
+		return err
 	}
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
@@ -133,12 +169,8 @@ func (s *Server) mfaEmailSend(w http.ResponseWriter, r *http.Request) error {
 	code := fmt.Sprintf("%06d", n.Int64())
 	ctx, cancel := rctx()
 	defer cancel()
-	s.Redis.Del(ctx, "adm2try:"+sid.String())
+	// (the count of wrong tries is not reset by asking for a new code)
 	if err := s.Redis.Set(ctx, "adm2c:"+sid.String(), codeHash(sid, code), 10*time.Minute).Err(); err != nil {
-		return err
-	}
-	var email string
-	if err := s.DB.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, me).Scan(&email); err != nil {
 		return err
 	}
 	s.sendMail(r.Context(), &me, email, "admin_code", mailAccount, map[string]any{"Code": code}, 0)
@@ -153,22 +185,28 @@ func (s *Server) mfaEmailVerify(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(w, r, &in); err != nil {
 		return err
 	}
-	sid := sessionID(r)
+	sid, who := sessionID(r), userID(r)
 	ctx, cancel := rctx()
 	defer cancel()
-	tries, _ := s.Redis.Incr(ctx, "adm2try:"+sid.String()).Result()
-	s.Redis.Expire(ctx, "adm2try:"+sid.String(), 10*time.Minute)
+	if s.hasKeys(ctx, who) {
+		return &httpErr{403, "use your security key: emailed codes are switched off once a key is added"}
+	}
+	tries, err := s.Redis.Incr(ctx, "adm2try:"+who.String()).Result()
+	if err != nil {
+		return &httpErr{503, "try again in a moment"} // if the counter cannot be kept, nothing is accepted
+	}
+	s.Redis.Expire(ctx, "adm2try:"+who.String(), 15*time.Minute)
 	if tries > 5 {
 		s.Redis.Del(ctx, "adm2c:"+sid.String())
 		return tooMany()
 	}
-	want, err := s.Redis.Get(ctx, "adm2c:"+sid.String()).Result()
+	want, gerr := s.Redis.Get(ctx, "adm2c:"+sid.String()).Result()
 	code := strings.TrimSpace(in.Code)
-	if err != nil || subtle.ConstantTimeCompare([]byte(want), []byte(codeHash(sid, code))) != 1 {
+	if gerr != nil || subtle.ConstantTimeCompare([]byte(want), []byte(codeHash(sid, code))) != 1 {
 		s.audit(r, nil, "admin_mfa_failed", map[string]any{"how": "email"})
 		return &httpErr{401, "that code is not right"}
 	}
-	s.Redis.Del(ctx, "adm2c:"+sid.String(), "adm2try:"+sid.String())
+	s.Redis.Del(ctx, "adm2c:"+sid.String(), "adm2try:"+who.String())
 	s.markMFA(r, "email")
 	me := userID(r)
 	s.audit(r, &me, "admin_mfa_ok", map[string]any{"how": "email"})
@@ -241,8 +279,8 @@ func (s *Server) mfaKeyBegin(w http.ResponseWriter, r *http.Request) error {
 	if wa == nil {
 		return &httpErr{501, "security keys need the console on its https address"}
 	}
-	if s.AdminMFA && !s.mfaDone(r) {
-		return &httpErr{403, "mfa_required"}
+	if !s.mfaDone(r) {
+		return &httpErr{403, "mfa_required"} // adding or removing a key needs a proof in this session, switched on or not
 	}
 	me := userID(r)
 	u, err := s.loadWAUser(r.Context(), me)
@@ -265,8 +303,8 @@ func (s *Server) mfaKeyFinish(w http.ResponseWriter, r *http.Request) error {
 	if wa == nil {
 		return &httpErr{501, "security keys need the console on its https address"}
 	}
-	if s.AdminMFA && !s.mfaDone(r) {
-		return &httpErr{403, "mfa_required"}
+	if !s.mfaDone(r) {
+		return &httpErr{403, "mfa_required"} // adding or removing a key needs a proof in this session, switched on or not
 	}
 	me := userID(r)
 	ctx, cancel := rctx()
@@ -292,6 +330,10 @@ func (s *Server) mfaKeyFinish(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.audit(r, &me, "admin_key_added", map[string]any{"name": name})
+	var email string
+	if s.DB.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, me).Scan(&email) == nil {
+		s.sendMail(r.Context(), &me, email, "admin_key_added", mailAccount, map[string]any{"Name": name}, 0)
+	}
 	w.WriteHeader(204)
 	return nil
 }
@@ -350,8 +392,8 @@ func (s *Server) mfaKeyLoginFinish(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *Server) mfaKeyDelete(w http.ResponseWriter, r *http.Request) error {
-	if s.AdminMFA && !s.mfaDone(r) {
-		return &httpErr{403, "mfa_required"}
+	if !s.mfaDone(r) {
+		return &httpErr{403, "mfa_required"} // adding or removing a key needs a proof in this session, switched on or not
 	}
 	id, err := hex.DecodeString(r.PathValue("id"))
 	if err != nil {

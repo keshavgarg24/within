@@ -300,3 +300,32 @@ func TestAdminConsoleCanBeLimitedToNetworks(t *testing.T) {
 		t.Fatalf("an address outside the list got in: %d", c)
 	}
 }
+
+// The emailed code goes only to an administrator address set on the server, and not at all once a security key exists.
+func TestEmailedCodeIsPinnedAndSwitchedOffByKeys(t *testing.T) {
+	e := newEnv(t)
+	boss := e.register("pinboss")
+	e.makeAdmin(boss)
+	e.srv.AdminMFA = true
+	defer func() { e.srv.AdminMFA, e.srv.AdminEmails = false, nil }()
+	e.srv.AdminEmails = []string{"someone.else@example.com"}
+	if c := boss.call("POST", "/v1/admin/2fa/email/send", nil, nil); c != 403 {
+		t.Fatalf("a code was sent to an address that is not pinned: %d", c)
+	}
+	e.srv.AdminEmails = []string{"pinboss@example.com"}
+	if c := boss.call("POST", "/v1/admin/2fa/email/send", nil, nil); c != 204 {
+		t.Fatalf("the pinned address should get a code: %d", c)
+	}
+	e.db.Exec(context.Background(), `INSERT INTO admin_credentials(id,user_id,name,credential) VALUES('\x0102','`+boss.id.String()+`','k','{}')`)
+	if c := boss.call("POST", "/v1/admin/2fa/email/send", nil, nil); c != 403 {
+		t.Fatalf("emailed codes should be off once a key exists: %d", c)
+	}
+	if c := boss.call("POST", "/v1/admin/2fa/email/verify", map[string]string{"code": "123456"}, nil); c != 403 {
+		t.Fatalf("emailed codes should not be accepted once a key exists: %d", c)
+	}
+	// adding a key needs a proof in this session, even while the second step is not switched on
+	e.srv.AdminMFA = false
+	if c := boss.call("POST", "/v1/admin/2fa/key/register/begin", nil, nil); c != 403 && c != 501 {
+		t.Fatalf("a key could be added without a proof: %d", c)
+	}
+}

@@ -78,6 +78,12 @@ var specs = map[string]spec{
 		Body: []string{"Type this code in the admin console to finish signing in. It works once, for 10 minutes."},
 		Note: "Didn't ask for this? Someone knows your password. Change it now, and do not share this code with anyone.",
 	},
+	"admin_key_added": {
+		Subject: "A security key was added to your Within admin sign-in", Preheader: "If this was not you, act now.",
+		Hero: "security", Label: "Admin sign-in", Heading: "A key was added",
+		Body: []string{"A security key or device passkey named \"{{.Name}}\" was just added to your admin sign-in."},
+		Note: "Was this not you? Someone has your password and your email. Change both now and remove the key in the console under Sign-in security.",
+	},
 	"no_account": {
 		Subject: "There's no Within account for this address yet", Preheader: "Create one in the app. It takes a minute.",
 		Hero: "invite", Label: "Sign-in request", Heading: "Let's make your account",
