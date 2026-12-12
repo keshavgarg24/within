@@ -46,6 +46,9 @@ type Server struct {
 	GoogleWebClientID string
 	// GIF holds the GIPHY keys; with none set, GIF search is off.
 	GIF GIFKeys
+	// TrafficKey is the TomTom key for live traffic tiles on the Android map; empty switches the layer off.
+	// TrafficBase replaces TomTom's address in tests.
+	TrafficKey, TrafficBase string
 
 	// PublicURL is the address people reach the server at (links in emails and share pages).
 	PublicURL string

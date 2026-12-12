@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	driveSpeed      = 6.0             // m/s (22 km/h): faster counts as driving
+	driveSpeed      = 7.0             // m/s (25 km/h): faster counts as driving; running and cycling stay below
 	driveStopAfter  = 4 * time.Minute // standing still this long ends a drive
 	driveStaleAfter = 6 * time.Minute // no fixes for this long ends it too (phone off, tunnel, app killed)
 	driveMinDist    = 800.0           // shorter hops are not announced
@@ -22,8 +22,8 @@ const (
 
 	// A poor fix can sit hundreds of metres from the truth, so its speed means nothing.
 	maxSpeedAccuracy = 65.0
-	driveStartDist   = 250.0            // a trip starts only once the phone has really gone somewhere
-	driveStartTime   = 20 * time.Second // ... and not from one burst of readings
+	driveStartDist   = 400.0            // a trip starts only once the phone has really gone somewhere
+	driveStartTime   = 40 * time.Second // ... and not from one burst of readings
 	speedWindowMin   = 10 * time.Second // a speed alert needs the speed to hold for this long
 	speedWindowMax   = time.Minute
 )
@@ -134,7 +134,7 @@ func (s *Server) trackDrive(ctx context.Context, uid uuid.UUID, p pointDTO) {
 		}
 		st.MaxSpeed = max(st.MaxSpeed, speed)
 		st.LastLat, st.LastLng, st.LastTS, st.LastSpeed, st.LastMove = p.Lat, p.Lng, p.TS, speed, p.TS
-		if st.Cand >= 3 && p.TS.Sub(st.Start) >= driveStartTime && geo.Haversine(st.FirstLat, st.FirstLng, p.Lat, p.Lng) >= driveStartDist {
+		if st.Cand >= 4 && p.TS.Sub(st.Start) >= driveStartTime && geo.Haversine(st.FirstLat, st.FirstLng, p.Lat, p.Lng) >= driveStartDist {
 			st.Active = true
 			s.announceDrive(ctx, uid, "drive_start", nil, func(name string, circle string) *push.Notification {
 				return &push.Notification{Title: name, Body: "started a car trip", Thread: "drive:" + uid.String(), Collapse: "drive:" + uid.String(),

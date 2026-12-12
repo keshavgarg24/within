@@ -34,6 +34,8 @@ func (s *Server) jobs() []job {
 		{"festival_mail", time.Hour, s.festivalMail},
 		{"admin_sync", 2 * time.Minute, s.syncAdmins},
 		{"unread_nudge", 15 * time.Minute, s.unreadNudge},
+		{"smart_push", 30 * time.Minute, s.smartPush},
+		{"place_ideas", 3 * time.Hour, s.placeIdeasJob},
 		{"season_greetings", 30 * time.Minute, s.seasonGreetings},
 		{"campaigns", 15 * time.Second, s.SendDueCampaigns},
 		{"automations", 20 * time.Minute, s.RunAutomations},

@@ -148,3 +148,81 @@ func (s *Server) openmojiExtras(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, out)
 	return nil
 }
+
+// Microsoft's Fluent Emoji, the animated 3D set (MIT): another thousand-odd animated stickers beyond Noto's. The list is
+// read from the published repository once a week; each picture is served by the CDN and kept on the phone.
+var fluentIndex = "https://data.jsdelivr.com/v1/packages/gh/microsoft/fluentui-emoji-animated@main?structure=flat"
+
+var fluentNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 \-]{1,38}$`)
+
+func fetchFluent(ctx context.Context) ([]animatedGroup, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fluentIndex, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, &httpErr{503, "the sticker list is not available"}
+	}
+	var body struct {
+		Files []struct {
+			Name string `json:"name"`
+		} `json:"files"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&body); err != nil {
+		return nil, err
+	}
+	buckets := [][]animatedItem{nil, nil, nil, nil}
+	for _, f := range body.Files {
+		// only the default skin tone: /assets/<Name>/animated/<name>_animated.png
+		parts := strings.Split(strings.TrimPrefix(f.Name, "/"), "/")
+		if len(parts) != 4 || parts[0] != "assets" || parts[2] != "animated" || !fluentNameRe.MatchString(parts[1]) {
+			continue
+		}
+		if parts[3] != strings.ToLower(strings.ReplaceAll(parts[1], " ", "_"))+"_animated.png" {
+			continue
+		}
+		b := 3
+		switch c := strings.ToUpper(parts[1][:1]); {
+		case c < "G":
+			b = 0
+		case c < "N":
+			b = 1
+		case c < "T":
+			b = 2
+		}
+		buckets[b] = append(buckets[b], animatedItem{ID: parts[1], Tags: strings.ToLower(parts[1])})
+	}
+	var out []animatedGroup
+	for i, name := range []string{"A to F", "G to M", "N to S", "T to Z"} {
+		if len(buckets[i]) > 0 {
+			out = append(out, animatedGroup{Name: name, Items: buckets[i]})
+		}
+	}
+	return out, nil
+}
+
+func (s *Server) fluentStickers(w http.ResponseWriter, r *http.Request) error {
+	var out []animatedGroup
+	if !s.cacheGet("fluent", &out) {
+		fresh, err := fetchFluent(r.Context())
+		if err != nil || len(fresh) == 0 {
+			if !s.cacheGet("fluent:old", &out) {
+				return &httpErr{503, "the sticker list is not available just now"}
+			}
+		} else {
+			out = fresh
+			s.cacheSet("fluent", out, 7*24*time.Hour)
+			s.cacheSet("fluent:old", out, 90*24*time.Hour)
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	writeJSON(w, 200, out)
+	return nil
+}

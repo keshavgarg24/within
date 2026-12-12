@@ -13,6 +13,7 @@ type Config struct {
 	GoogleWebID                      string // the Google "Web application" client ID, given to the Android app
 	SFUURL, SFUSecret                string // the mediasoup process; empty SFU_URL switches calling off
 	GIFKey, GIFKeyIOS, GIFKeyAndroid string // GIPHY keys (spare, iPhone app, Android app); none set switches GIF search off
+	TomTomKey                        string // TOMTOM_API_KEY: live traffic on the Android map (free account, no card); none set switches it off
 	Addr                             string
 	DSN                              string
 	JWTSecret                        []byte
@@ -53,6 +54,7 @@ func Load() (Config, error) {
 		SFUURL:         os.Getenv("SFU_URL"),
 		SFUSecret:      os.Getenv("SFU_SECRET"),
 		GIFKey:         os.Getenv("GIPHY_API_KEY"),
+		TomTomKey:      os.Getenv("TOMTOM_API_KEY"),
 		GoogleWebID:    env("GOOGLE_WEB_CLIENT_ID", "250413373127-qm5t92fdi6f4053deb7h6ujcab93990k.apps.googleusercontent.com"), // public, not a secret
 		GIFKeyIOS:      os.Getenv("GIPHY_API_KEY_IOS"),
 		GIFKeyAndroid:  os.Getenv("GIPHY_API_KEY_ANDROID"),

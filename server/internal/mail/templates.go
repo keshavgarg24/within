@@ -42,7 +42,7 @@ const (
 // everything friendly) or info (announcements and notices about the service or the account's standing).
 func Stream(name string) string {
 	switch name {
-	case "welcome", "circle_invite", "weekly_digest", "reengage", "miss_you", "no_space", "tips", "add_places", "festival":
+	case "welcome", "circle_invite", "app_invite", "weekly_digest", "reengage", "miss_you", "no_space", "tips", "add_places", "festival":
 		return "hello"
 	case "broadcast", "support_reply", "support_resolved", "support_received", "limit_decided", "limit_request_admin", "account_suspended", "deletion_scheduled", "deletion_reminder", "deletion_cancelled", "deletion_complete":
 		return "info"
@@ -182,6 +182,13 @@ var specs = map[string]spec{
 		Body:   []string{"Join the space \"{{.Circle}}\" on Within. Get the app, choose Create or join a space, and type this code."},
 		Button: &button{"Get Within", "{{.AppURL}}"},
 		Note:   "You received this because {{.From}} entered your email address. Joining is your choice, and you control what you share.",
+	},
+	"app_invite": {
+		Subject: "{{.From}} invited you to Within", Preheader: "A private place for the people you love.",
+		Hero: "invite", Label: "Invitation", Heading: "{{.From}} wants you on Within",
+		Body:   []string{"Within lets family and close friends see where each other are, chat and stay in touch, only with each person's say-so.", "Get the app, create your account, and {{.From}} can add you to their space."},
+		Button: &button{"Get Within", "{{.AppURL}}"},
+		Note:   "You received this because {{.From}} entered your email address. If you do not want it, ignore this message and nothing happens.",
 	},
 	"weekly_digest": {
 		Subject: "Your week with {{.Circle}}", Preheader: "{{.Summary}}",
@@ -448,7 +455,7 @@ func Render(name string, data map[string]any) (Rendered, error) {
 		w(`<br>You can change these emails in Settings, Notifications.`)
 	}
 	reason := "You are receiving this because you have a Within account."
-	if name == "signup_code" || name == "circle_invite" {
+	if name == "signup_code" || name == "circle_invite" || name == "app_invite" {
 		reason = "You are receiving this because your address was entered in Within."
 	}
 	w(`<br>%s</div></td></tr></table></td></tr></table></body></html>`, reason)

@@ -140,6 +140,31 @@ h4{font-size:15px;margin-bottom:7px}
  .everything ul,.honest .two{grid-template-columns:1fr}.honest{padding:28px 22px;margin-top:84px}.download .buddy{display:none}
 }
 @media(prefers-reduced-motion:reduce){.m2{animation:none}html{scroll-behavior:auto}}
+
+.dl-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.dl-head .lead{color:#e9cdd7;margin-top:10px;font-size:18px}
+.dl-head .buddy{width:132px;margin-bottom:-76px;position:relative;z-index:2;filter:drop-shadow(0 10px 16px #0006)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:40px}
+.card{border-radius:22px;padding:28px;background:linear-gradient(160deg,#ffffff14,#ffffff06);box-shadow:inset 0 0 0 1px #ffffff22}
+.card.android{background:linear-gradient(160deg,#c24c72,#8e2f4d);box-shadow:inset 0 1px 0 #ffffff55,0 22px 40px -18px #000a}
+.card .badge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:#ffffff22;border-radius:999px;padding:6px 12px 6px 10px}
+.card h3{font-size:24px;font-weight:600;margin:16px 0 8px}
+.card p{margin:0 0 18px;max-width:none;color:#f6e6ec;font-size:16px}
+.card p.small{font-size:13.5px;color:#ffe3ec;margin:14px 0 0;opacity:.85}
+.btn.big{padding:15px 28px;font-size:17px;border-radius:16px}
+.pill{display:inline-block;padding:8px 16px;border-radius:999px;background:#ffffff1f;font-weight:600;font-size:14px}
+.note{margin-top:28px}
+.sub{font-size:22px;font-weight:500;margin:56px 0 4px}
+.how{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:22px}
+.how li{display:flex;flex-direction:column;gap:8px;padding:20px;border-radius:18px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff1c}
+.how b{font-size:18px;font-weight:600}.how span{font-size:15px;color:#ecd3dc;line-height:1.5}.how i{font-style:normal;color:#fff;font-weight:600}
+.trust{display:flex;gap:18px;align-items:flex-start;margin-top:34px;padding:22px;border-radius:18px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff1c}
+.trust p{margin:6px 0 10px;font-size:15px}.trust code{display:block;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;color:#ffd9e5;background:#0003;padding:10px 12px;border-radius:10px}
+code.inline{font:12.5px ui-monospace,Menlo,Consolas,monospace;background:#0003;padding:2px 6px;border-radius:6px;word-break:break-all}
+footer .fine{margin-top:12px;font-size:13px;display:block}
+footer span a{color:var(--rose)}
+@media(max-width:860px){.cards{grid-template-columns:1fr}.how{grid-template-columns:1fr 1fr}.dl-head .buddy{display:none}}
+@media(max-width:520px){.how{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -302,24 +327,57 @@ h4{font-size:15px;margin-bottom:7px}
 
 <section class="download" id="download">
   <div class="wrap">
-    <img class="buddy" src="/site/buddy-peek.svg" alt="" loading="lazy">
-    <h2>Download the app</h2>
-    {{if or .Android .IOS}}<div class="actions">{{if .Android}}<a class="btn solid" href="{{.Android}}" rel="noopener">Get it for Android</a>{{end}}{{if .IOS}}<a class="btn ghost" href="{{.IOS}}" rel="noopener">Get it for iPhone</a>{{end}}</div>{{end}}
-    {{if .Note}}<p>{{.Note}}</p>{{else}}
-    <p>Within is not in the app stores yet. It is shared directly with invited families and friends, on iPhone and Android.</p>
-    <ol class="steps">
-      <li>Ask the person who invited you to send you the app.</li>
-      <li>Install it and sign up with your email or Google account.</li>
-      <li>Enter their invite code to join your space.</li>
+    <div class="dl-head">
+      <div>
+        <h2>Get Within</h2>
+        <p class="lead">Free, with no ads. Install it in about a minute.</p>
+      </div>
+      <img class="buddy" src="/site/buddy-peek.svg" alt="" loading="lazy">
+    </div>
+
+    <div class="cards">
+      <article class="card android">
+        <div class="badge"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h14v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M9 4.5 10.2 6.5M15 4.5 13.8 6.5"/><circle cx="9.5" cy="12.5" r=".6" fill="currentColor"/><circle cx="14.5" cy="12.5" r=".6" fill="currentColor"/></svg>Android</div>
+        <h3>Download for Android</h3>
+        <p>Version {{.Version}} · signed APK · works on Android 8 and newer.</p>
+        <a class="btn solid big" href="{{.Android}}" rel="noopener">Download the app</a>
+        <p class="small">Hosted on GitHub Releases, so you can always see what you are installing.</p>
+      </article>
+      <article class="card iphone">
+        <div class="badge"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>iPhone</div>
+        <h3>iPhone is on its way</h3>
+        <p>Apple only lets apps be shared through the App Store, which needs a paid developer licence. That is in process, and the iPhone app will be here as soon as it is approved.</p>
+        {{if .IOS}}<a class="btn ghost big" href="{{.IOS}}" rel="noopener">Open the iPhone link</a>{{else}}<span class="pill">In progress</span>{{end}}
+        <p class="small">Already use AltStore or SideStore? Add this source to try it early: <code class="inline">{{.Base}}/altstore.json</code>. Installed that way, push notifications are not available.</p>
+      </article>
+    </div>
+
+    {{if .Note}}<p class="note">{{.Note}}</p>{{else}}
+    <h3 class="sub">Install on Android</h3>
+    <ol class="how">
+      <li><svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#f08cab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 7v24m0 0-9-9m9 9 9-9"/><path d="M9 33v6a2 2 0 0 0 2 2h26a2 2 0 0 0 2-2v-6"/></svg><b>Download</b><span>Tap <i>Download the app</i>. If your browser warns that this kind of file can harm your phone, choose <i>Download anyway</i>: that is how every app outside the Play Store is shared.</span></li>
+      <li><svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#f08cab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="12" y="6" width="24" height="36" rx="5"/><path d="M20 12h8"/><path d="m19 26 4 4 7-8"/></svg><b>Allow the install</b><span>Open the file. When Android asks, allow your browser (or Files) to <i>install unknown apps</i>, then tap <i>Install</i>.</span></li>
+      <li><svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#f08cab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="20" r="9"/><path d="M24 29v13M18 38h12"/><path d="M20 20l3 3 6-6"/></svg><b>Open and sign up</b><span>Open Within, create your account, and allow location "Always" so it works with the app closed.</span></li>
+      <li><svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#f08cab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="17" cy="19" r="6"/><circle cx="32" cy="22" r="5"/><path d="M6 38c0-6 5-10 11-10s11 4 11 10M28 38c0-4 3-7 7-7s7 3 7 7"/></svg><b>Join your people</b><span>Type the invite code you were sent, or tap their invite link. Everyone sees the others only with their say-so.</span></li>
     </ol>{{end}}
+
+    <div class="trust">
+      <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="#f08cab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 5 39 11v12c0 10-6 17-15 20C15 40 9 33 9 23V11z"/><path d="m17 24 5 5 9-10"/></svg>
+      <div>
+        <b>Signed, so you can check it</b>
+        <p>The app is signed with Within's own key. To confirm that the file is genuine, its certificate fingerprint (SHA-256) must be:</p>
+        <code>{{.Fingerprint}}</code>
+      </div>
+    </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
     <a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/support">Help and support</a>
-    <span>App screens are shown with sample data.</span>
+    <span>Made by <a href="{{.Portfolio}}" rel="noopener">Keshav Garg</a> · <a href="{{.GitHub}}" rel="noopener">GitHub</a> · <a href="{{.Coffee}}" rel="noopener">Buy me a coffee</a></span>
   </div>
+  <div class="wrap fine">App screens are shown with sample data. Within is free and ad-free; if it helps you and you would like to cover a little of the server costs, a coffee is always welcome, never expected.</div>
 </footer>
 </body>
 </html>

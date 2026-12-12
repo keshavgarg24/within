@@ -99,7 +99,7 @@ func (a *APNs) Send(ctx context.Context, deviceToken string, n Notification) err
 		}
 		if n.Sound != "none" {
 			if n.Sound == "" {
-				aps["sound"] = "default"
+				aps["sound"] = "within.wav"
 			} else {
 				aps["sound"] = n.Sound
 			}

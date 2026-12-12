@@ -21,7 +21,7 @@ var typeCategory = map[string]string{
 	"phone_off": "safety", "location_off": "safety", "location_on": "safety",
 	"low_battery": "battery",
 	"arrive":      "places", "leave": "places", "place_added": "places", "meetup": "places", "meetup_arrive": "places",
-	"drive_start": "driving", "drive_end": "driving", "speeding": "driving", "drive_report": "driving",
+	"place_idea": "places", "drive_start": "driving", "drive_end": "driving", "speeding": "driving", "drive_report": "driving",
 	"msg": "messages", "reaction": "messages", "room_added": "messages",
 	"friend_request": "social", "friend_accepted": "social", "post_like": "social", "post_comment": "social", "story_react": "social",
 	"join": "circle", "member_left": "circle", "join_request": "circle", "join_approved": "circle", "role": "circle",
@@ -136,6 +136,12 @@ func inQuietHours(tz string, qs, qe *int16, now time.Time) bool {
 func (s *Server) processPush(ctx context.Context, j pushJob) {
 	n := j.n
 	cat := categoryOf(n)
+	// the console can choose the notification sound for everyone: Within's own, the phone's default, or none
+	if n.Sound == "" {
+		if v := s.appConfig(ctx)["push_sound"]; v == "default" || v == "none" {
+			n.Sound = v
+		}
+	}
 	n.Channel = androidChannel(cat)
 	if n.Category == "" {
 		n.Category = iosAction[n.Data["type"]]

@@ -17,6 +17,17 @@ var siteFiles embed.FS
 
 var homeTemplate = template.Must(template.ParseFS(siteFiles, "web/site/home.html"))
 
+// The latest Android build, published as a GitHub release. The signing certificate (androidCertSHA256, in links.go) is the
+// same for every build, so a downloaded file can be checked against it.
+const defaultAPK = "https://github.com/keshavgarg24/within/releases/latest/download/within-android.apk"
+
+func firstOf(v, fallback string) string {
+	if strings.TrimSpace(v) != "" {
+		return v
+	}
+	return fallback
+}
+
 func publicHeaders(h http.Header, cache string) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", cache)
@@ -29,7 +40,13 @@ func publicHeaders(h http.Header, cache string) {
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	cfg := s.appConfig(r.Context())
 	publicHeaders(w.Header(), "public, max-age=300")
-	if err := homeTemplate.Execute(w, map[string]string{"Base": s.PublicURL, "Note": cfg["download_note"], "Android": cfg["android_url"], "IOS": cfg["ios_url"]}); err != nil {
+	if err := homeTemplate.Execute(w, map[string]string{
+		"Base": s.PublicURL, "Note": cfg["download_note"], "IOS": cfg["ios_url"], "Version": firstOf(cfg["android_version"], "1.0.0"),
+		"Android":     firstOf(cfg["android_url"], defaultAPK),
+		"Fingerprint": androidCertSHA256,
+		"Portfolio":   firstOf(cfg["portfolio_url"], "https://keshavgarg.com/"), "GitHub": firstOf(cfg["github_url"], "https://github.com/keshavgarg24"),
+		"Coffee": firstOf(cfg["coffee_url"], "https://buymeacoffee.com/keshavgarg24"),
+	}); err != nil {
 		return
 	}
 }

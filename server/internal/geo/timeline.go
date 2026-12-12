@@ -48,7 +48,12 @@ const (
 	minMoveDist    = 250.0
 	maxMoveGap     = 30 * time.Minute // a silence longer than this splits two movements
 	driveMaxSpeed  = 7.0
-	driveAvgSpeed  = 4.0
+	driveAvgSpeed  = 5.5 // m/s over the whole movement (about 20 km/h): a brisk walk or a bicycle is well below it
+	driveFast      = 7.0 // a sample at this speed (25 km/h) counts as "fast"
+	driveFastCount = 5   // one noisy fast sample never makes a drive: it takes several
+	driveMinDist   = 400.0
+	walkMinDist    = 2000.0 // walks are only worth showing when they are long
+	walkMinTime    = 20 * time.Minute
 	brakeDecel     = 3.5
 	accelRate      = 3.0
 	maxPath        = 250
@@ -179,7 +184,17 @@ func movement(p []Sample, limit float64) (Segment, bool) {
 		return s, false
 	}
 	secs := s.End.Sub(s.Start).Seconds()
-	if s.MaxSpeed >= driveMaxSpeed || (secs > 0 && s.DistanceM/secs >= driveAvgSpeed) {
+	fast := 0
+	for _, x := range p {
+		if x.Speed >= driveFast {
+			fast++
+		}
+	}
+	isDrive := s.DistanceM >= driveMinDist && (fast >= driveFastCount || (secs > 0 && s.DistanceM/secs >= driveAvgSpeed))
+	if !isDrive && (s.DistanceM < walkMinDist || s.End.Sub(s.Start) < walkMinTime) {
+		return s, false // a short walk, run or ride is not a trip
+	}
+	if isDrive {
 		s.Type = "drive"
 		s.Events = driveEvents(p, limit)
 	}

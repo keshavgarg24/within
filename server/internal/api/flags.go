@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -139,7 +140,37 @@ func (s *Server) activeSeason(ctx context.Context, now time.Time) *seasonDTO {
 }
 
 // appConfig returns the remote settings (maintenance notice, minimum versions).
+var cfgCache struct {
+	sync.Mutex
+	at  time.Time
+	val map[string]string
+}
+
+// appConfig returns the console settings. They change rarely and are read on every app start and many pushes, so the answer
+// is kept for ten seconds (a change in the console is live within that).
 func (s *Server) appConfig(ctx context.Context) map[string]string {
+	cfgCache.Lock()
+	if cfgCache.val != nil && time.Since(cfgCache.at) < 10*time.Second {
+		out := make(map[string]string, len(cfgCache.val))
+		for k, v := range cfgCache.val {
+			out[k] = v
+		}
+		cfgCache.Unlock()
+		return out
+	}
+	cfgCache.Unlock()
+	out := s.loadConfig(ctx)
+	cfgCache.Lock()
+	cfgCache.val, cfgCache.at = out, time.Now()
+	cfgCache.Unlock()
+	cp := make(map[string]string, len(out))
+	for k, v := range out {
+		cp[k] = v
+	}
+	return cp
+}
+
+func (s *Server) loadConfig(ctx context.Context) map[string]string {
 	out := map[string]string{}
 	rows, err := s.DB.Query(ctx, `SELECT key,value FROM app_config`)
 	if err != nil {
@@ -358,10 +389,13 @@ func (s *Server) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error
 
 var configKeys = map[string]bool{"maintenance_message": true, "announcement": true, "min_version_ios": true, "min_version_android": true, "support_email": true, "splash_colors": true, "splash_tagline": true,
 	"app_icon": true, "update_message": true, "download_note": true, "android_url": true, "ios_url": true,
-	"mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
+	"map_places_url": true, "push_sound": true, "android_version": true, "ios_version": true, "ios_ipa_url": true, "ios_ipa_size": true, "home_message": true, "home_message_link": true, "coffee_url": true, "github_url": true, "portfolio_url": true, "mail_name_noreply": true, "mail_name_hello": true, "mail_name_info": true, "mail_off": true}
 
 // appIcons are the home-screen icons built into the app; "" follows the festival calendar.
 var appIcons = map[string]bool{"": true, "default": true, "new_year": true, "republic": true, "holi": true, "independence": true, "diwali": true, "christmas": true}
+
+// placesURL is the address of a PMTiles file of businesses for the Android map (the app reads it directly).
+var placesURL = regexp.MustCompile(`^(pmtiles://)?https://[^\s]+\.pmtiles$`)
 
 var versionNumber = regexp.MustCompile(`^(\d{1,3}(\.\d{1,3}){0,2})?$`)
 
@@ -388,6 +422,14 @@ func (s *Server) adminPutConfig(w http.ResponseWriter, r *http.Request) error {
 			return bad("a version looks like 0.5 or 1.2.0")
 		case (k == "android_url" || k == "ios_url") && v != "" && !strings.HasPrefix(v, "https://"):
 			return bad("download links must start with https://")
+		case k == "map_places_url" && v != "" && !placesURL.MatchString(v):
+			return bad("the places file must be an https address ending in .pmtiles")
+		case k == "push_sound" && v != "" && v != "within" && v != "default" && v != "none":
+			return bad("the notification sound is Within's own, the phone's default, or none")
+		case (k == "coffee_url" || k == "github_url" || k == "portfolio_url") && v != "" && !strings.HasPrefix(v, "https://"):
+			return bad("links must start with https://")
+		case k == "home_message_link" && v != "" && !strings.HasPrefix(v, "https://") && !strings.HasPrefix(v, "/"):
+			return bad("the link is a web address (https://) or a screen such as /visited")
 		case k == "support_email" && v != "":
 			if _, ok := normEmail(v); !ok {
 				return bad("enter a valid support email")
@@ -397,6 +439,7 @@ func (s *Server) adminPutConfig(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	invalidateConfig()
 	s.adminAudit(r, "config_set", nil, map[string]any{"keys": len(in)})
 	w.WriteHeader(204)
 	return nil
@@ -469,4 +512,21 @@ func (s *Server) adminRemoveAdmin(w http.ResponseWriter, r *http.Request) error 
 	s.adminAudit(r, "admin_removed", nil, map[string]any{"email": email})
 	w.WriteHeader(204)
 	return nil
+}
+
+// globalFlag reads a feature flag as an on/off switch for the whole service (used by background jobs). A flag that does not
+// exist counts as on, like in the app.
+func (s *Server) globalFlag(ctx context.Context, key string) bool {
+	var on bool
+	if err := s.DB.QueryRow(ctx, `SELECT enabled FROM feature_flags WHERE key=$1`, key).Scan(&on); err != nil {
+		return true
+	}
+	return on
+}
+
+// invalidateConfig makes the next read go to the database, after a console change.
+func invalidateConfig() {
+	cfgCache.Lock()
+	cfgCache.val = nil
+	cfgCache.Unlock()
 }

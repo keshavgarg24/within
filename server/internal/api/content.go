@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -139,7 +140,13 @@ func (s *Server) createPost(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) feed(w http.ResponseWriter, r *http.Request) error {
-	rows, err := s.DB.Query(r.Context(), postSelect+` WHERE p.id<$2 AND `+postVisibleSQL("$1::uuid", "p")+` ORDER BY p.id DESC LIMIT $3`,
+	// "friends" is the following feed: only people you are friends with, and your own posts
+	only := ""
+	if r.URL.Query().Get("scope") == "friends" {
+		only = ` AND (p.author_id=$1::uuid OR p.author_id IN (SELECT CASE WHEN f.user_a=$1::uuid THEN f.user_b ELSE f.user_a END
+			FROM friendships f WHERE f.status='accepted' AND (f.user_a=$1::uuid OR f.user_b=$1::uuid)))`
+	}
+	rows, err := s.DB.Query(r.Context(), postSelect+` WHERE p.id<$2 AND `+postVisibleSQL("$1::uuid", "p")+only+` ORDER BY p.id DESC LIMIT $3`,
 		userID(r), beforeParam(r), limitParam(r, 20, 50))
 	if err != nil {
 		return err
@@ -192,6 +199,61 @@ func (s *Server) deletePost(w http.ResponseWriter, r *http.Request) error {
 		return forbidden()
 	}
 	if _, err := s.DB.Exec(r.Context(), `DELETE FROM posts WHERE id=$1`, id); err != nil {
+		return err
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+// postLikes lists who liked a post, newest first, for anyone who can see the post.
+func (s *Server) postLikes(w http.ResponseWriter, r *http.Request) error {
+	id, _, err := s.visiblePost(r)
+	if err != nil {
+		return err
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT u.id,u.username,u.display_name,u.avatar_key FROM post_likes l JOIN users u ON u.id=l.user_id
+		WHERE l.post_id=$1 AND `+notBlocked("u.id", "$2")+` ORDER BY l.created_at DESC LIMIT 200`, id, userID(r))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []personDTO{}
+	for rows.Next() {
+		var p personDTO
+		if err := rows.Scan(&p.ID, &p.Username, &p.DisplayName, &p.AvatarKey); err != nil {
+			return err
+		}
+		out = append(out, p)
+	}
+	writeJSON(w, 200, out)
+	return rows.Err()
+}
+
+// editPost changes the words of a post. Only the author can; the pictures stay as they were.
+func (s *Server) editPost(w http.ResponseWriter, r *http.Request) error {
+	id, author, err := s.visiblePost(r)
+	if err != nil {
+		return err
+	}
+	if author != userID(r) {
+		return forbidden()
+	}
+	var in struct {
+		Caption string `json:"caption"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	in.Caption = strings.TrimSpace(in.Caption)
+	if len(in.Caption) > 2000 {
+		return bad("the caption is too long")
+	}
+	var photos int
+	s.DB.QueryRow(r.Context(), `SELECT coalesce(array_length(media_keys,1),0) FROM posts WHERE id=$1`, id).Scan(&photos)
+	if in.Caption == "" && photos == 0 {
+		return bad("a post needs words or a picture")
+	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE posts SET caption=$2 WHERE id=$1`, id, in.Caption); err != nil {
 		return err
 	}
 	w.WriteHeader(204)

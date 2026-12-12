@@ -379,6 +379,34 @@ func (s *Server) inviteByEmail(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// inviteApp emails someone an invitation to install Within, from a person whose own address is confirmed.
+func (s *Server) inviteApp(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Email string `json:"email"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	to, ok := normEmail(in.Email)
+	if !ok {
+		return bad("invalid email")
+	}
+	me := userID(r)
+	var verified bool
+	var name string
+	s.DB.QueryRow(r.Context(), `SELECT email_verified, display_name FROM users WHERE id=$1`, me).Scan(&verified, &name)
+	if !verified {
+		return &httpErr{403, "verify your email address before inviting people by email"}
+	}
+	if !s.allow("invapp:"+me.String(), 10, 24*time.Hour) || !s.allow("invappto:"+to, 2, 24*time.Hour) {
+		return tooMany()
+	}
+	s.sendMail(r.Context(), nil, to, "app_invite", mailAccount, map[string]any{"From": name}, 0)
+	s.audit(r, &me, "app_invite_email", nil)
+	w.WriteHeader(204)
+	return nil
+}
+
 // ---- checks other handlers use ----
 
 // mayEditPlaces reports whether the caller may add or change places in a circle under its rules.

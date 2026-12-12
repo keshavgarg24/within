@@ -92,6 +92,8 @@ func run() error {
 	srv.PublicURL, srv.AdminEmails = cfg.PublicURL, cfg.AdminEmails
 	srv.GoogleWebClientID = cfg.GoogleWebID
 	srv.GIF = api.GIFKeys{IOS: cfg.GIFKeyIOS, Android: cfg.GIFKeyAndroid, Spare: cfg.GIFKey}
+	srv.TrafficKey = cfg.TomTomKey
+	api.WarmKitchen() // read the Emoji Kitchen list in the background
 	if cfg.SFUURL != "" && len(cfg.SFUSecret) >= 24 {
 		srv.Calls = api.NewSFU(cfg.SFUURL, cfg.SFUSecret)
 		slog.Info("calling enabled")

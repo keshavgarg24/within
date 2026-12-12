@@ -60,7 +60,10 @@ func (f *FCM) Send(ctx context.Context, token string, n Notification) error {
 			"visibility": "private", "default_vibrate_timings": true,
 		}
 		if n.Sound != "none" {
-			note["sound"] = "default"
+			note["sound"] = "within"
+			if n.Sound == "default" {
+				note["sound"] = "default"
+			}
 		}
 		if n.Thread != "" {
 			note["tag"] = n.Thread

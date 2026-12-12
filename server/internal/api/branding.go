@@ -35,6 +35,7 @@ func (s *Server) adminPutBrand(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// the version must keep rising even after a reset, so phones never show a cached older picture
+	defer invalidateConfig()
 	s.DB.Exec(r.Context(), `UPDATE brand_assets SET version=GREATEST(version, extract(epoch FROM now())::int) WHERE kind=$1`, kind)
 	s.adminAudit(r, "brand_set", nil, map[string]any{"kind": kind, "bytes": len(data)})
 	w.WriteHeader(204)
@@ -46,6 +47,7 @@ func (s *Server) adminDeleteBrand(w http.ResponseWriter, r *http.Request) error 
 	if !ok {
 		return notFound()
 	}
+	defer invalidateConfig()
 	if _, err := s.DB.Exec(r.Context(), `DELETE FROM brand_assets WHERE kind=$1`, kind); err != nil {
 		return err
 	}

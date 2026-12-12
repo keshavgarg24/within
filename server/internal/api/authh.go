@@ -217,6 +217,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		auth.CheckPassword(in.Password, dummyHash)
 		return &httpErr{401, "invalid email or password"}
 	}
+	if hash == "!" {
+		// created with Google and never given a password: say so instead of a misleading "wrong password"
+		auth.CheckPassword(in.Password, dummyHash)
+		return &httpErr{401, "use_google"}
+	}
 	if !auth.CheckPassword(in.Password, hash) {
 		s.audit(r, &u.ID, "login_failed", nil)
 		return &httpErr{401, "invalid email or password"}
