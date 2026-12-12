@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -12,7 +11,6 @@ import { type, useTheme } from '@/theme';
 /** Right after signing up with Google: the name their people will see, prefilled from Google and theirs to change. */
 export default function YourName() {
   const t = useTheme();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const me = useAuth((s) => s.me);
   const refreshMe = useAuth((s) => s.refreshMe);
@@ -26,8 +24,7 @@ export default function YourName() {
     try {
       await api.patch('/v1/me', { display_name: name.trim() });
       await refreshMe();
-      useAuth.setState({ needsName: false });
-      router.replace('/onboarding' as never);
+      useAuth.setState({ needsName: false }); // the welcome screens follow by themselves
     } catch (e) {
       setErr(e instanceof Error ? friendly(e.message) : 'Could not save your name');
     } finally {

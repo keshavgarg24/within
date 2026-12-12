@@ -47,7 +47,7 @@ export default function SignIn() {
     });
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to see your people." back>
+    <AuthShell title="Welcome back" subtitle="Sign in to see your people." back scene={{ prop: 'home', mood: 'smile' }}>
       <TextField label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" returnKeyType="next" />
       <TextField label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
       <Pressable onPress={() => router.push({ pathname: '/forgot', params: { email } })} style={{ alignSelf: 'flex-end' }} hitSlop={8}>

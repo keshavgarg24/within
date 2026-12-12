@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFlags } from '@/store/flags';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { api } from '@/lib/api';
 import { makeSticker, useLocalMedia } from '@/lib/chat/media';
@@ -20,6 +21,9 @@ import { StickerArt } from './StickerArt';
 
 const EMOJI_PACK = 'emoji';
 const EXTRAS_PACK = 'extras';
+const FLUENT_PACK = 'fla';
+const KIT = 'kit';
+const fromCp = (cp: string) => String.fromCodePoint(...cp.split('-').map((h) => parseInt(h, 16)));
 
 function SavedImage({ mediaKey, size }: { mediaKey: string; size: number }) {
   const uri = useLocalMedia(mediaKey, undefined, '.webp');
@@ -32,7 +36,7 @@ type Animated = { name: string; items: { id: string; tags: string }[] };
 // one tap for what people look for most
 const MOODS = ['Love', 'Haha', 'Good morning', 'Good night', 'Happy birthday', 'Miss you', 'Yes', 'No', 'Thank you', 'Sorry', 'Party', 'Hug', 'Angry', 'Sad', 'Wow', 'Bye'];
 
-export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { height: number; onEmoji(e: string): void; onSend?(d: Draft): void; onBackspace?(): void; emojiOnly?: boolean }) {
+function PickerImpl({ height, onEmoji, onSend, onBackspace, emojiOnly, onSearching }: { height: number; onEmoji(e: string): void; onSend?(d: Draft): void; onBackspace?(): void; emojiOnly?: boolean; onSearching?(on: boolean): void }) {
   const t = useTheme();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<'emoji' | 'stickers' | 'gif'>('emoji');
@@ -46,6 +50,11 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
   const [animated, setAnimated] = useState<Animated[]>([]);
   const [extras, setExtras] = useState<Animated[]>([]);
   const [extraGroup, setExtraGroup] = useState(0);
+  const [fluent, setFluent] = useState<Animated[]>([]);
+  const [fluentGroup, setFluentGroup] = useState(0);
+  const [starters, setStarters] = useState<string[]>([]);
+  const [mashFor, setMashFor] = useState<string | null>(null);
+  const [mashups, setMashups] = useState<{ id: string; with: string }[]>([]);
   // GIFs and GIPHY stickers share the search box and the list
   const remote = tab === 'gif' ? 'gifs' : tab === 'stickers' && pack === GIPHY_PACK ? 'stickers' : null;
 
@@ -75,9 +84,21 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
     return () => clearTimeout(timer);
   }, [remote, q]);
   useEffect(() => {
-    if (tab !== 'stickers' || (pack !== ANIMATED_PACK && pack !== EXTRAS_PACK)) return;
-    const path = pack === ANIMATED_PACK ? 'animated' : 'extras';
-    listFromCache<Animated[]>(`stickers:${path}`, 7 * 24 * 3600_000, () => api.get<Animated[]>(`/v1/stickers/${path}`), (list) => (pack === ANIMATED_PACK ? setAnimated(list) : setExtras(list))).catch(() => {});
+    if (tab !== 'stickers' || pack !== KIT) return;
+    let stop = false;
+    // the server reads the mashup list once after it starts; ask again until it is ready
+    const load = (left: number) => listFromCache<string[]>('stickers:kitchen', 7 * 24 * 3600_000, () => api.get<string[]>('/v1/stickers/kitchen'), setStarters).catch(() => { if (!stop && left > 0) setTimeout(() => load(left - 1), 6000); });
+    void load(8);
+    return () => { stop = true; };
+  }, [tab, pack]);
+  useEffect(() => {
+    if (!mashFor) return setMashups([]);
+    listFromCache<{ id: string; with: string }[]>(`kitchen:${mashFor}`, 7 * 24 * 3600_000, () => api.get(`/v1/stickers/kitchen/${mashFor}`), setMashups).catch(() => {});
+  }, [mashFor]);
+  useEffect(() => {
+    if (tab !== 'stickers' || (pack !== ANIMATED_PACK && pack !== EXTRAS_PACK && pack !== FLUENT_PACK)) return;
+    const path = pack === ANIMATED_PACK ? 'animated' : pack === FLUENT_PACK ? 'fluent' : 'extras';
+    listFromCache<Animated[]>(`stickers:${path}`, 7 * 24 * 3600_000, () => api.get<Animated[]>(`/v1/stickers/${path}`), (list) => (pack === ANIMATED_PACK ? setAnimated(list) : pack === FLUENT_PACK ? setFluent(list) : setExtras(list))).catch(() => {});
   }, [tab, pack]);
 
   const moving = useMemo(() => {
@@ -142,8 +163,8 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
   return (
     <View style={{ height, backgroundColor: t.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 8 }}>
-        {tab !== 'stickers' || pack === GIPHY_PACK || pack === ANIMATED_PACK || pack === EMOJI_PACK || pack === EXTRAS_PACK ? (
-          <TextInput value={q} onChangeText={setQ} placeholder={remote === 'gifs' ? 'Search GIPHY' : remote ? 'Search GIPHY stickers' : tab === 'stickers' ? 'Search animated' : 'Search emoji'} placeholderTextColor={t.textDim} style={{ flex: 1, height: 36, borderRadius: 10, paddingHorizontal: 12, backgroundColor: t.bg, color: t.text }} />
+        {tab !== 'stickers' || pack === GIPHY_PACK || pack === ANIMATED_PACK || pack === EMOJI_PACK || pack === EXTRAS_PACK || pack === FLUENT_PACK ? (
+          <TextInput value={q} onChangeText={setQ} onFocus={() => onSearching?.(true)} onBlur={() => onSearching?.(false)} placeholder={remote === 'gifs' ? 'Search GIPHY' : remote ? 'Search GIPHY stickers' : tab === 'stickers' ? 'Search animated' : 'Search emoji'} placeholderTextColor={t.textDim} style={{ flex: 1, height: 36, borderRadius: 10, paddingHorizontal: 12, backgroundColor: t.bg, color: t.text }} />
         ) : (
           <View style={{ flex: 1 }} />
         )}
@@ -231,6 +252,57 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
             />
           </View>
         ) : null}
+        {tab === 'stickers' && pack === FLUENT_PACK ? (
+          <View style={{ flex: 1 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 10, paddingVertical: 6 }}>
+              {fluent.map((g, i) => (
+                <Pressable key={g.name} onPress={() => setFluentGroup(i)} style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: fluentGroup === i ? t.primary : t.bg }}>
+                  <Text style={{ color: fluentGroup === i ? t.onPrimary : t.textDim, fontSize: 12, fontWeight: '700' }}>{g.name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <FlashList
+              key={`fluent-${fluentGroup}`}
+              data={(q.trim() ? fluent.flatMap((g) => g.items).filter((x) => x.tags.includes(q.trim().toLowerCase())) : fluent[fluentGroup]?.items) ?? []}
+              numColumns={5}
+              keyboardShouldPersistTaps="always"
+              keyExtractor={(x) => x.id}
+              ListFooterComponent={<Text style={{ color: t.textDim, fontSize: 11, textAlign: 'center', padding: 8 }}>Fluent Emoji animated by Microsoft, MIT</Text>}
+              renderItem={({ item }) => cell({ kind: 'sticker', body: item.tags, meta: { sticker: { pack: 'fla', id: item.id } } }, 62, item.tags)}
+            />
+          </View>
+        ) : null}
+        {tab === 'stickers' && pack === KIT ? (
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6 }}>
+              {mashFor ? (
+                <Pressable onPress={() => setMashFor(null)} hitSlop={8} accessibilityLabel="Choose another emoji" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Ionicons name="chevron-back" size={18} color={t.accent} />
+                  <Text style={{ fontSize: 24 }}>{fromCp(mashFor)}</Text>
+                </Pressable>
+              ) : null}
+              <Text style={{ color: t.textDim, fontSize: 12.5, flex: 1 }}>{mashFor ? 'Tap a mashup to send it' : 'Pick an emoji, then see what it mixes with'}</Text>
+            </View>
+            <FlashList
+              key={`kit-${mashFor ?? 'start'}`}
+              data={mashFor ? mashups : starters.map((cp) => ({ id: cp, with: cp }))}
+              numColumns={mashFor ? 4 : 6}
+              keyboardShouldPersistTaps="always"
+              keyExtractor={(x) => x.id}
+              ListEmptyComponent={<Text style={{ color: t.textDim, textAlign: 'center', padding: 24 }}>Getting the mashups ready…</Text>}
+              ListFooterComponent={<Text style={{ color: t.textDim, fontSize: 11, textAlign: 'center', padding: 8 }}>Emoji Kitchen by Google</Text>}
+              renderItem={({ item }) =>
+                mashFor ? (
+                  cell({ kind: 'sticker', body: `${fromCp(mashFor)}${fromCp(item.with)}`, meta: { sticker: { pack: KIT, id: item.id } } }, 66, 'Mashup')
+                ) : (
+                  <Pressable onPress={() => setMashFor(item.id)} style={{ height: 52, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Mix this emoji">
+                    <Text style={{ fontSize: 30 }}>{fromCp(item.id)}</Text>
+                  </Pressable>
+                )
+              }
+            />
+          </View>
+        ) : null}
         {tab === 'stickers' && pack === GIPHY_PACK ? (
           gifNote ? (
             <Text style={{ color: t.textDim, textAlign: 'center', padding: 24 }}>{gifNote}</Text>
@@ -250,7 +322,7 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
             />
           )
         ) : null}
-        {tab === 'stickers' && ![ANIMATED_PACK, GIPHY_PACK, EMOJI_PACK, EXTRAS_PACK, 'fav', 'recent'].includes(pack) ? (
+        {tab === 'stickers' && ![ANIMATED_PACK, GIPHY_PACK, EMOJI_PACK, EXTRAS_PACK, FLUENT_PACK, KIT, 'fav', 'recent'].includes(pack) ? (
           <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: 6, gap: 6 }}>
             {pack === 'mine' ? (
               <>
@@ -296,7 +368,7 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
 
       {tab === 'stickers' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4, paddingHorizontal: 10, paddingVertical: 4 }}>
-          {[['recent', '🕘'], ['fav', '⭐'], [EMOJI_PACK, '😀 Emoji art'], [GIPHY_PACK, '🔥 Trending'], [ANIMATED_PACK, '✨ Animated'], [EXTRAS_PACK, '🎨 Extras'], ...PACKS.map((p) => [p.id, `${p.icon} ${p.name}`]), ['mine', '📌 Mine']].map(([id, label]) => (
+          {[['recent', '🕘'], ['fav', '⭐'], [EMOJI_PACK, '😀 Emoji art'], [GIPHY_PACK, '🔥 Trending'], [ANIMATED_PACK, '✨ Animated'], ...(useFlags.getState().flags.mashups === false ? [] : [[KIT, '🧪 Mashups']]), [FLUENT_PACK, '🧊 3D animated'], [EXTRAS_PACK, '🎨 Extras'], ...PACKS.map((p) => [p.id, `${p.icon} ${p.name}`]), ['mine', '📌 Mine']].map(([id, label]) => (
             <Pressable key={id} onPress={() => { setPack(id!); setQ(''); }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: pack === id ? t.primarySoft : 'transparent' }}>
               <Text style={{ color: t.text, fontSize: 13 }}>{label}</Text>
             </Pressable>
@@ -313,3 +385,6 @@ export function Picker({ height, onEmoji, onSend, onBackspace, emojiOnly }: { he
     </View>
   );
 }
+
+/** Memoized: the panel only re-renders when its own inputs change, not on every typed letter. */
+export const Picker = memo(PickerImpl);

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { frosted, Shine } from './Glass';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shadow, useTheme, z } from '@/theme';
 
@@ -15,7 +16,8 @@ export function FloatingTabBar({ items, state, onSelect }: Props) {
   const current = state.routes[state.index]?.name;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 14, right: 14, bottom: Math.max(insets.bottom, 8) + 4 }}>
-      <View style={[{ flexDirection: 'row', backgroundColor: t.scheme === 'dark' ? '#1d1d24f5' : '#fffffff5', borderRadius: 32, padding: 5, borderWidth: 1, borderColor: t.border }, shadow]}>
+      <View style={[{ flexDirection: 'row', backgroundColor: frosted(t.scheme === 'dark').fill, borderRadius: 32, padding: 5, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: frosted(t.scheme === 'dark').edge, overflow: 'hidden' }, shadow]}>
+        <Shine dark={t.scheme === 'dark'} />
         {items.map((item) => {
           const on = item.name === current;
           return (

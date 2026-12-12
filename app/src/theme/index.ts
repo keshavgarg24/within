@@ -1,4 +1,4 @@
-import { Platform, useColorScheme } from 'react-native';
+import { Dimensions, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import { z } from './scale';
 
 export { z, UI_SCALE } from './scale';
@@ -91,3 +91,12 @@ export const shadow = {
 export const TAB_BAR_SPACE = 96; // keep content clear of the floating tab bar
 // height the tab bar takes above the home indicator (Android draws its own floating bar)
 export const TAB_INSET = Platform.OS === 'android' ? 76 : 64;
+
+/**
+ * The real height of the screen. On Android the "window" height leaves out the navigation bar even though the app draws
+ * under it (edge to edge), which left a gap at the bottom of sheets and floating controls.
+ */
+export function useFullHeight(): number {
+  const w = useWindowDimensions();
+  return Platform.OS === 'android' ? Math.max(w.height, Dimensions.get('screen').height) : w.height;
+}

@@ -6,10 +6,12 @@ import { shadow, useTheme } from '@/theme';
 import type { MapPerson } from './types';
 
 /** Avatar bubble with a pin tail, a battery glyph and an optional "here for ..." tag. */
-export function PersonMarker({ p, onImage }: { p: MapPerson; onImage?(): void }) {
+export function PersonMarker({ p, onImage, bearing = 0, arrow = true }: { p: MapPerson; onImage?(): void; bearing?: number; arrow?: boolean }) {
   const t = useTheme();
   const ring = p.pinned || p.selected ? t.accent : t.surface;
   const low = p.battery >= 0 && p.battery <= 20 && !p.charging;
+  // someone who is really moving shows which way they are heading (relative to how the map is turned)
+  const moving = arrow && !p.stale && (p.speed ?? 0) >= 7 && p.heading != null && Number.isFinite(p.heading);
   return (
     <View style={{ alignItems: 'center', paddingHorizontal: 60, opacity: p.stale ? 0.62 : 1 }}>
       {p.caption ? (
@@ -20,6 +22,11 @@ export function PersonMarker({ p, onImage }: { p: MapPerson; onImage?(): void })
       ) : null}
       <View style={[{ padding: 4, borderRadius: 38, backgroundColor: ring }, shadow]}>
         <Avatar name={p.name} avatarKey={p.avatarKey} size={46} onImage={onImage} />
+        {moving ? (
+          <View style={{ position: 'absolute', right: -4, top: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: t.accent, borderWidth: 2, borderColor: t.surface, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${Math.round(p.heading! - bearing)}deg` }] }}>
+            <Ionicons name="arrow-up" size={12} color="#fff" />
+          </View>
+        ) : null}
         {p.battery >= 0 ? (
           <View style={{ position: 'absolute', left: -3, bottom: 0, width: 22, height: 22, borderRadius: 8, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={p.charging ? 'battery-charging' : low ? 'battery-dead' : p.battery > 60 ? 'battery-full' : 'battery-half'} size={15} color={low ? t.danger : t.success} />

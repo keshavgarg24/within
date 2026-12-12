@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { address } from '@/lib/geo';
-import { ago, motion, since } from '@/lib/format';
+import { ago, motion, ROAD_SPEED, since } from '@/lib/format';
 import { shadow, type, useTheme, z } from '@/theme';
 import type { Member } from '@/types';
 import { Avatar } from './Avatar';
@@ -11,7 +11,7 @@ import { Avatar } from './Avatar';
 export function useWhere(m: Member | undefined): string {
   const [street, setStreet] = useState('');
   const l = m?.location;
-  const moving = !!l && l.speed > 0.7;
+  const moving = !!l && l.speed >= ROAD_SPEED;
   useEffect(() => {
     setStreet('');
     if (l && !m?.place && !moving && !m?.bubble) address(l.lat, l.lng).then(setStreet);

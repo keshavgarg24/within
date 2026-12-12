@@ -1,11 +1,12 @@
 import { useDecoy } from '@/lib/decoy';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Share, Text } from 'react-native';
+import { Alert, Share, Text, View } from 'react-native';
+import { Sheet } from '@/components/chat/Sheet';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Banner, Button, Card, Group, ListSkeleton, Row, SectionTitle, TextField } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
-import { api } from '@/lib/api';
+import { api, friendly } from '@/lib/api';
 import { googleIdToken, useGoogleEnabled } from '@/lib/google';
 import { ago } from '@/lib/format';
 import { useAuth } from '@/store/auth';
@@ -38,7 +39,7 @@ export default function Account() {
       await fn();
       if (done) Alert.alert(done);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Something went wrong.');
+      setErr(e instanceof Error ? friendly(e.message) : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
@@ -70,8 +71,7 @@ export default function Account() {
   };
   const remove = () => run(async () => {
     await api.del('/v1/me', { password: oldPw });
-    await refreshMe();
-    router.replace('/restore');
+    await refreshMe(); // the "deleted" screen is shown by the root layout once the account is marked for removal
   });
 
   // someone looking through the second space must not export or delete the account, or see its devices
@@ -79,29 +79,32 @@ export default function Account() {
   return (
     <ScreenFrame title="Account" refreshing={sessions.loading} onRefresh={sessions.refetch} keyboard>
       <Group>
-        <Row icon="mail" title={me.email ?? 'No email'} subtitle={me.email_verified ? 'Verified' : 'Not verified'} onPress={me.email_verified ? undefined : () => { setPanel('verify'); sendCode(); }} />
+        <Row icon="mail" title={me.email ?? 'No email'} subtitle={me.email_verified === false ? 'Not verified' : 'Verified'} onPress={me.email_verified !== false ? undefined : () => { setPanel('verify'); sendCode(); }} />
         <Row icon="swap-horizontal" title="Change email" onPress={() => setPanel('email')} />
         <Row icon="key" title={me.has_password ? 'Change password' : 'Set a password'} onPress={() => setPanel('password')} />
         {google_ready ? <Row icon="logo-google" title="Google" subtitle={me.google_linked ? 'Linked. You can sign in with it' : 'Link to sign in faster'} right={<Button title={me.google_linked ? 'Unlink' : 'Link'} size="sm" variant="soft" onPress={me.google_linked ? unlink : link} />} /> : null}
       </Group>
 
-      {panel === 'verify' ? (
-        <Card style={{ gap: 12 }}>
+      <Sheet visible={panel === 'verify'} onClose={close} title="Verify your email">
+        <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 14 }}>
+          {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
           <Text style={[type.h2, { color: t.text }]}>Enter the 6 digit code</Text>
           <TextField label="Code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />
           <Button title="Confirm" variant="accent" loading={busy} disabled={code.length < 6} onPress={email ? confirmEmail : verify} />
           <Button title="Send a new code" variant="soft" size="md" onPress={sendCode} />
-        </Card>
-      ) : null}
-      {panel === 'email' ? (
-        <Card style={{ gap: 12 }}>
+        </View>
+      </Sheet>
+      <Sheet visible={panel === 'email'} onClose={close} title="Change email">
+        <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 14 }}>
+          {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
           <TextField label="New email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <TextField label="Your password" value={oldPw} onChangeText={setOldPw} secureTextEntry />
           <Button title="Send code" variant="accent" loading={busy} disabled={!email.includes('@') || !oldPw} onPress={changeEmail} />
-        </Card>
-      ) : null}
-      {panel === 'password' ? (
-        <Card style={{ gap: 12 }}>
+        </View>
+      </Sheet>
+      <Sheet visible={panel === 'password'} onClose={close} title="Password">
+        <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 14 }}>
+          {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
           {me.has_password ? (
             <TextField label="Current password" value={oldPw} onChangeText={setOldPw} secureTextEntry />
           ) : (
@@ -112,9 +115,9 @@ export default function Account() {
           )}
           <TextField label="New password (8+ characters)" value={newPw} onChangeText={setNewPw} secureTextEntry />
           <Button title="Save password" variant="accent" loading={busy} disabled={newPw.length < 8 || (!me.has_password && code.length < 6)} onPress={changePw} />
-        </Card>
-      ) : null}
-      {err ? <Banner tone="danger" title={err} /> : null}
+        </View>
+      </Sheet>
+      {err && !panel ? <Banner tone="danger" title={err} /> : null}
 
       <SectionTitle>Where you are signed in</SectionTitle>
       {sessions.loading && !sessions.data ? <ListSkeleton rows={2} /> : null}
@@ -129,15 +132,16 @@ export default function Account() {
         <Row icon="download" title="Export my data" subtitle="Everything we hold about you, as a file" onPress={exportData} />
         <Row icon="trash" title="Delete my account" subtitle="Removed for good after 7 days. Sign in again to cancel" danger onPress={() => setPanel('delete')} />
       </Group>
-      {panel === 'delete' ? (
-        <Card style={{ gap: 12 }}>
+      <Sheet visible={panel === 'delete'} onClose={close} title="Delete account">
+        <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 14 }}>
+          {err ? <Text style={[type.small, { color: t.danger }]}>{err}</Text> : null}
           <Text style={[type.h2, { color: t.danger }]}>Delete your account?</Text>
           <Text style={[type.small, { color: t.textDim }]}>Your location history, messages, photos and spaces memberships are erased after 7 days. Until then, signing in again restores everything.</Text>
           {me.has_password ? <TextField label="Your password" value={oldPw} onChangeText={setOldPw} secureTextEntry /> : null}
           <Button title="Delete after 7 days" variant="danger" loading={busy} disabled={me.has_password && !oldPw} onPress={remove} />
           <Button title="Keep my account" variant="soft" size="md" onPress={close} />
-        </Card>
-      ) : null}
+        </View>
+      </Sheet>
       <Button title="Sign out" variant="outline" onPress={() => void signOut()} />
     </ScreenFrame>
   );

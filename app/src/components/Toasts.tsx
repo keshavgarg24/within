@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeOutUp, SlideInUp, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Avatar } from '@/components/Avatar';
 import { useDecoy } from '@/lib/decoy';
 import { useToasts, type Toast } from '@/store/toasts';
 import { shadow, useTheme, z } from '@/theme';
@@ -49,14 +50,23 @@ function Banner({ toast }: { toast: Toast }) {
               dismiss(toast.id);
               if (toast.href) router.push(toast.href as never);
             }}
-            style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 11, borderRadius: 18, backgroundColor: danger ? '#C81E36' : t.scheme === 'dark' ? '#24242cfa' : '#fffffffa', borderWidth: danger ? 0 : 1, borderColor: t.border }, shadow]}
+            style={[{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 8, paddingLeft: 9, paddingRight: 13, borderRadius: 22, backgroundColor: danger ? '#C81E36' : t.scheme === 'dark' ? 'rgba(34,34,42,0.94)' : 'rgba(255,255,255,0.95)', borderWidth: StyleSheet.hairlineWidth * 2, borderColor: danger ? '#ffffff33' : t.border, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 6 }]}
           >
-            <View style={{ width: z(32), height: z(32), borderRadius: 10, backgroundColor: danger ? '#ffffff2b' : t.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={(toast.icon as IconName) ?? 'notifications'} size={z(17)} color="#fff" />
-            </View>
+            {toast.avatar ? (
+              <View>
+                <Avatar name={toast.avatar.name} avatarKey={toast.avatar.key} size={z(38)} />
+                <View style={{ position: 'absolute', right: -3, bottom: -3, width: z(17), height: z(17), borderRadius: z(9), backgroundColor: danger ? '#fff' : t.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: t.scheme === 'dark' ? '#22222a' : '#fff' }}>
+                  <Ionicons name={(toast.icon as IconName) ?? 'chatbubble'} size={z(9)} color={danger ? '#C81E36' : '#fff'} />
+                </View>
+              </View>
+            ) : (
+              <View style={{ width: z(34), height: z(34), borderRadius: z(17), backgroundColor: danger ? '#ffffff2b' : t.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={(toast.icon as IconName) ?? 'notifications'} size={z(17)} color={danger ? '#fff' : t.accent} />
+              </View>
+            )}
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ color: fg, fontSize: z(14.5), fontWeight: '700' }}>{toast.title}</Text>
-              {toast.body ? <Text numberOfLines={2} style={{ color: danger ? '#ffffffe0' : t.textDim, fontSize: z(13), marginTop: 0 }}>{toast.body}</Text> : null}
+              <Text numberOfLines={1} style={{ color: fg, fontSize: z(14), fontWeight: '700' }}>{toast.title}</Text>
+              {toast.body ? <Text numberOfLines={2} style={{ color: danger ? '#ffffffe0' : t.textDim, fontSize: z(12.5), marginTop: 1 }}>{toast.body}</Text> : null}
             </View>
             {toast.href ? <Ionicons name="chevron-forward" size={16} color={danger ? '#ffffffaa' : t.textDim} /> : null}
           </Pressable>

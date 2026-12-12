@@ -17,6 +17,9 @@ export type MapPerson = LatLng & {
   stale?: boolean;
   /** the person the landing page is following */
   pinned?: boolean;
+  /** direction of travel in degrees (0 = north) and speed in metres per second, for the "moving this way" arrow */
+  heading?: number;
+  speed?: number;
 };
 
 export type MapPlace = LatLng & { id: string; name: string; icon: string; radius: number };
@@ -31,6 +34,8 @@ export type CircleMapProps = {
   people?: MapPerson[];
   places?: MapPlace[];
   route?: [number, number][]; // [lat, lng]
+  /** the paths of people who are moving right now */
+  trails?: { id: string; points: [number, number][] }[];
   events?: (LatLng & { kind: string })[];
   pin?: LatLng & { radius?: number };
   onPressPerson?(id: string): void;
@@ -41,4 +46,6 @@ export type CircleMapProps = {
   buildings?: boolean;
   pois?: boolean;
   bottomInset?: number;
+  /** Show a card with details when a shop, restaurant or other place is tapped (Android). Default: on for interactive maps. */
+  placeCard?: boolean;
 };

@@ -4,9 +4,10 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { currentPoint, sendPoints, startTracking } from '@/lib/tracking';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, BackHandler, Keyboard, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useKeyboardState } from 'react-native-keyboard-controller';
+import { KeyboardEvents, useKeyboardState, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
@@ -68,6 +69,9 @@ const scheduleTimes = (): [string, Date][] => {
   return list.filter(([, d]) => d.getTime() > Date.now() + 60_000);
 };
 
+/** The keyboard's height as last seen on this phone, so the emoji panel can be exactly that tall from the start. */
+let knownKeyboard = 0;
+
 export function Composer({ room, me, topic, replyTo, editing, onCancelContext, onSend, onSchedule, onEdit }: Props) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -89,14 +93,41 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
   const saveDraft = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { height: screen } = useWindowDimensions();
   const typingOnKeys = useKeyboardState((s) => s.isVisible);
-  // the panel never crowds out the conversation, and shrinks while its own search box has the keyboard
-  const panelHeight = typingOnKeys && panel ? Math.min(200, screen * 0.28) : Math.min(340, Math.max(240, screen * 0.4));
+  // The emoji panel takes exactly the space the keyboard does, using the height the keyboard last had on this phone, so
+  // switching between them never moves the conversation. (It used to be sized from whether the keyboard was still visible,
+  // so it opened small and then grew.) While its own search box is being typed in, it is short so the keyboard fits too.
+  const [kbHeight, setKbHeight] = useState(knownKeyboard || Math.min(360, Math.max(260, screen * 0.38)));
+  const [searching, setSearching] = useState(false);
+  const [pickerReady, setPickerReady] = useState(false);
+  const keyboard = useReanimatedKeyboardAnimation();
+  const SEARCH_H = Math.min(240, screen * 0.3);
+  const panelFull = Math.max(260, Math.min(kbHeight, screen * 0.5));
+  const panelStyle = useAnimatedStyle(() => ({
+    height: !panel ? 0 : searching ? SEARCH_H : Math.max(0, panelFull + keyboard.height.value),
+  }));
+  useEffect(() => {
+    if (!knownKeyboard) getKv<number>('keyboard_height').then((h) => { if (h && h > 200) { knownKeyboard = h; setKbHeight(h); } }).catch(() => {});
+    const sub = KeyboardEvents.addListener('keyboardDidShow', (e) => {
+      const h = Math.round(e.height);
+      if (h > 200 && h !== knownKeyboard) {
+        knownKeyboard = h;
+        setKbHeight(h);
+        setKv('keyboard_height', h).catch(() => {});
+      }
+      // the panel stays until the keyboard is fully up, then gets out of the way (unless the keyboard is for its own search)
+      if (!searchingRef.current) setPanel(false);
+    });
+    return () => sub.remove();
+  }, []);
+  const searchingRef = useRef(false);
+  searchingRef.current = searching;
 
   // the emoji list and the saved keyboard data are made ready while the chat opens, so the panel opens at once
   useEffect(() => {
     const task = setTimeout(() => {
       void loadSaved();
       allEmoji();
+      setPickerReady(true); // built behind the scenes, so the panel is already complete the first time it opens
     }, 700);
     return () => clearTimeout(task);
   }, []);
@@ -163,6 +194,24 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
       realtime.send('typing', { room_id: room.id });
     }
   };
+
+  // Stable callbacks for the emoji and sticker panel: it is memoized, so typing a letter never re-renders it.
+  const latest = useRef({ text, cursor, base, onSend, change });
+  latest.current = { text, cursor, base, onSend, change };
+  const insertStable = useCallback((e: string) => {
+    const { text: t0, cursor: c0, change: ch } = latest.current;
+    const at = Math.min(c0, t0.length);
+    ch(t0.slice(0, at) + e + t0.slice(at));
+    setCursor(at + e.length);
+  }, []);
+  const eraseStable = useCallback(() => {
+    const { text: t0, cursor: c0, change: ch } = latest.current;
+    const at = Math.min(c0, t0.length);
+    const left = dropLast(t0.slice(0, at));
+    ch(left + t0.slice(at));
+    setCursor(left.length);
+  }, []);
+  const sendPicked = useCallback((d: Draft) => latest.current.onSend({ ...latest.current.base(), ...d }), []);
 
   const clear = () => {
     setText('');
@@ -352,9 +401,14 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.bg, borderRadius: z(23), paddingHorizontal: 4, borderWidth: 1, borderColor: t.border }}>
               <Pressable
                 onPress={() => {
-                  if (panel) input.current?.focus();
-                  else Keyboard.dismiss();
-                  setPanel(!panel);
+                  setPickerReady(true);
+                  if (panel) {
+                    setSearching(false);
+                    input.current?.focus(); // the panel hands over to the keyboard as it rises
+                  } else {
+                    setPanel(true);
+                    Keyboard.dismiss();
+                  }
                 }}
                 accessibilityLabel={panel ? 'Show keyboard' : 'Emoji, stickers and GIFs'}
                 style={{ width: z(38), height: z(43), alignItems: 'center', justifyContent: 'center' }}
@@ -365,7 +419,6 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
                 ref={input}
                 value={text}
                 onChangeText={change}
-                onFocus={() => setPanel(false)}
                 onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
                 placeholder={room.settings.disappear_seconds ? 'Disappearing message' : 'Message'}
                 placeholderTextColor={t.textDim}
@@ -406,10 +459,12 @@ export function Composer({ room, me, topic, replyTo, editing, onCancelContext, o
         )}
       </View>
 
-      {panel ? (
-        <View style={{ paddingBottom: typingOnKeys ? 0 : insets.bottom }}>
-          <Picker height={panelHeight} onEmoji={insert} onBackspace={erase} onSend={(d) => onSend({ ...base(), ...d })} />
-        </View>
+      {pickerReady ? (
+        <Reanimated.View style={[{ overflow: 'hidden' }, panelStyle]} pointerEvents={panel ? 'auto' : 'none'}>
+          <View style={{ height: searching ? SEARCH_H : panelFull, paddingBottom: searching ? 0 : insets.bottom }}>
+            <Picker height={(searching ? SEARCH_H : panelFull) - (searching ? 0 : insets.bottom)} onEmoji={insertStable} onBackspace={eraseStable} onSend={sendPicked} onSearching={setSearching} />
+          </View>
+        </Reanimated.View>
       ) : null}
 
       <Sheet visible={sheet === 'location'} title="Share location" onClose={() => setSheet((s) => (s === 'location' ? null : s))} items={places} />

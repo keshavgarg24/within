@@ -56,9 +56,9 @@ export default function Invite() {
       ) : null}
       <Card style={{ gap: 12 }}>
         <Text style={[type.h2, { color: t.text }]}>Invite by email</Text>
-        <TextField label="Their email" value={email} onChangeText={(v) => { setEmail(v); setSent(false); }} keyboardType="email-address" autoCapitalize="none" />
+        <TextField label="Their email" icon="mail-outline" placeholder="name@example.com" returnKeyType="send" onSubmitEditing={() => email.includes('@') && invite()} value={email} onChangeText={(v) => { setEmail(v); setSent(false); }} keyboardType="email-address" autoCapitalize="none" />
         <Button title="Send invite" variant="accent" loading={busy} disabled={!email.includes('@')} onPress={invite} />
-        {sent ? <Banner tone="success" title="Invite sent" /> : null}
+        {sent ? <Banner tone="success" title="Invite sent. They will get an email with your code." /> : null}
       </Card>
       <Button title="Make a new code" variant="ghost" onPress={rotate} />
     </ScreenFrame>

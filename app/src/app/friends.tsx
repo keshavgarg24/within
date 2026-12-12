@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
+import { Sheet } from '@/components/chat/Sheet';
 import { Avatar } from '@/components/Avatar';
 import { Screen, SectionTitle } from '@/components/Screen';
 import { Button, Card, Empty, TextField } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
-import { api } from '@/lib/api';
+import { api, friendly } from '@/lib/api';
 import { space, type, useTheme } from '@/theme';
 import type { Friend, Person } from '@/types';
 
@@ -14,6 +15,23 @@ export default function Friends() {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<Person[]>([]);
   const [sent, setSent] = useState<Record<string, boolean>>({});
+  const [mail, setMail] = useState<string | null>(null);
+  const [mailBusy, setMailBusy] = useState(false);
+  const [mailDone, setMailDone] = useState(false);
+
+  const emailInvite = async () => {
+    if (!mail) return;
+    setMailBusy(true);
+    try {
+      await api.post('/v1/invite/app', { email: mail.trim() });
+      setMailDone(true);
+    } catch (e) {
+      Alert.alert('Could not send', e instanceof Error ? friendly(e.message) : 'Try again.');
+    } finally {
+      setMailBusy(false);
+    }
+  };
+  const closeMail = () => { setMail(null); setMailDone(false); };
 
   const search = async (v: string) => {
     setQ(v);
@@ -45,6 +63,7 @@ export default function Friends() {
   return (
     <Screen title="Friends" back refreshing={friends.loading} onRefresh={friends.refetch}>
       <TextField label="Find people by username" value={q} onChangeText={search} autoCapitalize="none" autoCorrect={false} />
+      {q.includes('@') ? <Button title={`Email an invite to ${q.trim()}`} icon="mail-outline" variant="soft" onPress={() => setMail(q.trim())} /> : <Button title="Invite someone by email" icon="mail-outline" variant="ghost" onPress={() => setMail('')} />}
       {results.map((p) => (
         <Person key={p.id} p={p}>
           <Button title={sent[p.id] ? 'Sent' : 'Add'} variant="soft" disabled={sent[p.id]} onPress={() => add(p)} style={{ height: 38, paddingHorizontal: 16 }} />
@@ -72,6 +91,14 @@ export default function Friends() {
           <Button title="Cancel" variant="ghost" onPress={async () => { await api.del(`/v1/friends/${f.id}`); friends.refetch(); }} style={{ height: 38, paddingHorizontal: 10 }} />
         </Person>
       ))}
+      <Sheet visible={mail !== null} onClose={closeMail} title="Invite by email">
+        <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 14 }}>
+          <Text style={[type.small, { color: t.textDim }]}>We email them a friendly invitation to install Within. Nothing is shared until they join.</Text>
+          <TextField label="Their email" value={mail ?? ''} onChangeText={(v) => { setMail(v); setMailDone(false); }} keyboardType="email-address" autoCapitalize="none" />
+          {mailDone ? <Text style={[type.small, { color: t.success }]}>Invite sent</Text> : null}
+          <Button title={mailDone ? 'Send another' : 'Send invite'} variant="accent" loading={mailBusy} disabled={!(mail ?? '').includes('@')} onPress={emailInvite} />
+        </View>
+      </Sheet>
       <View style={{ height: space.xl }} />
     </Screen>
   );

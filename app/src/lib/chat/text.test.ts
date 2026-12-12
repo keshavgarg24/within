@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bigEmojiCount, dropLast, clockTime, firstLink, gifUrl, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
+import { bigEmojiCount, quickPhrase, dropLast, clockTime, firstLink, gifUrl, keptMentions, mentionQuery, previewText, tickFor } from './text.ts';
 
 test('only short emoji messages are shown large', () => {
   assert.equal(bigEmojiCount('😂'), 1);
@@ -47,4 +47,12 @@ test('delete removes one whole emoji', () => {
   assert.equal(dropLast('1️⃣'), '');
   assert.equal(dropLast('ab'), 'a');
   assert.equal(dropLast(''), '');
+});
+
+test('short greetings become picture cards, sentences stay text', () => {
+  assert.equal(quickPhrase('love ya')?.emoji, '🥰');
+  assert.equal(quickPhrase("What's up?")?.emoji, '👋');
+  assert.equal(quickPhrase('Thank you!')?.emoji, '🙏');
+  assert.equal(quickPhrase('love ya, call me when you land'), null);
+  assert.equal(quickPhrase('okay then see you at the station tonight'), null);
 });

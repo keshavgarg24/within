@@ -33,5 +33,29 @@ struct AppShortcuts: AppShortcutsProvider {
       shortTitle: "Share Journey",
       systemImageName: "car.fill"
     )
+    AppShortcut(
+      intent: MessagePersonIntent(),
+      phrases: ["Message \(\.$person) on \(.applicationName)", "Text \(\.$person) with \(.applicationName)", "Chat with \(\.$person) on \(.applicationName)"],
+      shortTitle: "Message",
+      systemImageName: "bubble.left.fill"
+    )
+    AppShortcut(
+      intent: OpenChatsIntent(),
+      phrases: ["Open my chats in \(.applicationName)", "Show my messages in \(.applicationName)"],
+      shortTitle: "Chats",
+      systemImageName: "bubble.left.and.bubble.right.fill"
+    )
+    AppShortcut(
+      intent: OpenMapIntent(),
+      phrases: ["Show the map in \(.applicationName)", "Where is everyone in \(.applicationName)"],
+      shortTitle: "Map",
+      systemImageName: "map.fill"
+    )
+    AppShortcut(
+      intent: LiveLinkIntent(),
+      phrases: ["Share my live location with \(.applicationName)", "Make a live link in \(.applicationName)"],
+      shortTitle: "Live Link",
+      systemImageName: "location.circle.fill"
+    )
   }
 }

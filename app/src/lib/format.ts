@@ -31,9 +31,12 @@ export function duration(ms: number): string {
 export const kmh = (ms: number) => Math.round(ms * 3.6);
 export const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 
+/** metres per second (25 km/h): below this a person is not treated as being on the road */
+export const ROAD_SPEED = 7;
+
 export function motion(speed: number): string {
-  if (speed > 6) return `On the road · ${kmh(speed)} km/h`; // driver or passenger: a phone cannot tell
-  if (speed > 0.7) return `Walking · ${kmh(speed)} km/h`;
+  // only real road speed is named (a driver or a passenger: the phone cannot tell); walking and running say nothing
+  if (speed >= ROAD_SPEED) return `On the road · ${kmh(speed)} km/h`;
   return 'Not moving';
 }
 

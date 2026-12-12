@@ -107,6 +107,33 @@ export function bigEmojiCount(body: string): number {
   return rest || n > 3 ? 0 : n;
 }
 
+/** Short greetings people send all the time, shown as a big picture card instead of a plain bubble. */
+const PHRASES: [RegExp, string][] = [
+  [/^(i )?(love|luv) (you|u|ya|yaa|ya all)( so much| lots)?$/, '🥰'],
+  [/^(love|luv) (you|u|ya)$/, '🥰'],
+  [/^(i )?miss (you|u|ya)( so much| lots)?$/, '🥹'],
+  [/^(what'?s|whats|wassup|wazzup|whatsup|sup|what is) ?(up|going on)?$/, '👋'],
+  [/^(hi|hello|hey|heyy|hii|hiya|yo)( there)?$/, '👋'],
+  [/^good ?morning( all)?$/, '☀️'],
+  [/^good ?night( all)?$/, '🌙'],
+  [/^(thanks|thank you|thank u|thx|ty)( so much| a lot)?$/, '🙏'],
+  [/^(congrats|congratulations)$/, '🎉'],
+  [/^(happy birthday|hbd)$/, '🎂'],
+  [/^(sorry|my bad)$/, '😔'],
+  [/^(ok|okay|k|okk|okie)$/, '👍'],
+  [/^(lol|lmao|haha+|hehe+)$/, '😂'],
+  [/^(on my way|omw)$/, '🚗'],
+  [/^(see you|see ya|cya|bye|byee)( soon| later)?$/, '👋'],
+];
+/** The emoji for a message that is only a short greeting, with the words kept for the caption; otherwise null. */
+export function quickPhrase(body: string): { emoji: string; text: string } | null {
+  const text = body.trim();
+  if (!text || text.length > 24) return null;
+  const key = text.toLowerCase().replace(/[!.?,~]+$/g, '').replace(/\s+/g, ' ');
+  const hit = PHRASES.find(([re]) => re.test(key));
+  return hit ? { emoji: hit[1], text: text.replace(/[!.]+$/g, '') } : null;
+}
+
 export const firstLink = (body: string) => /https:\/\/[^\s<>"']+[^\s<>"'.,!?)\]]/.exec(body)?.[0] ?? null;
 
 /** The only remote picture a message may point at is a GIPHY GIF; anything else is ignored. */

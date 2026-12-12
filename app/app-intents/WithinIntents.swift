@@ -79,3 +79,60 @@ struct FollowMeIntent: AppIntent {
     return .result(dialog: "Where are you going?")
   }
 }
+
+/// "Message Ayushi on Within": opens that chat.
+struct MessagePersonIntent: AppIntent {
+  static let title: LocalizedStringResource = "Message Someone"
+  static let description = IntentDescription("Open a chat with someone from your spaces.")
+  static let openAppWhenRun: Bool = true
+
+  @Parameter(title: "Person", requestValueDialog: "Who do you want to message?")
+  var person: PersonEntity
+
+  static var parameterSummary: some ParameterSummary { Summary("Message \(\.$person)") }
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    await AppIntentDispatcher.shared.dispatch(name: "messagePerson", params: ["id": .string(person.id)])
+    return .result(dialog: "Opening your chat with \(person.name).")
+  }
+}
+
+/// "Open my chats on Within".
+struct OpenChatsIntent: AppIntent {
+  static let title: LocalizedStringResource = "Open Chats"
+  static let description = IntentDescription("Open your chats.")
+  static let openAppWhenRun: Bool = true
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    await AppIntentDispatcher.shared.dispatch(name: "openChats")
+    return .result(dialog: "Opening your chats.")
+  }
+}
+
+/// "Show the map on Within".
+struct OpenMapIntent: AppIntent {
+  static let title: LocalizedStringResource = "Open The Map"
+  static let description = IntentDescription("See where everyone is.")
+  static let openAppWhenRun: Bool = true
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    await AppIntentDispatcher.shared.dispatch(name: "openMap")
+    return .result(dialog: "Opening the map.")
+  }
+}
+
+/// "Share my live location on Within": opens the live link screen.
+struct LiveLinkIntent: AppIntent {
+  static let title: LocalizedStringResource = "Share Live Location"
+  static let description = IntentDescription("Create a link that lets someone follow you for a while.")
+  static let openAppWhenRun: Bool = true
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    await AppIntentDispatcher.shared.dispatch(name: "liveLink")
+    return .result(dialog: "Let's make a live link.")
+  }
+}

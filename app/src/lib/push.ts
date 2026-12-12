@@ -18,11 +18,12 @@ Notifications.setNotificationHandler({
     const reading = !!d.room_id && useUi.getState().activeRoom === d.room_id;
     const silent = !n.request.content.title && !n.request.content.body;
     const show = urgent || (!reading && !silent);
-    return { shouldShowBanner: show, shouldShowList: !silent, shouldPlaySound: show, shouldSetBadge: !silent };
+    // the app's own quiet banner (with the sender's picture) covers everything but emergencies
+    return { shouldShowBanner: urgent, shouldShowList: !silent, shouldPlaySound: show, shouldSetBadge: !silent };
   },
 });
 
-export type PushData = { link?: string; type?: string; user_id?: string; circle_id?: string; room_id?: string; meetup_id?: string; event_id?: string };
+export type PushData = { link?: string; type?: string; user_id?: string; circle_id?: string; room_id?: string; meetup_id?: string; event_id?: string; lat?: string; lng?: string };
 
 /** Custom keys arrive in different places for APNs, FCM and local notifications. */
 export function pushData(raw: unknown): PushData {
@@ -50,8 +51,10 @@ export function pushData(raw: unknown): PushData {
 /** Where tapping a notification should go. */
 export function routeFor(d: PushData): string | null {
   // a notification from the team may name a screen; only screens inside the app are accepted
-  if (d.link && ['/', '/chat', '/feed', '/safety', '/driving', '/notifications', '/settings', '/settings/chat-privacy', '/settings/support'].includes(d.link)) return d.link;
+  if (d.link && ['/', '/chat', '/feed', '/safety', '/driving', '/notifications', '/settings', '/settings/chat-privacy', '/settings/support', '/join', '/friends', '/visited', '/share-links', '/contacts', '/(tabs)/feed'].includes(d.link)) return d.link;
   switch (d.type) {
+    case 'place_idea':
+      return d.circle_id && d.lat && d.lng ? `/place?circle=${d.circle_id}&lat=${d.lat}&lng=${d.lng}` : '/';
     case 'crash_check':
       return '/sos?mode=crash';
     case 'friend_request':
@@ -182,7 +185,7 @@ let token: string | null = null;
 export async function registerForPush(): Promise<'ok' | 'denied' | 'unsupported'> {
   if (!Device.isDevice) return 'unsupported'; // simulators have no push token
   if (Platform.OS === 'android') {
-    await Promise.all(CHANNELS.map(([id, name, description, importance]) => Notifications.setNotificationChannelAsync(id, { name, description, importance, lightColor: '#a63d60' })));
+    await Promise.all(CHANNELS.map(([id, name, description, importance]) => Notifications.setNotificationChannelAsync(id, { name, description, importance, sound: 'within.wav', lightColor: '#a63d60' })));
   }
   let perm = await Notifications.getPermissionsAsync();
   if (perm.status !== 'granted') perm = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true, allowProvisional: false } });

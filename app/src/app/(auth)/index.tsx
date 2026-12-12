@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Emblem } from '@/components/brand/Emblem';
 import { GoogleButton } from '@/components/GoogleButton';
@@ -17,6 +17,12 @@ export default function Welcome() {
   const google_ready = useGoogleEnabled();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // the logo starts exactly where the launch screen left it, then glides up to make room for the buttons
+  const lift = useSharedValue(0);
+  useEffect(() => {
+    lift.value = withDelay(160, withTiming(-58, { duration: 700, easing: Easing.out(Easing.cubic) }));
+  }, []);
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
   const signInWithGoogle = useAuth((s) => s.signInWithGoogle);
   const notice = useAuth((s) => s.notice);
   const googleFlag = useFlag('google_signin');
@@ -42,15 +48,10 @@ export default function Welcome() {
       <StatusBar style="light" />
       {/* the logo sits exactly where the launch screen left it */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-        <Emblem height={46} season={season} />
-        <View style={{ height: 40, justifyContent: 'center' }}>
-          <Animated.Text entering={FadeIn.delay(250).duration(600)} style={{ color: '#ffffffc7', fontSize: 15, letterSpacing: 0.3 }}>
-            Know they got home.
-          </Animated.Text>
-        </View>
+        <Animated.View style={liftStyle}><Emblem height={46} season={season} /></Animated.View>
       </View>
       <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: insets.bottom + 18, paddingHorizontal: 24 }}>
-        <Animated.View entering={FadeIn.delay(200).duration(500)} style={{ gap: 12 }}>
+        <Animated.View entering={FadeInDown.delay(360).duration(650).easing(Easing.out(Easing.cubic))} style={{ gap: 12 }}>
           {notice || err ? <Text style={{ color: '#ffe3e8', textAlign: 'center', fontWeight: '600' }}>{err ?? notice}</Text> : null}
           {google_ready && googleFlag ? <GoogleButton onPress={google} loading={busy} /> : null}
           <Pressable onPress={() => router.push('/sign-up')} accessibilityRole="button" style={({ pressed }) => ({ height: 54, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.9 : 1 })}>

@@ -69,7 +69,7 @@ export default function SignUp() {
   const bar = ['#d92d45', '#d98a1b', '#c9b021', '#2e9e6b'][Math.max(0, score - 1)] ?? t.border;
 
   return (
-    <AuthShell title="Create your account" subtitle="Free, private, and only for the people you invite." back>
+    <AuthShell title="Create your account" subtitle="Free, private, and only for the people you invite." back scene={{ prop: 'confetti', mood: 'open', friend: true }}>
       <TextField label="Your name" icon="person-outline" value={name} onChangeText={onName} autoCapitalize="words" autoComplete="name" textContentType="name" />
       <TextField label="Username" icon="at" value={username} onChangeText={(v) => { setTouchedUser(true); setUsername(v.toLowerCase()); }} autoCapitalize="none" autoCorrect={false} hint="3-24 characters: letters, numbers, . and _" />
       <TextField label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />

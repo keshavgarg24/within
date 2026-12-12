@@ -33,7 +33,9 @@ export default function NewChat() {
       const r = await api.post<{ id: string; needs_invite?: string[] }>('/v1/rooms', ids.length === 1 && mode === 'dm' ? { kind: 'dm', user_ids: ids } : { kind: 'group', name: name.trim(), user_ids: ids });
       if (r.needs_invite?.length) Alert.alert('Send them the link', 'Some people only join groups they choose to. Share the invite link from group info.');
       await syncChats().catch(() => {});
-      router.replace(`/chat/${r.id}`);
+      // close this sheet first, then open the chat: replacing a sheet in one move can leave iOS stuck
+      router.back();
+      setTimeout(() => router.push(`/chat/${r.id}` as never), 380);
     } catch (e) {
       Alert.alert('Could not start the chat', e instanceof Error ? e.message : '');
     } finally {

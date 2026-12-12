@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { maybeThankYou } from '@/store/prompts';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -42,6 +43,7 @@ export default function CreateOrJoin() {
       if (c.status === 'pending') return setPending(c.circle_name ?? 'the space');
       useUi.getState().setCircle(c.id);
       router.back();
+      void maybeThankYou(); // a short hello from the developer, once ever
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Something went wrong');
     } finally {

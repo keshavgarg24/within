@@ -3,11 +3,13 @@ import { FlashList } from '@shopify/flash-list';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View, ActivityIndicator } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, RefreshControl, ScrollView, Text, TextInput, View, ActivityIndicator } from 'react-native';
+import { Sheet } from '@/components/chat/Sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { PostCard } from '@/components/social/PostCard';
-import { Empty, ListSkeleton } from '@/components/ui';
+import { Button, Empty, ListSkeleton } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api, uploadMedia } from '@/lib/api';
 import { getKv, setKv } from '@/lib/chat/db';
@@ -21,7 +23,7 @@ import { useUploads } from '@/store/uploads';
 import { BRAND, space, TAB_BAR_SPACE, type, useTheme, z } from '@/theme';
 import type { Post, StoryGroup } from '@/types';
 
-const FILTERS = ['For you', 'Photos', 'Mine', 'Saved'] as const;
+const FILTERS = ['For you', 'Following', 'Photos', 'Mine', 'Saved'] as const;
 
 export default function Feed() {
   const t = useTheme();
@@ -39,16 +41,19 @@ export default function Feed() {
   const done = useRef(false);
   const loading = useRef(false);
 
+  const scope = filter === 'Following' ? '?scope=friends' : '';
   const refresh = useCallback(async () => {
     try {
-      const fresh = await api.get<Post[]>('/v1/feed');
+      const fresh = await api.get<Post[]>(`/v1/feed${scope}`);
       done.current = false;
       setPosts(fresh);
-      setKv('feed', fresh.slice(0, 30)).catch(() => {});
+      if (!scope) setKv('feed', fresh.slice(0, 30)).catch(() => {});
     } catch {
       setPosts((p) => p ?? []);
     }
-  }, []);
+  }, [scope]);
+  // switching to or from the following feed loads that list
+  useEffect(() => { void refresh(); }, [scope]);
 
   // show what was here last time at once, then bring it up to date
   useEffect(() => {
@@ -60,7 +65,7 @@ export default function Feed() {
     const last = posts?.[posts.length - 1];
     if (done.current || loading.current || !last) return;
     loading.current = true;
-    const older = await api.get<Post[]>(`/v1/feed?before=${last.id}`).catch(() => null);
+    const older = await api.get<Post[]>(`/v1/feed?before=${last.id}${scope ? '&scope=friends' : ''}`).catch(() => null);
     loading.current = false;
     if (!older) return;
     if (!older.length) done.current = true;
@@ -68,18 +73,36 @@ export default function Feed() {
   };
   const change = useCallback((id: number, next: Post | null) => setPosts((cur) => (cur ?? []).flatMap((p) => (p.id !== id ? [p] : next ? [next] : []))), []);
 
-  const addStory = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+  // A new story: choose or take a picture, add a few words, share. The picture is shown before it goes out.
+  const [chooser, setChooser] = useState<null | 'create' | 'story'>(null);
+  const [draft, setDraft] = useState<{ uri: string; w: number; h: number } | null>(null);
+  const [words, setWords] = useState('');
+  const [posting, setPosting] = useState(false);
+  const addStory = () => setChooser('story');
+  const pickStory = async (camera: boolean) => {
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return useToasts.getState().push({ title: 'Allow the camera in Settings', icon: 'camera' });
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, allowsEditing: true, aspect: [9, 16] };
+    const r = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     const a = r.assets?.[0];
-    if (!a) return;
+    if (a) {
+      setWords('');
+      setDraft({ uri: a.uri, w: a.width, h: a.height });
+    }
+  };
+  const shareStory = async () => {
+    if (!draft) return;
+    setPosting(true);
     try {
-      const photo = await preparePhoto(a.uri, a.width, a.height);
+      const photo = await preparePhoto(draft.uri, draft.w, draft.h);
       const key = await uploadMedia(photo.uri, 'image/jpeg', 'story');
-      await api.post('/v1/stories', { media_key: key });
-      useToasts.getState().push({ title: 'Story posted', body: 'Visible for 24 hours.', icon: 'sparkles' });
+      await api.post('/v1/stories', { media_key: key, caption: words.trim() });
+      setDraft(null);
+      useToasts.getState().push({ title: 'Story shared', body: 'Visible for 24 hours.', icon: 'sparkles' });
       stories.refetch();
     } catch {
-      useToasts.getState().push({ title: 'Could not post your story', icon: 'cloud-offline', tone: 'danger' });
+      useToasts.getState().push({ title: 'Could not share your story', icon: 'cloud-offline', tone: 'danger' });
+    } finally {
+      setPosting(false);
     }
   };
 
@@ -128,6 +151,9 @@ export default function Feed() {
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm, gap: 8 }}>
         <Text style={[type.title, { color: t.text, flex: 1 }]}>Feed</Text>
+        <Pressable onPress={() => setChooser('create')} hitSlop={8} accessibilityLabel="Create" style={{ width: z(38), height: z(38), borderRadius: z(19), backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="add" size={z(24)} color={t.text} />
+        </Pressable>
         <Pressable onPress={() => router.push('/notifications')} hitSlop={8} accessibilityLabel="Notifications" style={{ width: z(38), height: z(38), borderRadius: z(19), backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="notifications-outline" size={z(20)} color={t.text} />
         </Pressable>
@@ -154,6 +180,29 @@ export default function Feed() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
       />
+      <Sheet
+        visible={chooser !== null}
+        onClose={() => setChooser(null)}
+        title={chooser === 'story' ? 'Add to your story' : 'Create'}
+        items={chooser === 'story'
+          ? [
+              { label: 'Take a photo', icon: 'camera-outline', onPress: () => void pickStory(true) },
+              { label: 'Choose from your photos', icon: 'images-outline', onPress: () => void pickStory(false) },
+            ]
+          : [
+              { label: 'Post', detail: 'Photos and words for your people', icon: 'grid-outline', onPress: () => router.push('/compose') },
+              { label: 'Story', detail: 'Gone after 24 hours', icon: 'add-circle-outline', onPress: () => setChooser('story') },
+            ]}
+      />
+      <Sheet visible={!!draft} onClose={() => !posting && setDraft(null)} title="Your story">
+        {draft ? (
+          <View style={{ gap: 12, paddingHorizontal: 18, paddingBottom: 14 }}>
+            <Image source={{ uri: draft.uri }} style={{ alignSelf: 'center', width: 150, height: 266, borderRadius: 16 }} contentFit="cover" />
+            <TextInput value={words} onChangeText={setWords} maxLength={140} placeholder="Add a few words…" placeholderTextColor={t.textDim} style={{ color: t.text, fontSize: 16, padding: 14, borderRadius: 14, borderWidth: 1.5, borderColor: t.border, backgroundColor: t.bg }} />
+            <Button title="Share to your story" variant="accent" loading={posting} onPress={() => void shareStory()} />
+          </View>
+        ) : null}
+      </Sheet>
     </View>
   );
 }

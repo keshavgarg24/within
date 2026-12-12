@@ -28,7 +28,8 @@ export default function JoinGroup() {
         return router.back();
       }
       await syncChats();
-      router.replace(`/chat/${r.id}`);
+      router.back();
+      setTimeout(() => router.push(`/chat/${r.id}` as never), 380);
     } catch (e) {
       Alert.alert('Could not join', e instanceof Error ? e.message : '');
     } finally {
@@ -44,7 +45,7 @@ export default function JoinGroup() {
           <Text style={[type.title, { color: t.text, textAlign: 'center' }]}>{d.name}</Text>
           <Text style={[type.body, { color: t.textDim, textAlign: 'center' }]}>{d.description || 'A group on Within'}</Text>
           <Text style={[type.small, { color: t.textDim }]}>{d.members} people</Text>
-          <Button title={d.joined ? 'Open chat' : d.approval ? 'Ask to join' : 'Join group'} variant="accent" loading={busy} onPress={d.joined ? () => router.replace(`/chat/${d.id}`) : join} />
+          <Button title={d.joined ? 'Open chat' : d.approval ? 'Ask to join' : 'Join group'} variant="accent" loading={busy} onPress={d.joined ? () => { router.back(); setTimeout(() => router.push(`/chat/${d.id}` as never), 380); } : join} />
         </View>
       ) : null}
     </ScreenFrame>

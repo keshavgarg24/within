@@ -95,7 +95,7 @@ const config: ExpoConfig = {
     'expo-font',
     ['expo-splash-screen', { backgroundColor: SPLASH }],
     ['expo-location', { isIosBackgroundLocationEnabled: true, isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
-    ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png' }],
+    ['expo-notifications', { color: BRAND, icon: './assets/notification-icon.png', sounds: ['./assets/sounds/within.wav'] }],
     ['expo-local-authentication', { faceIDPermission: 'Within can ask for Face ID before opening, to keep your family\'s locations private.' }],
     ...googlePlugin,
     [

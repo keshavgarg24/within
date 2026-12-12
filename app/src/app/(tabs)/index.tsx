@@ -23,8 +23,10 @@ import { duration } from '@/lib/format';
 import { currentPoint, requestTracking, startTracking, trackingPermission, TrackingState } from '@/lib/tracking';
 import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
+import { HomeMessage } from '@/components/HomeMessage';
+import { useTrails } from '@/hooks/useTrails';
 import { useUi } from '@/store/ui';
-import { TAB_INSET, type, useTheme, z } from '@/theme';
+import { TAB_INSET, type, useFullHeight, useTheme, z } from '@/theme';
 
 type Section = 'people' | 'pets' | 'places' | 'lists' | 'events';
 const SECTIONS: [Section, IconName, string][] = [
@@ -36,10 +38,11 @@ const SECTIONS: [Section, IconName, string][] = [
 ];
 
 export default function Circles() {
+  const inboxCount = useUi((x) => x.unread);
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const height = useFullHeight();
   const me = useAuth((s) => s.me)!;
   const { circle, circles, members, places, loading, refetch } = useCircle();
   const meetupsOn = useFlag('meetups');
@@ -67,6 +70,9 @@ export default function Circles() {
   );
   const pinnedId = chosen && located.some((m) => m.user.id === chosen) ? chosen : fallback;
   const pinnedMember = members.find((m) => m.user.id === pinnedId);
+  // the line behind everyone who is moving right now
+  const trailsOn = useFlag('live_trails');
+  const trails = useTrails(!trailsOn ? [] : located.filter((m) => !m.bubble || m.user.id === me.id).map((m) => ({ id: m.user.id, speed: m.location!.speed, ts: m.location!.ts })));
 
   const people = useMemo<MapPerson[]>(
     () =>
@@ -88,20 +94,29 @@ export default function Circles() {
           selected: m.user.id === me.id && m.user.id !== pinnedId,
           pinned: m.user.id === pinnedId,
           accuracy: l.accuracy,
+          heading: l.heading,
+          speed: l.speed,
           stale: Date.now() - new Date(l.ts).getTime() > 20 * 60_000,
         }];
       }),
     [members, me.id, pinnedId],
   );
 
-  // Frame the followed person together with me, once per space and whenever the choice changes.
+  // Open exactly on the followed person (or me when nobody else is shared), once per space and whenever the choice changes.
+  // The map may still be loading its style on the first try, so the move is repeated once a moment later.
   const framed = useRef('');
   useEffect(() => {
     const key = `${circle?.id}:${pinnedId}`;
     if (!circle || framed.current === key || people.length === 0) return;
+    const target = people.find((p) => p.pinned) ?? people.find((p) => p.id === me.id) ?? people[0]!;
     framed.current = key;
-    const view = people.filter((p) => p.pinned || p.id === me.id);
-    setTimeout(() => map.current?.fit(view.length ? view : people), 300);
+    const go = () => map.current?.focus(target);
+    const a = setTimeout(go, 300);
+    const b = setTimeout(go, 1200);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
   }, [circle?.id, pinnedId, people.length > 0]);
   useEffect(() => {
     void usePinned.getState().load();
@@ -128,22 +143,32 @@ export default function Circles() {
         ref={map}
         mapType={mapType}
         people={people}
+        trails={trails}
         places={showPlaces ? places : []}
         bottomInset={Math.round(height * 0.4)}
         onPressPerson={(id) => router.push(`/member/${id}`)}
       />
       <CircleHeader circles={circles} circle={circle} />
+      <HomeMessage top={insets.top + z(8)} />
       {pinnedMember && pinnedMember.user.id !== me.id && pinnedMember.location ? (
         <PinnedCard m={pinnedMember} from={located.find((x) => x.user.id === me.id)?.location} top={insets.top + z(64)} onOpen={() => router.push(`/member/${pinnedMember.user.id}`)} onFocus={() => map.current?.focus(pinnedMember.location!)} />
       ) : null}
 
-      {circle ? (
-        <View style={{ position: 'absolute', right: 14, top: insets.top + z(60) }}>
+      <View style={{ position: 'absolute', right: 14, top: insets.top + z(60), gap: 10 }}>
+        <Glass onPress={() => router.push('/notifications')} label={inboxCount ? `Inbox, ${inboxCount} new` : 'Inbox'} style={{ width: z(44), height: z(44), borderRadius: 14 }}>
+          <Ionicons name={inboxCount ? 'notifications' : 'notifications-outline'} size={z(21)} color={t.text} />
+          {inboxCount ? (
+            <View style={{ position: 'absolute', top: -5, right: -5, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 5, backgroundColor: t.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: t.bg }}>
+              <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: '800' }}>{inboxCount > 9 ? '9+' : inboxCount}</Text>
+            </View>
+          ) : null}
+        </Glass>
+        {circle ? (
           <Glass onPress={() => router.push(`/chat/${circle.room_id}`)} label="Space chat" style={{ width: z(44), height: z(44), borderRadius: 14 }}>
             <Ionicons name="chatbubble-ellipses-outline" size={z(21)} color={t.text} />
           </Glass>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
 
       <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: 14, right: 14, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: 14 }, floating]}>
         <SosButton />

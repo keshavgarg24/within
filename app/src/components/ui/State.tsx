@@ -9,7 +9,7 @@ import { Button, type IconName } from './Button';
 export function Empty({ art = 'circle', title, body, action, onAction }: { art?: ArtKind; title: string; body?: string; action?: string; onAction?: () => void }) {
   const t = useTheme();
   return (
-    <View style={{ alignItems: 'center', padding: space.xl, gap: 8 }}>
+    <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: 300, padding: space.xl, gap: 8 }}>
       <Illustration kind={art} size={124} />
       <Text style={[type.h2, { color: t.text, textAlign: 'center', marginTop: 6 }]}>{title}</Text>
       {body ? <Text style={[type.body, { color: t.textDim, textAlign: 'center', maxWidth: 320 }]}>{body}</Text> : null}
@@ -22,7 +22,7 @@ export function Empty({ art = 'circle', title, body, action, onAction }: { art?:
 export function ErrorState({ message, onRetry }: { message?: string | null; onRetry?: () => void }) {
   const t = useTheme();
   return (
-    <View style={{ alignItems: 'center', padding: space.xl, gap: 8 }}>
+    <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: 300, padding: space.xl, gap: 8 }}>
       <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: t.danger + '1f', alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name="cloud-offline-outline" size={30} color={t.danger} />
       </View>
@@ -47,7 +47,7 @@ export function Skeleton({ height = 16, width = '100%', radius: r = 10 }: { heig
 export function ListSkeleton({ rows = 4 }: { rows?: number }) {
   const t = useTheme();
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 12, minHeight: Math.max(rows, 4) * 94 }}>
       {Array.from({ length: rows }, (_, i) => (
         <View key={i} style={{ flexDirection: 'row', gap: 14, alignItems: 'center', backgroundColor: t.surface, borderRadius: radius.lg, padding: 14 }}>
           <Skeleton width={54} height={54} radius={27} />
@@ -73,8 +73,8 @@ export function Banner({ tone = 'info', icon, title, body, action, onAction, onC
   const t = useTheme();
   const c = { info: t.accent, warning: t.warning, danger: t.danger, success: t.success }[tone];
   return (
-    <View style={{ flexDirection: 'row', gap: 12, backgroundColor: c + '1c', borderRadius: radius.lg, padding: 14, alignItems: 'flex-start' }}>
-      <Ionicons name={icon ?? (tone === 'success' ? 'checkmark-circle' : tone === 'info' ? 'information-circle' : 'warning')} size={22} color={c} style={{ marginTop: 1 }} />
+    <View style={{ flexDirection: 'row', gap: 12, backgroundColor: c + '1c', borderRadius: radius.lg, paddingVertical: body || action ? 14 : 12, paddingHorizontal: 14, alignItems: body || action ? 'flex-start' : 'center' }}>
+      <Ionicons name={icon ?? (tone === 'success' ? 'checkmark-circle' : tone === 'info' ? 'information-circle' : 'warning')} size={22} color={c} style={{ marginTop: body || action ? 1 : 0 }} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={[type.small, { color: t.text, fontWeight: '800' }]}>{title}</Text>
         {body ? <Text style={[type.small, { color: t.textDim }]}>{body}</Text> : null}

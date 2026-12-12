@@ -10,7 +10,9 @@ import { useChats } from '@/lib/chat/store';
 import { usePrivacy } from '@/lib/privacy/store';
 import { animatedUrl, ANIMATED_PACK, GIPHY_PACK, giphyStickerUrl } from '@/lib/chat/stickers';
 import { emojiImage } from '@/lib/emoji/providers';
-import { bigEmojiCount, callText, clockTime, gifUrl, systemText, type Tick } from '@/lib/chat/text';
+import { useFlags } from '@/store/flags';
+import { PhraseCard } from './PhraseCard';
+import { bigEmojiCount, quickPhrase, callText, clockTime, gifUrl, systemText, type Tick } from '@/lib/chat/text';
 import type { ChatMessage, ChatRoom } from '@/lib/chat/types';
 import { clock } from '@/lib/format';
 import { themeOf } from '@/lib/chat/look';
@@ -197,7 +199,8 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
   const role = room.roles.find((r) => member?.role_ids.includes(r.id));
   const sticker = !m.deleted && !locked && m.kind === 'sticker';
   const big = !m.deleted && !locked && m.kind === 'text' && !m.reply_to ? bigEmojiCount(m.body) : 0;
-  const bare = sticker || big > 0;
+  const phrase = useFlags.getState().flags.quick_greetings !== false && !big && !m.deleted && !locked && m.kind === 'text' && !m.reply_to && !m.meta.link ? quickPhrase(m.body) : null;
+  const bare = sticker || big > 0 || !!phrase;
   const reactions = new Map<string, number>();
   m.reactions.forEach((r) => reactions.set(r.emoji, (reactions.get(r.emoji) ?? 0) + 1));
   const names = [...room.members.map((x) => x.name), ...room.roles.map((r) => r.name), 'everyone'];
@@ -237,6 +240,7 @@ export const Bubble = memo(function Bubble({ message: m, room, me, tick, first, 
       const remote = emojiImage(s.pack, s.id) ?? (s.pack === ANIMATED_PACK && /^[a-f0-9_]+$/.test(s.id) ? animatedUrl(s.id) : s.pack === GIPHY_PACK && /^[A-Za-z0-9]+$/.test(s.id) ? giphyStickerUrl(s.id) : null);
       return remote ? <Image source={{ uri: remote }} style={{ width: z(130), height: z(130) }} contentFit="contain" cachePolicy="disk" accessibilityLabel={m.body || 'Sticker'} /> : <StickerArt pack={s.pack} id={s.id} />;
     }
+    if (phrase) return <PhraseCard emoji={phrase.emoji} text={phrase.text} mine={mine} fresh={Date.now() - Date.parse(m.created_at) < 8000} />;
     if (big) return <Text style={{ fontSize: big === 1 ? 62 : big === 2 ? 48 : 40 }}>{m.body.trim()}</Text>;
     return (
       <>

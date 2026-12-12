@@ -33,12 +33,18 @@ export default function Compose() {
     setBusy(true);
     setErr(null);
     try {
-      const media_keys: string[] = [];
-      for (const [n, a] of photos.entries()) {
-        setStep(photos.length > 1 ? `Photo ${n + 1} of ${photos.length}` : 'Uploading');
-        const small = await preparePhoto(a.uri, a.width, a.height);
-        media_keys.push(await uploadMedia(small.uri, 'image/jpeg', 'post'));
-      }
+      // all the pictures are resized and sent at the same time, so ten photos take about as long as one
+      let done = 0;
+      setStep(photos.length > 1 ? `Uploading ${photos.length} photos` : 'Uploading');
+      const media_keys = await Promise.all(
+        photos.map(async (a) => {
+          const small = await preparePhoto(a.uri, a.width, a.height);
+          const key = await uploadMedia(small.uri, 'image/jpeg', 'post');
+          done += 1;
+          setStep(photos.length > 1 ? `Uploaded ${done} of ${photos.length}` : 'Uploading');
+          return key;
+        }),
+      );
       setStep('Posting');
       await api.post('/v1/posts', { caption: caption.trim(), media_keys, visibility });
       router.back();
@@ -59,6 +65,7 @@ export default function Compose() {
   return (
     <ScreenFrame title="New post" modal keyboard footer={<Button title={busy && step ? step : 'Post'} variant="accent" onPress={post} loading={busy} disabled={!photos.length && !caption.trim()} />}>
       <TextInput value={caption} onChangeText={setCaption} placeholder="What's happening?" placeholderTextColor={t.textDim} multiline maxLength={2000} accessibilityLabel="Caption" style={{ minHeight: z(96), color: t.text, fontSize: z(18), textAlignVertical: 'top' }} />
+      <Text style={{ alignSelf: 'flex-end', color: caption.length > 1800 ? t.danger : t.textDim, fontSize: z(12) }}>{caption.length}/2000{photos.length ? ` · ${photos.length} photo${photos.length === 1 ? '' : 's'}` : ''}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {photos.map((a, i) => (
           <View key={a.uri}>

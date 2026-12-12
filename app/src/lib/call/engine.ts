@@ -67,9 +67,9 @@ async function microphone() {
   return stream.getAudioTracks()[0]!;
 }
 
-async function startTalking(s: Session) {
+async function startTalking(s: Session, ready?: Promise<Awaited<ReturnType<typeof microphone>> | null>) {
   if (s.producer || !s.device.canProduce('audio')) return;
-  const track = await microphone();
+  const track = (await ready) ?? (await microphone());
   s.producer = await s.send.produce({
     track: track as unknown as MediaStreamTrack,
     // forward error correction rides out lost packets; DTX sends almost nothing during silence
@@ -184,8 +184,10 @@ async function connect(callId: string, nativeId: string | null) {
   }
   set({ status: 'connecting' });
   Calls.prepareAudioSessionForCall(false);
-  const res = await api.post<Joined>(`/v1/calls/${callId}/join`);
-  const device = await Device.factory({ handlerName: 'ReactNative106' });
+  // The microphone, the server join and the media engine are independent, so they start together instead of one after
+  // another. This is most of the time between answering and hearing the other person.
+  const mic = microphone().catch(() => null);
+  const [res, device] = await Promise.all([api.post<Joined>(`/v1/calls/${callId}/join`), Device.factory({ handlerName: 'ReactNative106' })]);
   await device.load({ routerRtpCapabilities: res.media.rtpCapabilities });
   const s: Session = {
     id: callId, nativeId, device,
@@ -201,8 +203,11 @@ async function connect(callId: string, nativeId: string | null) {
   });
   set({ call: res.call, canSpeak: res.can_speak, muted: false, hand: false });
   applyCall(res.call);
-  if (res.can_speak) await startTalking(s);
-  await syncProducers(s, res.media.producers);
+  // listen to the others while our own audio is being set up
+  const listening = syncProducers(s, res.media.producers);
+  if (res.can_speak) await startTalking(s, mic);
+  else void mic.then((t) => t?.stop());
+  await listening;
   s.timers = [setInterval(() => void heartbeat(), 6000), setInterval(() => void watchSpeakers(), 700)];
   const unwatch = [watchRoute(), watchNetwork()];
   s.unwatch = () => unwatch.forEach((u) => u.remove());

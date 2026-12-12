@@ -1,13 +1,14 @@
 import * as AppIntents from 'expo-app-intents';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
 import { initCalls } from '@/lib/call/engine';
 import { watchPrivacyRules } from '@/lib/privacy/store';
 import { startChats, useChats } from '@/lib/chat/store';
+import { warmKeyboard } from '@/lib/chat/warm';
 import { previewText, roomTitle } from '@/lib/chat/text';
 import { onCrash } from '@/lib/crash';
 import { since } from '@/lib/format';
@@ -23,17 +24,19 @@ import { useLive } from '@/store/live';
 import type { Season } from '@/store/season';
 import { useSettings } from '@/store/settings';
 import { useToasts } from '@/store/toasts';
+import { usePeople } from '@/store/people';
+import { maybeAskNotifications, maybeSuggestPlace, type PlaceIdea } from '@/store/prompts';
 import { useUi } from '@/store/ui';
 import type { Circle, Member, Point } from '@/types';
 
 /** Everything that runs while signed in: live socket, banners, push, location, widgets and Siri. */
 export function Session() {
   const me = useAuth((s) => s.me);
-  const welcomed = useRef(false); // the welcome screens open once, however many times this effect runs
 
   useEffect(() => {
     if (!me) return;
     realtime.start();
+    warmKeyboard();
     const push = useToasts.getState().push;
     const off: (() => void)[] = [];
 
@@ -152,15 +155,32 @@ export function Session() {
     off.push(() => tap.remove());
     off.push(onCrash((visible) => visible && router.push('/sos?mode=crash' as never)));
     off.push(registerActivities());
+    // a message or alert that arrives while the app is open: a small banner with the sender's picture
+    const shown = Notifications.addNotificationReceivedListener((n) => {
+      const c = n.request.content;
+      const d = pushData(n);
+      if (!c.title && !c.body) return;
+      if (d.type === 'sos' || d.type === 'crash' || d.type === 'crash_check' || d.type === 'overdue') return;
+      if (d.room_id && useUi.getState().activeRoom === d.room_id) return;
+      const who = d.user_id ? usePeople.getState().byId[d.user_id] : undefined;
+      const href = routeFor(d);
+      push({ title: c.title ?? '', body: c.body ?? undefined, icon: d.room_id ? 'chatbubble' : 'notifications', href: href ?? undefined, avatar: who ? { name: who.display_name, key: who.avatar_key } : c.title ? { name: c.title } : undefined });
+    });
+    off.push(() => shown.remove());
 
-    // new accounts go through onboarding first, which asks for permissions at the right moment
+    // new accounts see the welcome screens first (the root layout shows them), which ask for permissions at the right moment
     isOnboarded(me.id).then((done) => {
-      if (useAuth.getState().needsName) router.replace('/your-name' as never);
-      else if (!done && !welcomed.current) {
-        welcomed.current = true;
-        router.replace('/onboarding' as never);
+      if (done && !useAuth.getState().needsName) {
+        registerForPush().then(() => reportDeviceState()).catch(() => {});
+        setTimeout(() => void maybeAskNotifications(true), 25_000); // a calm nudge, well after the app has opened
+        setTimeout(() => void maybeSuggestPlace(() => api.get<PlaceIdea[]>('/v1/place-suggestions')), 45_000);
+        // once per launch, if there is a spot worth adding to the places journal
+        setTimeout(() => {
+          api.get<{ together: boolean; minutes: number }[]>('/v1/visited-suggestions').then((s) => {
+            if (s.length) push({ title: s[0]!.together ? 'You went somewhere together' : 'Add a place you have been?', body: 'Tap to add it to your places, with photos.', icon: 'location', href: '/visited' });
+          }).catch(() => {});
+        }, 60_000);
       }
-      else registerForPush().then(() => reportDeviceState()).catch(() => {});
     });
     useSettings.getState().load();
     provisionSiri();
@@ -191,6 +211,13 @@ export function Session() {
       if (intent.name === 'checkIn') router.push('/safety?do=checkin' as never);
       if (intent.name === 'sos') router.push('/sos' as never);
       if (intent.name === 'journey') router.push('/journey' as never);
+      if (intent.name === 'openChats') router.push('/(tabs)/chat' as never);
+      if (intent.name === 'openMap') router.push('/' as never);
+      if (intent.name === 'liveLink') router.push('/share-links' as never);
+      if (intent.name === 'messagePerson') {
+        const uid = String(intent.params.id);
+        api.post<{ id: string }>('/v1/rooms', { kind: 'dm', user_ids: [uid] }).then((r) => router.push(`/chat/${r.id}` as never)).catch(() => router.push('/(tabs)/chat' as never));
+      }
       if (intent.name === 'findPerson') router.push(`/member/${String(intent.params.id)}` as never);
     }
   });

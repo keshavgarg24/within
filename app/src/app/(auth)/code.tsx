@@ -9,7 +9,7 @@ export default function Code() {
   const { email, signup } = useLocalSearchParams<{ email: string; signup?: string }>();
   const { verifySignup, resendSignup, signInWithCode, requestCode } = useAuth();
   return (
-    <AuthShell title="Check your email" subtitle={`We sent a 6-digit code to ${email}.`} back>
+    <AuthShell scene={{ prop: 'mail', mood: 'wow' }} title="Check your email" subtitle={`We sent a 6-digit code to ${email}.`} back>
       <CodeForm
         action={signup ? 'Create account' : 'Sign in'}
         submit={async (code) => {

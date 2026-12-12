@@ -15,7 +15,7 @@ export default function ConfirmEmail() {
     send().catch(() => {});
   }, []);
   return (
-    <AuthShell title="Confirm your email" subtitle={`Type the code we sent to ${me?.email ?? 'your address'} to continue.`}>
+    <AuthShell scene={{ prop: 'mail', mood: 'wow' }} title="Confirm your email" subtitle={`Type the code we sent to ${me?.email ?? 'your address'} to continue.`}>
       <CodeForm
         action="Confirm"
         submit={async (code) => {

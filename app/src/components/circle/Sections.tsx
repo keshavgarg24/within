@@ -1,9 +1,10 @@
 // The Pets, Places, Lists and Events sections of the circle sheet.
+import { Illustration, type ArtKind } from '@/components/brand/Illustration';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { Button, Card, Chip, TextField } from '@/components/ui';
+import { Button, Card, Chip, Skeleton, TextField } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
 import { ago, clock, dayLabel, placeIcon } from '@/lib/format';
@@ -18,10 +19,20 @@ function Title({ children }: { children: string }) {
 const confirmDelete = (what: string, run: () => void) =>
   Alert.alert(`Delete ${what}?`, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: run }]);
 
-function Hint({ title, body }: { title: string; body: string }) {
+/** Reserves the room a section will take, so it does not jump open when its data arrives. */
+function Loading({ rows = 2 }: { rows?: number }) {
+  return (
+    <View style={{ gap: 10, minHeight: rows * 62 }}>
+      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} height={52} radius={16} />)}
+    </View>
+  );
+}
+
+function Hint({ title, body, art = 'circle' }: { title: string; body: string; art?: ArtKind }) {
   const t = useTheme();
   return (
-    <View style={{ alignItems: 'center', gap: 4, paddingVertical: 8 }}>
+    <View style={{ alignItems: 'center', gap: 4, paddingVertical: 8, minHeight: 150, justifyContent: 'center' }}>
+      <Illustration kind={art} size={64} />
       <Text style={[type.h2, { color: t.text, textAlign: 'center' }]}>{title}</Text>
       <Text style={[type.small, { color: t.textDim, textAlign: 'center' }]}>{body}</Text>
     </View>
@@ -35,7 +46,7 @@ export function Places({ circleId, places, refetch, onFocus }: { circleId: strin
     <>
       <Title>Places</Title>
       <Card style={{ gap: 14 }}>
-        {places.length === 0 ? <Hint title="Save the places that matter most" body="Know the moment people arrive or leave." /> : null}
+        {places.length === 0 ? <Hint art="home" title="Save the places that matter most" body="Know the moment people arrive or leave." /> : null}
         {places.map((p) => (
           <Pressable key={p.id} onPress={() => onFocus(p)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: t.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
@@ -69,6 +80,7 @@ export function Pets({ circleId, members }: { circleId: string; members: Member[
   return (
     <>
       <Title>Pets</Title>
+      {pets.data === undefined ? <Loading /> : null}
       {pets.data?.map((p) => (
         <Card key={p.id} style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -89,7 +101,7 @@ export function Pets({ circleId, members }: { circleId: string; members: Member[
         </Card>
       ))}
       <Card style={{ gap: 12 }}>
-        {pets.data?.length === 0 ? <Hint title="Keep pet care in sync" body="Log walks, meals and medicine so nobody does it twice." /> : null}
+        {pets.data?.length === 0 ? <Hint art="pet" title="Keep pet care in sync" body="Log walks, meals and medicine so nobody does it twice." /> : null}
         <TextField label="Pet name" value={name} onChangeText={setName} placeholder="Coco" />
         <Button title="Add a pet" variant="soft" icon="add" disabled={!name.trim()} onPress={() => api.post(`/v1/circles/${circleId}/pets`, { name, species: 'dog' }).then(() => { setName(''); pets.refetch(); })} />
       </Card>
@@ -109,6 +121,7 @@ export function Lists({ circleId }: { circleId: string }) {
   return (
     <>
       <Title>Lists</Title>
+      {lists.data === undefined ? <Loading /> : null}
       {lists.data?.map((l) => (
         <Card key={l.id} style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -150,8 +163,9 @@ export function Events({ circleId }: { circleId: string }) {
     <>
       <Title>Upcoming events</Title>
       <Card style={{ gap: 14 }}>
-        {events.data?.length === 0 ? <Hint title="Nothing planned" body="Dinners, school runs, birthdays: everyone gets notified." /> : null}
-        {events.data?.map((g) => (
+        {events.data?.length === 0 ? <Hint art="event" title="Nothing planned" body="Dinners, school runs, birthdays: everyone gets notified." /> : null}
+        {events.data === undefined ? <Loading /> : null}
+      {events.data?.map((g) => (
           <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <Ionicons name="calendar" size={24} color={t.accent} />
             <View style={{ flex: 1 }}>

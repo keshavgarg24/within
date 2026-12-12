@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
 import { crashSuspected } from './crash';
+import { createLocationFilter } from './locationFilter';
 import { realtime } from './realtime';
 import type { Point } from '@/types';
 
@@ -32,7 +33,8 @@ const OPTIONS: Record<Mode, Location.LocationTaskOptions> = {
 
 // Android refuses to restart the location service while the app is closed, so a mode change would silently fail and
 // leave the phone on rough, slow updates. It therefore runs one precise profile all the time. iPhone can change.
-const ANDROID: Location.LocationTaskOptions = { accuracy: Location.Accuracy.High, distanceInterval: 15, timeInterval: 12_000 };
+// A fix at least every 8 s and 10 m: a car then leaves a point about every 100-150 m, which keeps trips and speed checks true.
+const ANDROID: Location.LocationTaskOptions = { accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 8_000 };
 
 const options = (m: Mode): Location.LocationTaskOptions => ({
   ...(Platform.OS === 'android' ? ANDROID : OPTIONS[m]),
@@ -111,7 +113,7 @@ export async function toPoint(l: Location.LocationObject): Promise<Point> {
     speed,
     heading: Math.max(0, l.coords.heading ?? 0),
     ...(await battery()),
-    activity: speed > 6 ? 'driving' : speed > 0.7 ? 'walking' : 'still',
+    activity: speed >= 7 ? 'driving' : speed > 0.7 ? 'moving' : 'still',
     phone_use: speed > 6 && Date.now() - handledPhone < 5_000,
   };
 }
@@ -148,8 +150,16 @@ export const onOwnPoint = (f: (p: Point) => void) => {
   return () => void listeners.delete(f);
 };
 
+// Raw fixes wander and sometimes jump; see locationFilter.ts. One filter for the whole stream, background or not.
+const filter = createLocationFilter();
+
 async function handle(locations: Location.LocationObject[]) {
-  const points = await Promise.all(locations.map(toPoint));
+  const cleaned: Location.LocationObject[] = [];
+  for (const l of [...locations].sort((a, b) => a.timestamp - b.timestamp)) {
+    const out = filter.accept({ ts: l.timestamp, lat: l.coords.latitude, lng: l.coords.longitude, accuracy: l.coords.accuracy ?? 0, speed: l.coords.speed, heading: l.coords.heading });
+    if (out) cleaned.push({ ...l, coords: { ...l.coords, latitude: out.lat, longitude: out.lng, accuracy: out.accuracy > 0 ? out.accuracy : l.coords.accuracy } });
+  }
+  const points = await Promise.all(cleaned.map(toPoint));
   const last = points[points.length - 1];
   if (!last) return;
   adapt(last.speed);
@@ -203,6 +213,7 @@ export async function stopTracking() {
   foreground?.remove();
   foreground = null;
   setSensors(false);
+  filter.reset();
   if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
   pending.length = 0;
 }

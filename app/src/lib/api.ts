@@ -17,6 +17,7 @@ export class ApiError extends Error {
 
 // Server errors are short codes where the app has its own wording.
 const FRIENDLY: Record<string, string> = {
+  use_google: 'This email is signed in with Google. Tap "Continue with Google", or use "Forgot password" to add a password.',
   verify_email: 'Confirm your email address to continue.',
   account_suspended: 'This account has been suspended. Contact support if you think this is a mistake.',
   account_pending_deletion: 'This account is scheduled for deletion.',

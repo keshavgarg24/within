@@ -16,11 +16,11 @@ import type { Place } from '@/types';
 
 /** Add or edit a saved place: find it by name or address, or tap the map; choose an icon and how close counts as "there". */
 export default function PlaceEditor() {
-  const p = useLocalSearchParams<{ circle: string; id?: string; lat?: string; lng?: string }>();
+  const p = useLocalSearchParams<{ circle: string; id?: string; lat?: string; lng?: string; name?: string }>();
   const t = useTheme();
   const router = useRouter();
   const map = useRef<MapHandle>(null);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(p.name ?? '');
   const [icon, setIcon] = useState('home');
   const [radius, setRadius] = useState(150);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(p.lat && p.lng ? { lat: Number(p.lat), lng: Number(p.lng) } : null);

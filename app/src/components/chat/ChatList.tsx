@@ -45,7 +45,7 @@ export function ChatRow({ room, onPress, onLongPress }: { room: ChatRoom; onPres
   else if (room.mine.preview === 'name' && last) preview = 'New message';
 
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={250} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: pressed ? t.surfaceAlt : 'transparent' })}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={500} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: pressed ? t.surfaceAlt : 'transparent' })}>
       <ChatAvatar room={room} me={me} size={z(50)} />
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -105,7 +105,7 @@ export function ChatList({ rooms }: { rooms: ChatRoom[] }) {
       { label: room.unread || r.marked_unread ? 'Mark as read' : 'Mark as unread', icon: 'mail-unread-outline', onPress: () => set(room.id, { marked_unread: !(room.unread || r.marked_unread) }) },
       { label: r.archived ? 'Unarchive' : 'Archive', icon: 'archive-outline', onPress: () => set(room.id, { archived: !r.archived }) },
       { label: r.locked ? 'Remove lock' : `Lock with ${BIOMETRY} or passcode`, icon: r.locked ? 'lock-open-outline' : 'lock-closed-outline', onPress: () => set(room.id, { locked: !r.locked }) },
-      { label: r.hidden ? 'Unhide' : 'Hide in the secret folder', icon: 'eye-off-outline', onPress: () => set(room.id, { hidden: !r.hidden }) },
+      { label: r.hidden ? 'Unhide' : 'Hide in the secret folder', icon: 'eye-off-outline', onPress: () => (r.hidden ? set(room.id, { hidden: false }) : Alert.alert('Hide this chat?', 'It leaves the chat list, and new messages will not show there either. Open it any time from Hidden chats.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Hide', onPress: () => set(room.id, { hidden: true }) }])) },
       { label: 'What the list shows', icon: 'chatbox-ellipses-outline', onPress: () => page('preview') },
       { label: 'Add to folder', icon: 'folder-outline', onPress: () => page('folder') },
       { label: 'Clear messages', icon: 'trash-outline', danger: true, onPress: () => Alert.alert('Clear this chat?', 'Messages are removed for you only.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear', style: 'destructive', onPress: () => set(room.id, { clear: true }) }]) },

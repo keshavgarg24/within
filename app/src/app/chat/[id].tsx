@@ -5,9 +5,9 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardChatScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '@/components/chat/Backdrop';
 import { Bubble, type BubbleActions } from '@/components/chat/Bubble';
@@ -33,6 +33,14 @@ import { useUi } from '@/store/ui';
 import { useTheme } from '@/theme';
 
 const QUICK = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+
+/**
+ * The message list's scroll view. It moves with the keyboard on the UI thread, so the newest messages stay in view
+ * while the keyboard opens and closes (instead of being covered, or jumping after the fact).
+ */
+const ChatScroll = forwardRef<any, any>(function ChatScroll(props, ref) {
+  return <KeyboardChatScrollView ref={ref} keyboardLiftBehavior="always" {...props} />;
+});
 
 export default function ChatRoomScreen() {
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
@@ -99,6 +107,20 @@ export default function ChatRoomScreen() {
   }, [id]);
 
   const newest = messages.length ? messages[messages.length - 1]! : undefined;
+  // Opening or closing the keyboard keeps the newest message in view when that is where the reader was, and
+  // messages that arrive while reading older ones are counted on the jump button instead of pulling the list away.
+  const bottom = useRef(true);
+  bottom.current = atBottom;
+  const [fresh, setFresh] = useState(0);
+  const lastSeen = useRef<number | string | undefined>(undefined);
+  useEffect(() => {
+    const key = newest?.client_id ?? newest?.id;
+    if (key === lastSeen.current) return;
+    const first = lastSeen.current === undefined;
+    lastSeen.current = key;
+    if (!first && !bottom.current && newest && newest.sender_id !== me) setFresh((n) => n + 1);
+  }, [newest?.client_id, newest?.id]);
+  useEffect(() => { if (atBottom) setFresh(0); }, [atBottom]);
   useEffect(() => {
     if (open && newest?.id && atBottom) markRead(id, newest.id);
   }, [open, newest?.id, atBottom]);
@@ -282,7 +304,7 @@ export default function ChatRoomScreen() {
   );
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.bg }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Backdrop room={id} name={wallpaperName} version={useChats.getState().version[id] ?? 0} />
       <View style={{ paddingTop: insets.top, backgroundColor: t.surface, borderBottomWidth: 1, borderBottomColor: t.border }}>
         {selected.length ? (
@@ -350,6 +372,7 @@ export default function ChatRoomScreen() {
         ) : (
           <FlashList
             ref={list}
+            renderScrollComponent={ChatScroll}
             data={messages}
             keyExtractor={(m) => m.client_id ?? `s${m.id}`}
             getItemType={(m) => m.kind}
@@ -397,12 +420,16 @@ export default function ChatRoomScreen() {
           />
         )}
         {!atBottom && query === null ? (
-          <Pressable onPress={() => list.current?.scrollToEnd({ animated: true })} accessibilityLabel="Jump to newest" style={{ position: 'absolute', right: 12, bottom: 10, width: 38, height: 38, borderRadius: 19, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.border }}>
+          <KeyboardStickyView style={{ position: 'absolute', right: 12, bottom: 10 }}>
+          <Pressable onPress={() => list.current?.scrollToEnd({ animated: true })} accessibilityLabel="Jump to newest" style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.border }}>
             <Ionicons name="chevron-down" size={20} color={t.text} />
+            {fresh > 0 ? <View style={{ position: 'absolute', top: -7, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{fresh > 99 ? '99+' : fresh}</Text></View> : null}
           </Pressable>
+          </KeyboardStickyView>
         ) : null}
       </View>
 
+      <KeyboardStickyView>
       <Composer
         room={room}
         me={me}
@@ -427,6 +454,7 @@ export default function ChatRoomScreen() {
           editMessage(m, body).catch((e) => Alert.alert('Could not edit', e.message));
         }}
       />
+      </KeyboardStickyView>
 
       <Sheet visible={!!menuFor} onClose={() => setMenuFor(null)} items={menuFor ? menuItems(menuFor) : []}>
         {menuFor && !menuFor.deleted && menuFor.id ? (
@@ -477,7 +505,7 @@ export default function ChatRoomScreen() {
           </Pressable>
         </View>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

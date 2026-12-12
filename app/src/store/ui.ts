@@ -10,7 +10,9 @@ type UiState = {
   traffic: boolean;
   buildings: boolean;
   pois: boolean;
-  setMapDetail(k: 'showPlaces' | 'traffic' | 'buildings' | 'pois', v: boolean): void;
+  /** Overture businesses on the Android map. */
+  businesses: boolean;
+  setMapDetail(k: 'showPlaces' | 'traffic' | 'buildings' | 'pois' | 'businesses', v: boolean): void;
   setActiveRoom(id: string | null): void;
   setCircle(id: string | null): void;
   setUnread(n: number): void;
@@ -27,6 +29,7 @@ export const useUi = create<UiState>((set) => ({
   traffic: false,
   buildings: true,
   pois: true,
+  businesses: true,
   setMapDetail: (k, v) => set({ [k]: v }),
   setActiveRoom: (activeRoom) => set({ activeRoom }),
   setCircle: (circleId) => set({ circleId }),

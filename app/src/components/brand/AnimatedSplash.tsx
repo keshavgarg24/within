@@ -18,22 +18,20 @@ const FADE_IN = 160;
 const HOLD_WORD = 90;
 const FLIP = 380;
 const HOLD_LOGO = 220;
-const FADE_OUT = 190;
+const FADE_OUT = 340;
 
 /**
  * The only launch screen. The system's own launch screen is the same flat colour with nothing on it, so there is no
  * jump. The festival touch, and a logo, picture, colour or line set in the admin console, are honoured.
  */
-export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): void }) {
+export function AnimatedSplash({ ready, onDone, onPlayed }: { ready: boolean; onDone(): void; onPlayed?(): void }) {
   const { width: screen } = useWindowDimensions();
   const width = Math.min(screen * 0.7, 380);
   const height = (width * VH) / VW;
   const season = useSeason((s) => s.active);
   const colors = useBrand((s) => s.colors);
-  const tagline = useBrand((s) => s.tagline);
   const picture = useBrand((s) => s.splashVersion);
   const uploaded = useBrand((s) => s.logoVersion);
-  const line = season?.greeting || tagline;
   const touch = season?.icon;
 
   const appear = useRef(new Animated.Value(0)).current;
@@ -48,14 +46,18 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): vo
       Animated.timing(flip, { toValue: 1, duration: FLIP, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
       Animated.delay(HOLD_LOGO),
     ]);
-    intro.start(({ finished }) => finished && setPlayed(true));
+    intro.start(({ finished }) => {
+      if (!finished) return;
+      setPlayed(true);
+      onPlayed?.();
+    });
     return () => intro.stop();
   }, []);
 
   // leave once the animation has played and the app has something to show
   useEffect(() => {
     if (!played || !ready) return;
-    Animated.timing(exit, { toValue: 1, duration: FADE_OUT, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => onDone());
+    Animated.timing(exit, { toValue: 1, duration: FADE_OUT, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start(() => onDone());
   }, [played, ready]);
 
   const step = (output: number[]) => flip.interpolate({ inputRange: [0, 0.499, 0.5, 1], outputRange: output });
@@ -82,12 +84,12 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): vo
           {uploaded > 0 ? (
             <Image source={{ uri: brandImage('logo', uploaded) }} style={{ width, height }} contentFit="contain" cachePolicy="disk" />
           ) : (
-            <Animated.View style={{ width, height, transform: [{ translateX: glide }] }}>
+            <Animated.View renderToHardwareTextureAndroid shouldRasterizeIOS style={{ width, height, transform: [{ translateX: glide }] }}>
               {layer(<Path d={logo.word} fill="#fff" />)}
-              <Animated.View style={[StyleSheet.absoluteFill, { opacity: step([1, 1, 0, 0]), transform: turn(['0deg', '90deg', '90deg']) }]}>
+              <Animated.View renderToHardwareTextureAndroid shouldRasterizeIOS style={[StyleSheet.absoluteFill, { opacity: step([1, 1, 0, 0]), transform: turn(['0deg', '90deg', '90deg']) }]}>
                 {layer(<Path d={logo.in} fill="#fff" />)}
               </Animated.View>
-              <Animated.View style={[StyleSheet.absoluteFill, { opacity: step([0, 0, 1, 1]), transform: turn(['-90deg', '-90deg', '0deg']) }]}>
+              <Animated.View renderToHardwareTextureAndroid shouldRasterizeIOS style={[StyleSheet.absoluteFill, { opacity: step([0, 0, 1, 1]), transform: turn(['-90deg', '-90deg', '0deg']) }]}>
                 {layer(
                   <>
                     <Path d={logo.mark} fill="#fff" fillRule="evenodd" />
@@ -99,9 +101,6 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone(): vo
           )}
           {touch && !isBehind(touch) ? <Animated.View style={[StyleSheet.absoluteFill, { opacity: flip }]}><FestivalTouch season={touch} width={width} /></Animated.View> : null}
         </Animated.View>
-        <View style={{ height: 40, marginTop: 10, justifyContent: 'center' }}>
-          {line ? <Animated.Text style={{ color: '#ffffffb8', fontSize: 14, letterSpacing: 0.4, opacity: flip }}>{line}</Animated.Text> : null}
-        </View>
       </View>
     </Animated.View>
   );

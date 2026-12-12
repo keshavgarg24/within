@@ -42,14 +42,14 @@ export default function Forgot() {
 
   if (done) {
     return (
-      <AuthShell title="Password changed" subtitle="You can sign in with your new password now." back>
+      <AuthShell scene={{ prop: 'shield', mood: 'love' }} title="Password changed" subtitle="You can sign in with your new password now." back>
         <Banner tone="success" title="All done" body="For your safety you were signed out of other devices." />
         <Button title="Go to sign in" variant="accent" onPress={() => router.replace('/sign-in')} />
       </AuthShell>
     );
   }
   return (
-    <AuthShell title="Reset your password" subtitle={step === 'email' ? 'We will email you a 6-digit code.' : `Enter the code we sent to ${email.trim()}.`} back>
+    <AuthShell scene={{ prop: 'lock', mood: 'wow', wave: false }} title="Reset your password" subtitle={step === 'email' ? 'We will email you a 6-digit code.' : `Enter the code we sent to ${email.trim()}.`} back>
       {step === 'email' ? (
         <>
           <TextField label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />

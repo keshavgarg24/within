@@ -51,6 +51,7 @@ export default function Chats() {
   const shown = term
     ? all.filter((r) => !r.mine.hidden && roomTitle(r, me.id).toLowerCase().includes(term))
     : visible.filter((r) => (filter === 'Unread' ? r.unread || r.mine.marked_unread : filter === 'Groups' ? r.kind !== 'dm' : filter === 'All' ? true : r.mine.look.folder === filter));
+  const unreadCount = visible.filter((r) => r.unread || r.mine.marked_unread).length;
   const archived = all.filter((r) => r.mine.archived && !r.mine.hidden);
 
   const openHidden = async () => {
@@ -76,7 +77,7 @@ export default function Chats() {
   };
 
   const bubble = (key: string, name: string, avatarKey: string | null, text: string | undefined, onPress: () => void, ring?: boolean) => (
-    <Pressable key={key} onPress={onPress} style={{ width: 72, alignItems: 'center', gap: 4 }}>
+    <Pressable key={key} onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ width: 72, alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
       <Avatar name={name} avatarKey={avatarKey} size={54} ring={ring ? t.accent : undefined} />
       <Text numberOfLines={1} style={[type.tiny, { color: t.text }]}>{name.split(' ')[0]}</Text>
       {text ? <Text numberOfLines={1} style={{ color: t.textDim, fontSize: 10 }}>{text}</Text> : null}
@@ -84,14 +85,14 @@ export default function Chats() {
   );
 
   const header = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void) => (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel={label} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel={label} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
       <Ionicons name={icon} size={20} color={t.text} />
     </Pressable>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: 10, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 8 }}>
         <Pressable onLongPress={openHidden} delayLongPress={600} style={{ flex: 1 }}>
           <Text style={[type.title, { color: t.text }]}>Chats</Text>
         </Pressable>
@@ -113,7 +114,7 @@ export default function Chats() {
         ) : null}
         {!term ? (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 10, gap: 4 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, gap: 6, alignItems: 'flex-start' }}>
               {bubble('me', 'Your note', me.avatar_key, me.status || 'Add a note', () => setNote(me.status))}
               {Object.values(people.byId).filter((p) => p.id !== me.id).map((p) => {
                 const hasStory = stories.data?.some((g) => g.user.id === p.id && g.has_unseen);
@@ -125,10 +126,15 @@ export default function Chats() {
                 }, hasStory);
               })}
             </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 6, gap: 6 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, alignItems: 'center' }}>
               {['All', 'Unread', 'Groups', ...folders].map((f) => (
-                <Pressable key={f} onPress={() => setFilter(f)} style={{ paddingHorizontal: 13, height: 32, justifyContent: 'center', borderRadius: 10, backgroundColor: filter === f ? t.primary : t.surface }}>
-                  <Text style={{ color: filter === f ? '#fff' : t.text, fontSize: 13, fontWeight: '600' }}>{f}</Text>
+                <Pressable key={f} onPress={() => setFilter(f)} accessibilityRole="button" accessibilityState={{ selected: filter === f }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 15, height: 34, borderRadius: 17, backgroundColor: filter === f ? t.accent : t.surface, borderWidth: filter === f ? 0 : 1, borderColor: t.border }}>
+                  <Text style={{ color: filter === f ? '#fff' : t.text, fontSize: 13.5, fontWeight: '700' }}>{f}</Text>
+                  {f === 'Unread' && unreadCount > 0 ? (
+                    <View style={{ minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: filter === f ? '#ffffff33' : t.accent, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               ))}
             </ScrollView>

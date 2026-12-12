@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EVENT_KINDS } from '@/components/driving';
 import { Glass } from '@/components/Glass';
 import { CircleMap } from '@/components/map/CircleMap';
+import { TripOutline, tripPoints } from '@/components/TripOutline';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/lib/api';
 import { clock, dayLabel, duration, km, kmh } from '@/lib/format';
@@ -26,6 +27,9 @@ export default function Drive() {
     return segs.find((s) => s.type !== 'stay' && new Date(s.start) <= new Date(end) && new Date(s.end) >= new Date(start));
   }, [user, start, end]);
   const s = q.data;
+  const points = useMemo(() => tripPoints(s?.path, s?.start, s?.end), [s?.path, s?.start, s?.end]);
+  const [active, setActive] = useState(0);
+  const chosen = points[active];
   const [names, setNames] = useState(['', '']);
   useEffect(() => {
     if (s) Promise.all([address(s.lat, s.lng), address(s.end_lat, s.end_lng)]).then(setNames);
@@ -40,7 +44,8 @@ export default function Drive() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <View style={{ height: height * 0.55 }}>{s?.path ? <CircleMap route={s.path} events={s.events} /> : <ActivityIndicator style={{ marginTop: 160 }} color={t.accent} />}</View>
+      <View style={{ height: height * 0.55 }}>{s?.path ? <CircleMap route={s.path} events={s.events} pin={chosen ? { lat: chosen.lat, lng: chosen.lng } : undefined} /> : <ActivityIndicator style={{ marginTop: 160 }} color={t.accent} />}</View>
+      {points.length ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: height * 0.55 - 150 }}><TripOutline points={points} active={active} onSelect={setActive} names={{ start: names[0], end: names[1] }} /></View> : null}
       <View style={{ position: 'absolute', top: insets.top + 4, left: 14 }}>
         <Glass onPress={() => router.back()} label="Back" style={{ width: 52, height: 52, borderRadius: 20 }}>
           <Ionicons name="chevron-back" size={26} color={t.text} />

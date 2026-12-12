@@ -27,7 +27,7 @@ import { useAuth } from '@/store/auth';
 import { useLive } from '@/store/live';
 import { useToasts } from '@/store/toasts';
 import { useUi } from '@/store/ui';
-import { type, useTheme } from '@/theme';
+import { type, useFullHeight, useTheme } from '@/theme';
 import type { MemberDriving, Segment } from '@/types';
 
 const QUICK = ['❤️ Love ya!', '⌚ ETA?', "👋 What's up?", '📍 Where are you?', '🏠 Come home'];
@@ -37,7 +37,7 @@ export default function MemberScreen() {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const height = useFullHeight();
   const me = useAuth((s) => s.me)!;
   const mine = useLive((s) => s.positions[me.id]);
   const { circle, members, places } = useCircle();
@@ -68,9 +68,9 @@ export default function MemberScreen() {
   const people = useMemo<MapPerson[]>(
     () =>
       m && l
-        ? [{ id, name: m.user.display_name, avatarKey: m.user.avatar_key, lat: l.lat, lng: l.lng, battery: l.battery, charging: l.charging, selected: true, bubble: isMe ? undefined : m.bubble?.radius }]
+        ? [{ id, name: m.user.display_name, avatarKey: m.user.avatar_key, lat: l.lat, lng: l.lng, battery: l.battery, charging: l.charging, heading: l.heading, speed: l.speed, selected: true, bubble: isMe ? undefined : m.bubble?.radius }]
         : [],
-    [m, l?.lat, l?.lng, l?.battery],
+    [m, l?.lat, l?.lng, l?.battery, l?.heading, l?.speed],
   );
   // follow them as they move
   useEffect(() => {
