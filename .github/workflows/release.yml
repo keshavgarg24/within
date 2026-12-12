@@ -1,15 +1,16 @@
 name: release
 
-# Tag a version (for example v1.0.0) and this builds the Android app, signed with Within's key, and an unsigned iPhone file
+# Run this and it builds the Android app, signed with Within's key, and an unsigned iPhone file
 # that AltStore or SideStore sign on the person's own phone, then publishes both on the GitHub release. The website's download
 # button points at the latest release, so nothing else needs changing.
 #
 # One-time setup (repository secrets): WITHIN_KEYSTORE_B64 (the release keystore, base64), WITHIN_KEYSTORE_PASSWORD,
 # WITHIN_KEY_ALIAS and WITHIN_KEY_PASSWORD.
 
+# Run by hand from the Actions tab once the secrets exist. (To build on every version tag instead, add
+#   push: { tags: ['v*'] }
+# under `on:`.) The releases so far were made by uploading the signed build from the developer's own machine.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
