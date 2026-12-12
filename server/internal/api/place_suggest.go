@@ -39,13 +39,18 @@ func stage(since, now time.Time) int {
 // placeIdeas lists the long stays in this person's spaces that are not saved places and not dismissed by them.
 func (s *Server) placeIdeas(ctx context.Context, viewer uuid.UUID, now time.Time) ([]placeIdea, error) {
 	rows, err := s.DB.Query(ctx, `
-		SELECT c.id, c.name, ll.user_id, u.display_name, ll.stay_lat, ll.stay_lng, ll.stay_since
+		SELECT c.id, c.name, ll.user_id, u.display_name, ll.stay_lat, ll.stay_lng,
+		       CASE WHEN mm.user_id=me.user_id THEN ll.stay_since ELSE GREATEST(ll.stay_since, mm.joined_at, me.joined_at) END AS since
 		FROM circle_members me
 		JOIN circles c ON c.id=me.circle_id
 		JOIN circle_members mm ON mm.circle_id=me.circle_id AND mm.sharing
 		JOIN last_location ll ON ll.user_id=mm.user_id
 		JOIN users u ON u.id=mm.user_id
-		WHERE me.user_id=$1 AND ll.stay_since IS NOT NULL AND ll.stay_lat IS NOT NULL AND ll.stay_since < $2::timestamptz - interval '24 hours'
+		-- only what this space may already see: someone who shares just an area ("bubble") is never turned into an exact place,
+		-- and a stay is counted from when both of you were in the space, as on the map
+		WHERE me.user_id=$1 AND ll.stay_since IS NOT NULL AND ll.stay_lat IS NOT NULL
+		  AND (mm.user_id=me.user_id OR mm.bubble_until IS NULL OR mm.bubble_until <= $2::timestamptz)
+		  AND CASE WHEN mm.user_id=me.user_id THEN ll.stay_since ELSE GREATEST(ll.stay_since, mm.joined_at, me.joined_at) END < $2::timestamptz - interval '24 hours'
 		  AND u.suspended_at IS NULL AND u.deletion_due_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM places p WHERE p.circle_id=c.id AND
 		        power((p.lat-ll.stay_lat)*111320, 2) + power((p.lng-ll.stay_lng)*111320*cos(radians(ll.stay_lat)), 2) < power(p.radius+120, 2))
@@ -113,6 +118,7 @@ func (s *Server) PlaceIdeasAt(ctx context.Context, now time.Time) error {
 	}
 	rows, err := s.DB.Query(ctx, `SELECT DISTINCT me.user_id FROM circle_members me JOIN circle_members mm ON mm.circle_id=me.circle_id AND mm.sharing
 		JOIN last_location ll ON ll.user_id=mm.user_id WHERE ll.stay_since < $1::timestamptz - interval '24 hours' AND ll.stay_since IS NOT NULL
+		AND (mm.user_id=me.user_id OR mm.bubble_until IS NULL OR mm.bubble_until <= $1::timestamptz)
 		AND EXISTS(SELECT 1 FROM devices d WHERE d.user_id=me.user_id) LIMIT 2000`, now)
 	if err != nil {
 		return err

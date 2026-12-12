@@ -81,6 +81,7 @@ func TestLongStaysAreOfferedAsPlaces(t *testing.T) {
 	b.call("POST", "/v1/circles/join", map[string]string{"code": code}, nil)
 	b.call("POST", "/v1/location", map[string]any{"points": []any{point(12.95, 77.65, time.Now())}}, nil)
 	e.db.Exec(context.Background(), `UPDATE last_location SET stay_since=now()-interval '49 hours' WHERE user_id=$1`, b.id)
+	e.db.Exec(context.Background(), `UPDATE circle_members SET joined_at=now()-interval '5 days'`) // both were in the space for the whole stay
 
 	var ideas []struct {
 		Days int     `json:"days"`
@@ -125,5 +126,35 @@ func TestWebsiteDownloadSection(t *testing.T) {
 		if resp.StatusCode != 200 || !strings.Contains(string(b), want) {
 			t.Fatalf("%s: %d, missing %q", path, resp.StatusCode, want)
 		}
+	}
+}
+
+// Someone who shares only an area, or who joined the space less than a day ago, is never turned into an exact place offer.
+func TestPlaceIdeasRespectBubblesAndJoinDates(t *testing.T) {
+	e := newEnv(t)
+	a := e.register("cara")
+	b := e.register("dexter")
+	_, code := a.circle("Crew")
+	b.call("POST", "/v1/circles/join", map[string]string{"code": code}, nil)
+	b.call("POST", "/v1/location", map[string]any{"points": []any{point(12.95, 77.65, time.Now())}}, nil)
+	ctx := context.Background()
+	e.db.Exec(ctx, `UPDATE last_location SET stay_since=now()-interval '3 days' WHERE user_id=$1`, b.id)
+	e.db.Exec(ctx, `UPDATE circle_members SET joined_at=now()-interval '5 days'`)
+	count := func() int {
+		var ideas []struct{ Days int }
+		a.call("GET", "/v1/place-suggestions", nil, &ideas)
+		return len(ideas)
+	}
+	if count() != 1 {
+		t.Fatal("expected an offer for a long stay in plain view")
+	}
+	e.db.Exec(ctx, `UPDATE circle_members SET bubble_until=now()+interval '2 hours', bubble_lat=12.9, bubble_lng=77.6, bubble_radius=1000 WHERE user_id=$1`, b.id)
+	if count() != 0 {
+		t.Fatal("an exact place was offered for someone who shares only an area")
+	}
+	e.db.Exec(ctx, `UPDATE circle_members SET bubble_until=NULL WHERE user_id=$1`, b.id)
+	e.db.Exec(ctx, `UPDATE circle_members SET joined_at=now()-interval '2 hours' WHERE user_id=$1`, a.id)
+	if count() != 0 {
+		t.Fatal("a stay from before the viewer joined was counted")
 	}
 }
