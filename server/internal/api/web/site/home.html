@@ -204,23 +204,105 @@ h2{font-weight:600;letter-spacing:-.025em;line-height:1.08}
 .trust code{background:#00000040;border-radius:8px}
 footer{padding:44px 0 56px}
 @media(max-width:860px){.everything ul{grid-template-columns:1fr}}
+
+/* ---- page design: big flat type, rounded cards, one illustration style, a giant wordmark to finish ---- */
+body.w{background:#fff3e4;color:#26101a;font:18px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.w .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.w .cond{font-family:Impact,Haettenschweiler,"HelveticaNeue-CondensedBold","Arial Narrow Bold","Roboto Condensed","sans-serif-condensed",sans-serif;font-weight:900;text-transform:uppercase;letter-spacing:-.005em;line-height:.98}
+.w-top{position:sticky;top:14px;z-index:30;display:flex;justify-content:center;padding:14px 20px 0;margin-bottom:-78px;pointer-events:none}
+.w-pill{pointer-events:auto;display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:8px 8px 8px 22px;box-shadow:none;max-width:100%}
+.w-pill .logo{height:22px;width:64px;margin-right:18px;flex:none}
+.w-pill a{color:#26101a;text-decoration:none;font-size:15px;font-weight:600;padding:9px 14px;border-radius:999px}
+.w-pill a:hover{background:#f6d2dc}
+.w-pill a.go{background:#26101a;color:#fff;margin-left:6px}.w-pill a.go:hover{background:#a63d60}
+.w-hero{background:#a63d60;color:#fff3e4;padding:150px 0 0;position:relative;overflow:hidden}
+.w-hero .wrap{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;align-items:end}
+.w-hero h1{font-size:clamp(58px,9.4vw,138px);color:#ffd166;margin:0 0 26px}
+.w-hero p.lead{font-size:22px;line-height:1.5;max-width:26em;color:#ffe9ef}
+.w-hero .w-cta{display:flex;gap:12px;flex-wrap:wrap;margin:32px 0 90px}
+.w-btn{display:inline-block;border-radius:999px;padding:16px 30px;font-size:17px;font-weight:700;text-decoration:none}
+.w-btn.light{background:#fff;color:#26101a}.w-btn.line{box-shadow:inset 0 0 0 2px #ffffffcc;color:#fff}.w-btn.dark{background:#26101a;color:#fff}
+.w-stage{position:relative;justify-self:center;margin-bottom:-130px;z-index:2}
+.w-stage .buddy{position:absolute;width:190px;left:-150px;bottom:150px;z-index:3}
+.w-feat{background:#f6d2dc;padding:170px 0 110px}
+.w-feat h2,.w-day h2,.w-safe h2,.w-good h2,.w-all h2,.w-faq h2{font-size:clamp(42px,6vw,84px);margin:0 0 44px}
+.w-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.w-card{background:#fff;border-radius:30px;padding:0 0 30px;overflow:hidden}
+.w-card .w-art{aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;background:#fff;padding:22px 30px 0}
+.il{width:100%;height:100%;max-height:240px}
+.w-card h3{font-size:30px;line-height:1.1;font-weight:400;margin:14px 30px 10px;letter-spacing:-.01em}
+.w-card p{margin:0 30px;color:#5b4b53;font-size:17px;line-height:1.55}
+.w-show{background:#fff3e4;padding:130px 0 0}
+.w-row{display:grid;grid-template-columns:1fr 1fr;gap:70px;align-items:center;margin-bottom:120px}
+.w-row.flip .w-t{order:2}
+.w-row h2{font-size:clamp(40px,5.2vw,74px);margin:0 0 20px}
+.w-row p{color:#5b4b53;font-size:20px;max-width:25em}
+.w-row ul{list-style:none;margin:26px 0 0;padding:0}.w-row li{padding:15px 0;border-top:2px solid #26101a;font-size:18px;font-weight:600}
+.w-row figure{justify-self:center;margin:0}
+.w-day{background:#26101a;color:#fff3e4;padding:120px 0}
+.w-day h2{color:#ffd166}
+.w-day ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:0;position:relative}
+.w-day ol::before{content:"";position:absolute;left:0;right:0;top:41px;border-top:3px dotted #ffffff55}
+.w-day li{position:relative;padding-right:18px}.w-day time{display:block;color:#e9cdd7;font-size:15px;height:30px}
+.w-day i{display:block;width:18px;height:18px;border-radius:50%;background:#ffd166;margin:6px 0 20px;box-shadow:0 0 0 5px #26101a}
+.w-day b{display:block;font-size:20px;line-height:1.25}.w-day p{color:#e9cdd7;font-size:16px;margin:8px 0 0}
+.w-safe{background:#ffd166;padding:120px 0}
+.w-safe .w-head{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:end;margin-bottom:40px}.w-safe .w-head h2{margin:0}
+.w-safe .w-head p{font-size:20px;max-width:28em;color:#26101a;justify-self:end}
+.w-4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.w-scard{background:#fff;border-radius:26px;padding:30px 28px 0;display:flex;flex-direction:column;min-height:560px}
+.w-scard small{font-size:15px;font-weight:600;color:#5b4b53}
+.w-scard h3{font:700 34px/1.08 Georgia,"Times New Roman",serif;letter-spacing:-.01em;margin:10px 0 14px}
+.w-scard p{font-size:17px;color:#5b4b53;margin:0;line-height:1.55}
+.w-scard .w-art{margin-top:auto;padding:20px 0 24px}
+.w-good{background:#fbd9b4;padding:120px 0}
+.w-3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.w-news{background:#fff;border-radius:28px;overflow:hidden;padding-bottom:30px}
+.w-newsart{background:#ffd166;padding:24px 40px 10px;aspect-ratio:3/2;display:flex}
+.w-news h3{font-size:30px;line-height:1.1;font-weight:400;margin:24px 28px 10px;letter-spacing:-.01em}
+.w-news span{display:block;margin:0 28px 10px;font-size:15px;color:#a63d60;font-weight:700}
+.w-news p{margin:0 28px;color:#5b4b53;font-size:17px}
+.w-all{background:#fff3e4;padding:120px 0 40px}
+.w-all ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:70px;counter-reset:e}
+.w-all li{counter-increment:e;padding:24px 0;border-top:2px solid #26101a}
+.w-all li::before{content:counter(e,decimal-leading-zero);display:block;font-size:14px;font-weight:700;letter-spacing:.08em;color:#a63d60;margin-bottom:6px}
+.w-all li b{display:block;font-size:24px;font-weight:700}.w-all li span{display:block;color:#5b4b53;font-size:17px;margin-top:4px}
+.w-faq{background:#fff3e4;padding:60px 0 130px}
+.w-faq details{border-top:2px solid #26101a;padding:24px 0}.w-faq details:last-child{border-bottom:2px solid #26101a}
+.w-faq summary{font-size:24px;font-weight:700;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px}
+.w-faq summary::after{content:"+";font-size:30px;line-height:1}.w-faq details[open] summary::after{content:"–"}
+.w-faq summary::-webkit-details-marker{display:none}
+.w-faq p{color:#5b4b53;margin:12px 0 0;max-width:42em;font-size:18px}
+.w-dl{margin-top:0!important;background:#26101a!important;color:#fff;padding:120px 0!important}
+.w-dl h2{font:inherit}
+.w-foot{background:#26101a;color:#fff3e4;padding:90px 0 0;overflow:hidden}
+.w-foot .w-cols{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:40px}
+.w-foot h4{font-size:15px;font-weight:500;color:#cdb2bd;margin:0 0 18px}
+.w-foot a{display:block;color:#fff3e4;text-decoration:none;font-size:19px;font-weight:600;padding:5px 0}.w-foot a:hover{text-decoration:underline}
+.w-foot .small a{font-size:15px;font-weight:500;color:#e9cdd7}
+.w-qr{display:flex;gap:18px;align-items:center;background:#ffd166;color:#26101a;border-radius:20px;padding:14px 18px 14px 14px;margin-top:34px;max-width:360px}
+.w-qr .w-box{background:#fff;border-radius:12px;padding:10px;flex:none;line-height:0}
+.w-qr b{font-size:19px;line-height:1.25}
+.w-foot .w-made{margin-top:60px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:14px;color:#cdb2bd;border-top:1px solid #ffffff2e;padding:22px 0}
+.w-foot .w-made a{display:inline;font-size:14px;color:#e9cdd7;font-weight:500}
+.w-mark{display:block;width:100%;height:auto;margin:30px 0 -3%}
+@media(max-width:1000px){.w-grid,.w-3{grid-template-columns:1fr 1fr}.w-4{grid-template-columns:1fr 1fr}.w-hero .wrap{grid-template-columns:1fr}.w-stage{margin:0 auto -130px}.w-stage .buddy{display:none}.w-row{grid-template-columns:1fr;gap:40px}.w-row.flip .w-t{order:0}.w-day ol{grid-template-columns:1fr 1fr;row-gap:30px}.w-day ol::before{display:none}.w-safe .w-head{grid-template-columns:1fr}.w-safe .w-head p{justify-self:start}.w-foot .w-cols{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.w-grid,.w-3,.w-4,.w-all ul{grid-template-columns:1fr}.w-pill a:not(.go){display:none}.w-pill{padding-left:18px}.w-pill .logo{margin-right:24px}.w-hero{padding-top:130px}.w-scard{min-height:0}}
+.w-pill .logo path{fill:#a63d60}.w-foot .brand path{fill:#fff3e4}.w-mark path{fill:#a63d60}
+.w-qr{max-width:none}.w-qr b{font-size:18px}
 </style>
 </head>
-<body>
-<header class="hero">
+<body class="w">
+<div class="w-top"><nav class="w-pill" aria-label="Main"><svg class="logo" viewBox="532 849 828 284" fill="#a63d60" aria-label="within" role="img"><path d="M534 905H560.5L579 972Q590 1013 595 1033Q600 1012 610 972L628.5 905H655L673 971Q683 1010 688 1033Q693 1012 704 970L722 905H748L701 1060H676L649 963Q643 938 641 934Q639 944 633 966L607 1060H582ZM778 905H803V1060H778ZM851.5 867H877V905H908V926H877V1019C877 1033 883 1039 895 1039C900 1039 904 1038.5 908 1038L912 1058C905 1060 899 1061 891 1061C866 1061 851.5 1048 851.5 1022V926H827.5V905H851.5ZM939 851H964V930C974 912 990 902.5 1011 902.5C1045 902.5 1064 924 1064 961V1060H1038.5V964C1038.5 939 1026 925 1003 925C979 925 964 942 964 968V1060H939Z" fill="#ffffff"/><path d="M1122 900H1321C1341 900 1357 914 1357 930V1034C1357 1054 1340 1070 1320 1070H1215L1147 1131V1070H1122C1102 1070 1086 1053 1086 1034V930C1086 913 1102 900 1122 900ZM1161.5 916C1190 916 1212.5 939 1212.5 967C1212.5 1000 1182 1037 1168 1053Q1161.5 1060 1155 1053C1141 1037 1110.5 1000 1110.5 967C1110.5 939 1133 916 1161.5 916ZM1161.5 942A25 25 0 1 1 1161.5 992A25 25 0 1 1 1161.5 942ZM1228.5 930H1256V951C1264 936 1275 928.5 1291 928.5C1314 928.5 1328 945 1328 969V1039H1298V976C1298 961 1291 953 1279 953C1266 953 1258 962 1258 977V1039H1228.5Z" fill="#ffffff" fill-rule="evenodd"/><path d="M1230 1076A6 6 0 1 1 1230 1088A6 6 0 1 1 1230 1076ZM1252 1076A6 6 0 1 1 1252 1088A6 6 0 1 1 1252 1076ZM1274 1076A6 6 0 1 1 1274 1088A6 6 0 1 1 1274 1076Z" fill="#ffffff"/></svg><a href="#features">Features</a><a href="#safety">Safety</a><a href="#faq">Questions</a><a href="#download">Get the app</a><a class="go" href="#download">Download</a></nav></div>
+
+<header class="w-hero">
   <div class="wrap">
-    <nav>
-      <img src="/site/logo.svg" alt="within" width="112" height="38">
-      <div><a href="#features">Features</a><a href="#faq">Questions</a><a href="#download">Get the app</a></div>
-    </nav>
-    <div class="grid">
-      <div class="copy">
-        <h1>Your people,<br>close by.</h1>
-        <p>Within is a private app for family and friends. See each other on one map, chat and call, and know when everyone gets home safe.</p>
-        <div class="actions"><a class="btn solid" href="#download">Download the app</a><a class="btn ghost" href="#features">See what it does</a></div>
-      </div>
-      <div class="stage"><img class="buddy" src="/site/buddy-wave.svg" alt="">
-      <figure class="phone" role="img" aria-label="The Within home screen: a map with three family members and a list showing who is home"><div class="screen">
+    <div>
+      <h1 class="cond">Your people,<br>close by.</h1>
+      <p class="lead">Within is a private home for the people you love. See each other on one map, chat and call, and know when everyone has got home safe.</p>
+      <div class="w-cta"><a class="w-btn light" href="#download">Download the app</a><a class="w-btn line" href="#features">See what it does</a></div>
+    </div>
+    <div class="w-stage"><img class="buddy" src="/site/buddy-wave.svg" alt=""><figure class="phone" role="img" aria-label="The Within home screen: a map with three family members and a list showing who is home"><div class="screen">
 <svg class="map" viewBox="0 0 270 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
 <rect width="270" height="380" fill="#f1efe8"/>
 <path d="M-10 40C60 20 90 90 150 70S250 40 290 60V-10H-10Z" fill="#cfe8c0"/>
@@ -245,31 +327,18 @@ footer{padding:44px 0 56px}
 <div class="member"><div><span class="av" style="width:36px;height:36px;background:#2e8f6b;border-radius:12px;font-size:15px">R</span><small class="batt">54%</small></div><div><b>Ravi</b><p>Driving, 38 km/h</p><small>Updated just now</small></div></div>
 </div>
 <div class="tabbar"><span class="on"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><em>Spaces</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16V11l2-4h10l2 4v5M3 16h18M7 19v-3M17 19v-3"/></svg><em>Driving</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6z"/></svg><em>Safety</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8c-1.3 0-2.6-.3-3.7-.9L4 20l1.4-4.6A8 8 0 1 1 21 11.5z"/></svg><em>Chat</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-4 3 2 3-3 3 3"/></svg><em>Feed</em></span></div>
-</div></figure>
-      </div>
-    </div>
+</div></figure></div>
   </div>
 </header>
 
-<main class="wrap" id="features">
-  <section class="day-strip">
-    <h2>One ordinary day</h2>
-    <ol>
-      <li><time>7:40 am</time><i></i><b>Asha leaves home</b><p>You get a quiet note. No need to ask.</p></li>
-      <li><time>8:05 am</time><i></i><b>Arrived at school</b><p>Saved places tell the whole space.</p></li>
-      <li><time>1:15 pm</time><i></i><b>Poll for dinner</b><p>Home food wins, three to one.</p></li>
-      <li><time>6:30 pm</time><i></i><b>Ravi is driving</b><p>His live location is on the map for the ride.</p></li>
-      <li><time>9:10 pm</time><i></i><b>Everyone is home</b><p>That is the whole point.</p></li>
-    </ol>
-  </section>
+<main>
+<section class="w-feat" id="features"><div class="wrap">
+  <h2 class="cond">Made for the people<br>who matter most</h2>
+  <div class="w-grid"><article class="w-card"><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><rect x="20" y="20" width="180" height="120" rx="16" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 100c40-30 70 10 110-20s50-10 70-24" fill="none" stroke="#9ad0e6" stroke-width="14"/><path d="M60 20v120M140 20v120" stroke="#f6d2dc" stroke-width="8"/><path d="M110 40c-16 0-28 11-28 25 0 20 28 44 28 44s28-24 28-44c0-14-12-25-28-25z" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="110" cy="64" r="9" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52" cy="112" r="9" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="166" cy="48" r="9" fill="#7bc6a0" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>See where everyone is</h3><p>One live map for your family and friends. Places like Home and School have names, and you can see who is moving, who is parked and how much battery they have.</p></article><article class="w-card"><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><path d="M40 84 110 30l70 54v52H40z" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 88 110 22l82 66" fill="none" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="92" y="98" width="36" height="38" rx="8" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="168" cy="40" r="22" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M168 28c-8 0-12 6-12 13v7l-4 5h32l-4-5v-7c0-7-4-13-12-13z" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M164 56a4 4 0 0 0 8 0" fill="none" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Know they got there</h3><p>Arrivals and departures arrive as a quiet note, so nobody has to ask "reached?" again.</p></article><article class="w-card"><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><path d="M30 30h96a14 14 0 0 1 14 14v34a14 14 0 0 1-14 14H74l-24 20V92H44a14 14 0 0 1-14-14V44a14 14 0 0 1 14-14z" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M92 82h84a14 14 0 0 1 14 14v26a14 14 0 0 1-14 14h-8v18l-22-18H92a14 14 0 0 1-14-14V96a14 14 0 0 1 14-14z" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="64" cy="62" r="5" fill="#fff3e4"/><circle cx="84" cy="62" r="5" fill="#fff3e4"/><circle cx="104" cy="62" r="5" fill="#fff3e4"/><path d="M108 112h56" stroke="#26101a" stroke-width="3" stroke-linecap="round"/></svg></div><h3>Talk the way you do</h3><p>Messages, voice notes, photos, polls, stickers and GIFs, in chats that open instantly and work offline.</p></article><article class="w-card"><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><path d="M110 20 168 42v40c0 34-24 54-58 66-34-12-58-32-58-66V42z" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M110 50v46" stroke="#fff3e4" stroke-width="12" stroke-linecap="round"/><circle cx="110" cy="116" r="7" fill="#fff3e4"/><path d="M34 40l-14-8M186 40l14-8M30 88H14M190 88h16" stroke="#26101a" stroke-width="3" stroke-linecap="round"/></svg></div><h3>Help in one hold</h3><p>Hold SOS, and a ten second countdown you can cancel sends your location to your people. Crash detection can do the same while you drive.</p></article><article class="w-card"><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><path d="M34 128c0-40 60-10 80-44s-6-50 56-54" fill="none" stroke="#26101a" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/><circle cx="34" cy="128" r="11" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34" cy="128" r="4" fill="#a63d60"/><path d="M170 26c-12 0-20 8-20 19 0 15 20 32 20 32s20-17 20-32c0-11-8-19-20-19z" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="170" cy="45" r="6" fill="#fff3e4"/><rect x="88" y="86" width="44" height="26" rx="8" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="100" cy="116" r="7" fill="#26101a"/><circle cx="122" cy="116" r="7" fill="#26101a"/></svg></div><h3>Trips you can look back on</h3><p>Every drive and walk becomes a trip with its route and main points, so you can see how the day went.</p></article><article class="w-card"><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><rect x="52" y="30" width="96" height="104" rx="10" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  transform="rotate(-7 100 80)"/><rect x="72" y="26" width="96" height="104" rx="10" fill="#fff" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="82" y="36" width="76" height="62" rx="6" fill="#9ad0e6" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="106" cy="56" r="8" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 98l24-24 18 18 12-10 22 16z" fill="#7bc6a0" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M92 114h56" stroke="#26101a" stroke-width="3" stroke-linecap="round"/><path d="M176 40c0-8 8-12 14-6 6-6 14-2 14 6 0 9-14 18-14 18s-14-9-14-18z" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Share a moment</h3><p>A small feed and 24 hour stories for your own people, with comments, likes and nothing for strangers.</p></article></div>
+</div></section>
 
-  <section class="feature">
-    <div class="text">
-      <h2>Talk the way you already do</h2>
-      <p>Chats open instantly and work offline. Everything a family group needs is built in.</p>
-      <ul><li>Voice notes, photos, files, stickers and GIFs</li><li>Groups with topics, polls, mentions and roles</li><li>Clear voice calls, one to one or the whole group</li></ul>
-    </div>
-    <figure class="phone" role="img" aria-label="A family group chat with a voice note, a poll and a sticker"><div class="screen chatscreen">
+<section class="w-show"><div class="wrap">
+  <div class="w-row"><div class="w-t"><h2 class="cond">Talk the way you already do</h2><p>Chats open instantly and work offline. Everything a family group needs is built in.</p><ul><li>Voice notes, photos, files, stickers and GIFs</li><li>Groups with topics, polls, mentions and roles</li><li>Clear voice calls, one to one or the whole group</li></ul></div><figure class="phone" role="img" aria-label="A family group chat with a voice note, a poll and a sticker"><div class="screen chatscreen">
 <div class="status"><b>9:41</b><span class="island"></span><i></i></div>
 <div class="chathead"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span class="av" style="width:30px;height:30px;background:#a63d60;border-radius:50%;font-size:13px">F</span><div><b>Family</b><small>Asha is typing…</small></div><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></div>
 <div class="msgs">
@@ -282,15 +351,8 @@ footer{padding:44px 0 56px}
 <div class="bubble mine">Yes please ❤️<time>6:06 <em>✓✓</em></time></div>
 </div>
 <div class="composer"><span class="field"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.4 2.4 2 4 2s3-.6 4-2M9 9h.01M15 9h.01"/></svg><em>Message</em><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.5 17a1.7 1.7 0 0 1-2.4-2.4L14 8"/></svg></span><span class="send"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
-</div></figure>
-  </section>
-  <section class="feature flip">
-    <div class="text">
-      <h2>Help is one hold away</h2>
-      <p>When something is wrong, your own people hear about it first, with your location.</p>
-      <ul><li>SOS with a countdown you can cancel</li><li>Crash alerts while you drive</li><li>Walk me home, and a nudge if someone is overdue</li></ul>
-    </div>
-    <figure class="phone" role="img" aria-label="The safety screen with a hold-for-SOS bar and a check-in button"><div class="screen plain">
+</div></figure></div>
+  <div class="w-row flip"><div class="w-t"><h2 class="cond">Help is one hold away</h2><p>When something is wrong, your own people hear about it first, with your location.</p><ul><li>SOS with a countdown you can cancel</li><li>Crash alerts while you drive</li><li>Walk me home, and a nudge if someone is overdue</li></ul></div><figure class="phone" role="img" aria-label="The safety screen with a hold-for-SOS bar and a check-in button"><div class="screen plain">
 <div class="status"><b>9:41</b><span class="island"></span><i></i></div>
 <div class="maphead static"><span class="glass"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg></span><span class="glass wide"><b>Family</b></span><span class="glass"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span></div>
 <div class="body">
@@ -304,58 +366,24 @@ footer{padding:44px 0 56px}
 <div class="card"><b>On the way</b><p>Meera is heading to Home</p><small>Expected 7:20 pm</small></div>
 </div>
 <div class="tabbar"><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><em>Spaces</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16V11l2-4h10l2 4v5M3 16h18M7 19v-3M17 19v-3"/></svg><em>Driving</em></span><span class="on"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6z"/></svg><em>Safety</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8c-1.3 0-2.6-.3-3.7-.9L4 20l1.4-4.6A8 8 0 1 1 21 11.5z"/></svg><em>Chat</em></span><span class=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-4 3 2 3-3 3 3"/></svg><em>Feed</em></span></div>
-</div></figure>
-  </section>
-  <section class="feature">
-    <div class="text">
-      <h2>Private on your terms</h2>
-      <p>You decide who sees what, person by person. Only the spaces you join can see where you are.</p>
-      <ul><li>Pause sharing, or show only an approximate area</li><li>Lock or hide chats and block screenshots</li><li>No ads. Your data is never sold.</li></ul>
-    </div>
-    <figure class="phone" role="img" aria-label="The privacy centre with profiles and lock settings"><div class="screen plain">
-<div class="status"><b>9:41</b><span class="island"></span><i></i></div>
-<div class="title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><b>Privacy centre</b></div>
-<div class="body">
-<div class="counts"><span><b>2</b>Locked</span><span><b>1</b>Hidden</span><span><b>4</b>Archived</span><span><b>1</b>Timed</span></div>
-<div class="group">
-<div class="row"><span class="radio"></span><p><b>Standard</b><small>Visible to your people</small></p></div>
-<div class="row"><span class="radio on"></span><p><b>Discreet</b><small>Names only on the lock screen</small></p></div>
-<div class="row"><span class="radio"></span><p><b>Maximum privacy</b><small>Hidden presence and receipts</small></p></div>
-<div class="row"><span class="radio"></span><p><b>Work</b><small>No typing or online status</small></p></div>
-</div>
-<div class="group">
-<div class="row"><span class="ri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><p><b>Lock the app</b></p><span class="switch"></span></div>
-<div class="row"><span class="ri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6z"/></svg></span><p><b>Block screenshots</b></p><em class="val">In chats</em></div>
-</div>
-</div>
-</div></figure>
-  </section>
+</div></figure></div>
+</div></section>
 
-  <section class="everything">
-    <h2>Everything in one small app</h2>
-    <ul>
-      <li><div><b>Live map</b><span>Your spaces on one map. Pause any time, or share only an area.</span></div></li>
-      <li><div><b>Arrival alerts</b><span>Told when someone reaches or leaves a saved place.</span></div></li>
-      <li><div><b>Encrypted chat</b><span>Messages, photos, voice notes and files, sealed on your phone.</span></div></li>
-      <li><div><b>Voice calls</b><span>One person or the whole group.</span></div></li>
-      <li><div><b>SOS and crash alerts</b><span>Your location reaches your people at once.</span></div></li>
-      <li><div><b>Driving reports</b><span>Speed, braking and phone use, week by week.</span></div></li>
-      <li><div><b>Live links</b><span>Let someone without the app follow your way home. It switches itself off.</span></div></li>
-      <li><div><b>Locks and a second space</b><span>Lock or hide chats, and keep a code that shows only the ones you pick.</span></div></li>
-    </ul>
-  </section>
+<section class="w-day"><div class="wrap"><h2 class="cond">One ordinary day</h2><ol><li><time>7:40 am</time><i></i><b>Asha leaves home</b><p>You get a quiet note. No need to ask.</p></li><li><time>8:05 am</time><i></i><b>Arrived at school</b><p>Saved places tell the whole space.</p></li><li><time>1:15 pm</time><i></i><b>Poll for dinner</b><p>Home food wins, three to one.</p></li><li><time>6:30 pm</time><i></i><b>Ravi is driving</b><p>His live location is on the map for the ride.</p></li><li><time>9:10 pm</time><i></i><b>Everyone is home</b><p>That is the whole point.</p></li></ol></div></section>
 
+<section class="w-safe" id="safety"><div class="wrap">
+  <div class="w-head"><h2 class="cond">Our approach<br>to safety</h2><p>You choose what to share, with whom, and for how long. Help is built in for the moments it is needed.</p></div>
+  <div class="w-4"><article class="w-scard"><small>Control</small><h3>Private by choice</h3><p>Pause sharing in one tap, or show only an approximate area instead of a point. Each space is separate.</p><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><circle cx="110" cy="80" r="52" fill="#f6d2dc" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="110" cy="80" r="52" fill="none" stroke="#26101a" stroke-width="3" stroke-dasharray="3 9"/><rect x="92" y="58" width="12" height="44" rx="5" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="116" y="58" width="12" height="44" rx="5" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></article><article class="w-scard"><small>Small on purpose</small><h3>Only your people</h3><p>Nobody joins without your invite code, link or QR. No public profiles and no ads.</p><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><circle cx="110" cy="80" r="56" fill="none" stroke="#26101a" stroke-width="3" stroke-dasharray="3 9"/><circle cx="110" cy="80" r="14" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="110" cy="26" r="12" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="158" cy="106" r="12" fill="#7bc6a0" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="62" cy="106" r="12" fill="#9ad0e6" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></article><article class="w-scard"><small>Support</small><h3>Help is one hold away</h3><p>SOS with a countdown, check-ins, walk-me-home and an alert if someone is overdue.</p><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><rect x="58" y="52" width="104" height="56" rx="28" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="110" y="89" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="26" fill="#fff3e4">SOS</text><path d="M110 118v22" stroke="#26101a" stroke-width="3" stroke-linecap="round"/><path d="M92 140h36" stroke="#26101a" stroke-width="3" stroke-linecap="round"/><circle cx="168" cy="40" r="10" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></article><article class="w-scard"><small>Lock</small><h3>Keep chats yours</h3><p>Lock or hide a chat, block screenshots, and keep a second space with its own code.</p><div class="w-art"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><path d="M76 74V58a34 34 0 0 1 68 0v16" fill="none" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-width="10"/><rect x="62" y="70" width="96" height="70" rx="16" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="110" cy="102" r="10" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="106" y="106" width="8" height="20" rx="4" fill="#fff3e4"/></svg></div></article></div>
+</div></section>
 
-  <section class="faq" id="faq">
-    <h2>Questions</h2>
-    <details><summary>Does it cost anything?</summary><p>No. There are no ads and your data is not sold.</p></details>
-    <details><summary>Will it drain my battery?</summary><p>It asks for location often only while you are moving or someone is watching the map, and rests when you stay still.</p></details>
-    <details><summary>Can I stop sharing where I am?</summary><p>Yes, per space, at any moment. You can also share an approximate area instead of an exact point.</p></details>
-    <details><summary>I got a new phone. Where are my old messages?</summary><p>Encrypted messages can only be read on phones that had them. A new phone starts fresh with them.</p></details>
-  </section>
+<section class="w-good"><div class="wrap"><h2 class="cond">Good to know</h2><div class="w-3"><article class="w-news"><div class="w-newsart"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><rect x="76" y="14" width="68" height="132" rx="14" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="84" y="30" width="52" height="96" rx="6" fill="#f6d2dc"/><circle cx="110" cy="62" r="12" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M92 100h36M98 112h24" stroke="#26101a" stroke-width="3" stroke-linecap="round"/><path d="M30 60l12 12 20-26" stroke="#26101a" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Set up in about three minutes</h3><span>Guide</span><p>Create an account, make a space, send the invite code. Your people choose what to share when they join.</p></article><article class="w-news"><div class="w-newsart"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><circle cx="70" cy="62" r="18" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 128c0-22 16-34 34-34s34 12 34 34z" fill="#ffd166" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="134" cy="56" r="20" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M96 130c0-24 18-38 38-38s38 14 38 38z" fill="#a63d60" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180" cy="84" r="12" fill="#9ad0e6" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M160 132c0-14 9-22 20-22s20 8 20 22z" fill="#9ad0e6" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>For families, friends and flatmates</h3><span>Who it is for</span><p>A space can be a family, a friend group, a trip or a hostel room. You can belong to several at once.</p></article><article class="w-news"><div class="w-newsart"><svg viewBox="0 0 220 160" role="img" aria-hidden="true" class="il"><rect x="46" y="44" width="116" height="72" rx="14" fill="#fff3e4" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="162" y="68" width="14" height="24" rx="5" fill="#26101a"/><rect x="56" y="54" width="70" height="52" rx="8" fill="#7bc6a0" stroke="#26101a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M142 70l-10 16h14l-10 16" fill="none" stroke="#26101a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Easy on your battery</h3><span>How it works</span><p>Within asks for location often only while you are moving or someone is watching, and rests when you stay still.</p></article></div></div></section>
+
+<section class="w-all"><div class="wrap"><h2 class="cond">Everything in<br>one small app</h2><ul><li><b>Live map</b><span>Your spaces on one map. Pause any time, or share only an area.</span></li><li><b>Arrival alerts</b><span>Told when someone reaches or leaves a saved place.</span></li><li><b>Encrypted chat</b><span>Messages, photos, voice notes and files, sealed on your phone.</span></li><li><b>Voice calls</b><span>One person or the whole group.</span></li><li><b>SOS and crash alerts</b><span>Your location reaches your people at once.</span></li><li><b>Driving reports</b><span>Speed, braking and phone use, week by week.</span></li><li><b>Live links</b><span>Let someone without the app follow your way home. It switches itself off.</span></li><li><b>Places you have been</b><span>A journal with photos, and suggestions for spots you stayed at.</span></li><li><b>Locks and a second space</b><span>Lock or hide chats, and keep a code that shows only the ones you pick.</span></li><li><b>Pets, lists and events</b><span>Log a walk, share a shopping list, plan the weekend.</span></li></ul></div></section>
+
+<section class="w-faq" id="faq"><div class="wrap"><h2 class="cond">Questions</h2><details><summary>Does it cost anything?</summary><p>No. There are no ads and your data is not sold. Running the servers costs a little each month, so there is a coffee link if you ever want to help.</p></details><details><summary>Will it drain my battery?</summary><p>It asks for location often only while you are moving or someone is watching the map, and rests when you stay still.</p></details><details><summary>Can I stop sharing where I am?</summary><p>Yes, per space, at any moment. You can also share an approximate area instead of an exact point.</p></details><details><summary>Who can see where I am?</summary><p>Only the people in the spaces you join, and only while you are sharing with that space.</p></details><details><summary>Is there an iPhone app?</summary><p>It is on its way. Apple only allows sharing through the App Store, which needs a paid developer licence; that is in process. Android is available now.</p></details><details><summary>I got a new phone. Where are my old messages?</summary><p>Encrypted messages can only be read on phones that had them. A new phone starts fresh with them.</p></details></div></section>
 </main>
 
-<section class="download" id="download">
+<section class="download w-dl" id="download">
   <div class="wrap">
     <div class="dl-head">
       <div>
@@ -402,12 +430,23 @@ footer{padding:44px 0 56px}
   </div>
 </section>
 
-<footer>
+
+<footer class="w-foot">
   <div class="wrap">
-    <a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/support">Help and support</a>
-    <span>Made by <a href="{{.Portfolio}}" rel="noopener">Keshav Garg</a> · <a href="{{.GitHub}}" rel="noopener">GitHub</a> · <a href="{{.Coffee}}" rel="noopener">Buy me a coffee</a></span>
+    <div class="w-cols">
+      <div>
+        <svg class="brand" viewBox="532 849 828 284" fill="#fff3e4" aria-label="within" role="img" style="height:30px;width:auto"><path d="M534 905H560.5L579 972Q590 1013 595 1033Q600 1012 610 972L628.5 905H655L673 971Q683 1010 688 1033Q693 1012 704 970L722 905H748L701 1060H676L649 963Q643 938 641 934Q639 944 633 966L607 1060H582ZM778 905H803V1060H778ZM851.5 867H877V905H908V926H877V1019C877 1033 883 1039 895 1039C900 1039 904 1038.5 908 1038L912 1058C905 1060 899 1061 891 1061C866 1061 851.5 1048 851.5 1022V926H827.5V905H851.5ZM939 851H964V930C974 912 990 902.5 1011 902.5C1045 902.5 1064 924 1064 961V1060H1038.5V964C1038.5 939 1026 925 1003 925C979 925 964 942 964 968V1060H939Z" fill="#ffffff"/><path d="M1122 900H1321C1341 900 1357 914 1357 930V1034C1357 1054 1340 1070 1320 1070H1215L1147 1131V1070H1122C1102 1070 1086 1053 1086 1034V930C1086 913 1102 900 1122 900ZM1161.5 916C1190 916 1212.5 939 1212.5 967C1212.5 1000 1182 1037 1168 1053Q1161.5 1060 1155 1053C1141 1037 1110.5 1000 1110.5 967C1110.5 939 1133 916 1161.5 916ZM1161.5 942A25 25 0 1 1 1161.5 992A25 25 0 1 1 1161.5 942ZM1228.5 930H1256V951C1264 936 1275 928.5 1291 928.5C1314 928.5 1328 945 1328 969V1039H1298V976C1298 961 1291 953 1279 953C1266 953 1258 962 1258 977V1039H1228.5Z" fill="#ffffff" fill-rule="evenodd"/><path d="M1230 1076A6 6 0 1 1 1230 1088A6 6 0 1 1 1230 1076ZM1252 1076A6 6 0 1 1 1252 1088A6 6 0 1 1 1252 1076ZM1274 1076A6 6 0 1 1 1274 1088A6 6 0 1 1 1274 1076Z" fill="#ffffff"/></svg>
+        <p style="margin:18px 0 0;color:#e9cdd7;font-size:16px;max-width:22em">A private app for the people you love. Free, and without ads.</p>
+        <div class="w-qr"><div class="w-box"><svg viewBox="0 0 29 29" width="132" height="132" shape-rendering="crispEdges" role="img" aria-label="QR code for the Within download page"><path  stroke="#26101a" d="M0 0.5h7m3 0h1m1 0h1m1 0h1m2 0h2m3 0h7m-29 1h1m5 0h1m1 0h3m1 0h3m3 0h1m1 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h3m1 0h3m2 0h2m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m2 0h3m1 0h3m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m9 0h1m2 0h2m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m2 0h1m2 0h1m4 0h2m3 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h1m5 0h3m1 0h3m-21 1h1m5 0h1m1 0h1m2 0h1m1 0h2m2 0h1m2 0h3m2 0h3m-28 1h2m2 0h1m4 0h2m1 0h1m1 0h2m2 0h2m3 0h2m1 0h2m-26 1h2m1 0h3m1 0h1m1 0h1m2 0h4m2 0h3m1 0h1m-24 1h3m1 0h1m1 0h1m1 0h1m1 0h2m2 0h2m4 0h1m3 0h1m-26 1h1m2 0h5m2 0h6m2 0h3m1 0h2m4 0h1m-29 1h2m1 0h1m3 0h2m1 0h2m3 0h6m1 0h3m2 0h2m-29 1h2m1 0h1m1 0h2m1 0h1m1 0h1m4 0h3m4 0h1m1 0h3m-27 1h2m3 0h1m1 0h3m1 0h2m1 0h2m2 0h1m1 0h1m2 0h2m1 0h1m1 0h1m-28 1h1m2 0h3m1 0h1m2 0h2m4 0h1m1 0h1m1 0h1m1 0h1m1 0h2m-27 1h1m1 0h1m1 0h1m3 0h2m1 0h1m1 0h1m1 0h2m1 0h3m1 0h3m1 0h3m-29 1h5m1 0h6m3 0h2m1 0h2m4 0h2m2 0h1m-29 1h1m1 0h1m2 0h1m1 0h1m1 0h1m2 0h2m2 0h1m2 0h1m2 0h1m-23 1h1m2 0h1m1 0h2m2 0h1m1 0h2m1 0h2m1 0h1m2 0h5m1 0h3m-21 1h1m5 0h2m1 0h4m3 0h2m-26 1h7m3 0h1m1 0h1m2 0h3m1 0h2m1 0h1m1 0h3m-27 1h1m5 0h1m7 0h2m3 0h2m3 0h1m2 0h2m-29 1h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h4m2 0h7m2 0h1m-29 1h1m1 0h3m1 0h1m3 0h1m3 0h2m1 0h3m1 0h1m3 0h2m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h7m2 0h1m1 0h7m-28 1h1m5 0h1m3 0h1m1 0h2m1 0h1m7 0h1m1 0h2m1 0h1m-29 1h7m1 0h3m1 0h3m2 0h3m2 0h5"/></svg></div><b>Scan the QR code to get the Within app</b></div>
+      </div>
+      <div><h4>Within</h4><a href="#features">Features</a><a href="#safety">Safety</a><a href="#faq">Questions</a><a href="#download">Get the app</a></div>
+      <div><h4>The developer</h4><a href="{{.Portfolio}}" rel="noopener">Keshav Garg ↗</a><a href="{{.GitHub}}" rel="noopener">GitHub ↗</a><a href="{{.Coffee}}" rel="noopener">Buy me a coffee ↗</a></div>
+      <div class="small"><h4>Legal</h4><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/support">Help and support</a></div>
+    </div>
+    <div class="w-made"><span>App screens are shown with sample data.</span><span>Within is free and ad-free. If it helps you and you would like to cover a little of the server costs, a coffee is always welcome, never expected.</span></div>
+    <svg class="w-mark" viewBox="532 849 828 284" fill="#a63d60" aria-label="within" role="img"><path d="M534 905H560.5L579 972Q590 1013 595 1033Q600 1012 610 972L628.5 905H655L673 971Q683 1010 688 1033Q693 1012 704 970L722 905H748L701 1060H676L649 963Q643 938 641 934Q639 944 633 966L607 1060H582ZM778 905H803V1060H778ZM851.5 867H877V905H908V926H877V1019C877 1033 883 1039 895 1039C900 1039 904 1038.5 908 1038L912 1058C905 1060 899 1061 891 1061C866 1061 851.5 1048 851.5 1022V926H827.5V905H851.5ZM939 851H964V930C974 912 990 902.5 1011 902.5C1045 902.5 1064 924 1064 961V1060H1038.5V964C1038.5 939 1026 925 1003 925C979 925 964 942 964 968V1060H939Z" fill="#ffffff"/><path d="M1122 900H1321C1341 900 1357 914 1357 930V1034C1357 1054 1340 1070 1320 1070H1215L1147 1131V1070H1122C1102 1070 1086 1053 1086 1034V930C1086 913 1102 900 1122 900ZM1161.5 916C1190 916 1212.5 939 1212.5 967C1212.5 1000 1182 1037 1168 1053Q1161.5 1060 1155 1053C1141 1037 1110.5 1000 1110.5 967C1110.5 939 1133 916 1161.5 916ZM1161.5 942A25 25 0 1 1 1161.5 992A25 25 0 1 1 1161.5 942ZM1228.5 930H1256V951C1264 936 1275 928.5 1291 928.5C1314 928.5 1328 945 1328 969V1039H1298V976C1298 961 1291 953 1279 953C1266 953 1258 962 1258 977V1039H1228.5Z" fill="#ffffff" fill-rule="evenodd"/><path d="M1230 1076A6 6 0 1 1 1230 1088A6 6 0 1 1 1230 1076ZM1252 1076A6 6 0 1 1 1252 1088A6 6 0 1 1 1252 1076ZM1274 1076A6 6 0 1 1 1274 1088A6 6 0 1 1 1274 1076Z" fill="#ffffff"/></svg>
   </div>
-  <div class="wrap fine">App screens are shown with sample data. Within is free and ad-free; if it helps you and you would like to cover a little of the server costs, a coffee is always welcome, never expected.</div>
 </footer>
 </body>
 </html>
+
