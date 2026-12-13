@@ -329,3 +329,23 @@ func TestEmailedCodeIsPinnedAndSwitchedOffByKeys(t *testing.T) {
 		t.Fatalf("a key could be added without a proof: %d", c)
 	}
 }
+
+// If the answer to a refresh is lost, asking again with the old token soon after works and does not sign the person out.
+func TestRefreshRetryAfterALostAnswerKeepsTheSession(t *testing.T) {
+	e := newEnv(t)
+	u := e.register("lostanswer")
+	var r1, r2 struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if c := e.call("POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": u.ref}, &r1); c != 200 {
+		t.Fatalf("first refresh: %d", c)
+	}
+	// the phone never saw r1 and asks again with the token it still has
+	if c := e.call("POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": u.ref}, &r2); c != 200 {
+		t.Fatalf("the retry was refused: %d", c)
+	}
+	if c := e.call("GET", "/v1/me", r2.AccessToken, nil, nil); c != 200 {
+		t.Fatalf("the session should still work: %d", c)
+	}
+}

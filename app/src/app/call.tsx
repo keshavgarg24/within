@@ -10,13 +10,28 @@ import { giveFloor, hangUp, raiseHand, setMuted, setSpeaker, useCall, type CallP
 import { useChats } from '@/lib/chat/store';
 import { clockTime, roomTitle } from '@/lib/chat/text';
 
+/** Three bars that show how good the connection is, with a short word, so a bad line is explained and not guessed. */
+function Signal({ quality, rtt, loss }: { quality: 'unknown' | 'good' | 'fair' | 'poor'; rtt: number; loss: number }) {
+  if (quality === 'unknown') return null;
+  const n = quality === 'good' ? 3 : quality === 'fair' ? 2 : 1;
+  const color = quality === 'good' ? '#43C28A' : quality === 'fair' ? '#F2B134' : '#E0394E';
+  return (
+    <View accessible accessibilityLabel={`Connection ${quality}, ${rtt} milliseconds, ${loss} percent lost`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
+        {[1, 2, 3].map((i) => <View key={i} style={{ width: 4, height: 5 + i * 4, borderRadius: 2, backgroundColor: i <= n ? color : '#ffffff33' }} />)}
+      </View>
+      <Text style={{ color: '#ffffffb3', fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{rtt ? `${rtt} ms` : ''}{loss > 0.5 ? ` · ${loss}% lost` : ''}</Text>
+    </View>
+  );
+}
+
 const MODE = { call: 'Voice call', voiceroom: 'Voice room', broadcast: 'Live' } as const;
 
 export default function CallScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const me = useChats((s) => s.me);
-  const { call, status, muted, speaker, hand, canSpeak, since, speaking } = useCall();
+  const { call, status, muted, speaker, hand, canSpeak, since, speaking, quality, rtt, loss } = useCall();
   const room = useChats((s) => (call ? s.rooms[call.room_id] : undefined));
   const [, tick] = useState(0);
   const [person, setPerson] = useState<CallPerson | null>(null);
@@ -83,6 +98,7 @@ export default function CallScreen() {
             </View>
             <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', letterSpacing: -0.4 }}>{room ? roomTitle(room, me) : other.name}</Text>
             <Text style={{ color: status === 'reconnecting' ? '#F2B134' : '#ffffffb3', fontSize: 17, fontVariant: ['tabular-nums'] }}>{line}</Text>
+            <Signal quality={status === 'connected' ? quality : 'unknown'} rtt={rtt} loss={loss} />
           </View>
         ) : (
           <>
@@ -104,6 +120,7 @@ export default function CallScreen() {
           </>
         )}
 
+        {status === 'connected' && quality === 'poor' ? <Text style={{ alignSelf: 'center', marginBottom: 12, marginHorizontal: 24, color: '#F2B134', textAlign: 'center', fontSize: 14 }}>Weak connection. Within lowers the audio quality to keep the call going.</Text> : null}
         <View style={{ marginHorizontal: 24, paddingVertical: 16, borderRadius: 34, backgroundColor: '#ffffff17', borderWidth: 1, borderColor: '#ffffff1f', flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start' }}>
           {canSpeak ? button(muted ? 'mic-off' : 'mic', muted ? 'Unmute' : 'Mute', () => setMuted(!muted), muted) : button('hand-left-outline', hand ? 'Lower hand' : 'Raise hand', () => raiseHand(!hand), hand)}
           {button(speaker ? 'volume-high' : 'ear-outline', speaker ? 'Speaker' : 'Earpiece', () => setSpeaker(!speaker), speaker)}

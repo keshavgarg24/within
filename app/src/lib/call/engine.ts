@@ -29,9 +29,13 @@ type CallState = {
   canSpeak: boolean;
   since: number;
   speaking: string[];
+  /** how the connection is doing right now, from round-trip time and lost packets */
+  quality: 'unknown' | 'good' | 'fair' | 'poor';
+  rtt: number; // milliseconds
+  loss: number; // percent of audio lost
 };
 
-const IDLE: CallState = { call: null, status: 'idle', muted: false, speaker: false, hand: false, canSpeak: true, since: 0, speaking: [] };
+const IDLE: CallState = { call: null, status: 'idle', muted: false, speaker: false, hand: false, canSpeak: true, since: 0, speaking: [], quality: 'unknown', rtt: 0, loss: 0 };
 export const useCall = create<CallState>(() => IDLE);
 const set = useCall.setState;
 const get = useCall.getState;
@@ -147,6 +151,43 @@ async function watchSpeakers() {
   if (speaking.join() !== get().speaking.join()) set({ speaking });
 }
 
+// The audio bitrate follows the connection: full quality while it is good, thinner as it weakens, so a call on a poor network
+// stays connected (and understandable) instead of breaking up. Opus with its own loss repair and silence saving does the rest.
+const BITRATE = { good: 40_000, fair: 28_000, poor: 18_000 } as const;
+let lastQuality: CallState['quality'] = 'unknown';
+
+async function watchQuality() {
+  const s = session;
+  if (!s) return;
+  let rtt = 0;
+  let lost = 0;
+  let received = 0;
+  const read = async (t: types.Transport) => {
+    const stats = await t.getStats().catch(() => null);
+    stats?.forEach((r: { type?: string; state?: string; nominated?: boolean; currentRoundTripTime?: number; packetsLost?: number; packetsReceived?: number; fractionLost?: number }) => {
+      if (r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded') && r.currentRoundTripTime) rtt = Math.max(rtt, r.currentRoundTripTime * 1000);
+      if (r.type === 'inbound-rtp') {
+        lost += r.packetsLost ?? 0;
+        received += r.packetsReceived ?? 0;
+      }
+      if (r.type === 'remote-inbound-rtp' && r.fractionLost) lost += r.fractionLost * 100;
+    });
+  };
+  await Promise.all([read(s.send), read(s.recv)]);
+  if (session !== s) return;
+  const loss = received + lost > 0 ? Math.min(100, (lost / (received + lost)) * 100) : 0;
+  const quality: CallState['quality'] = get().status === 'reconnecting' || rtt > 450 || loss > 12 ? 'poor' : rtt > 220 || loss > 4 ? 'fair' : 'good';
+  set({ quality, rtt: Math.round(rtt), loss: Math.round(loss * 10) / 10 });
+  if (quality !== lastQuality && s.producer?.rtpSender) {
+    lastQuality = quality;
+    const params = s.producer.rtpSender.getParameters();
+    if (params.encodings?.[0]) {
+      params.encodings[0].maxBitrate = BITRATE[quality];
+      s.producer.rtpSender.setParameters(params).catch(() => {});
+    }
+  }
+}
+
 async function restartIce(s: Session) {
   if (session !== s) return;
   set({ status: 'reconnecting' });
@@ -208,7 +249,7 @@ async function connect(callId: string, nativeId: string | null) {
   if (res.can_speak) await startTalking(s, mic);
   else void mic.then((t) => t?.stop());
   await listening;
-  s.timers = [setInterval(() => void heartbeat(), 6000), setInterval(() => void watchSpeakers(), 700)];
+  s.timers = [setInterval(() => void heartbeat(), 6000), setInterval(() => void watchSpeakers(), 700), setInterval(() => void watchQuality(), 3000)];
   const unwatch = [watchRoute(), watchNetwork()];
   s.unwatch = () => unwatch.forEach((u) => u.remove());
   // a listener has nothing to send, so only the receiving side reports "connected"

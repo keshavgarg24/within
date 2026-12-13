@@ -17,8 +17,13 @@ import (
 )
 
 const (
-	accessTTL  = 15 * time.Minute
-	refreshTTL = 90 * 24 * time.Hour
+	accessTTL = 15 * time.Minute
+	// A signed-in phone stays signed in for a year of not being used, and every use renews that, so people are not signed out
+	// unless they choose to be (or the account is locked).
+	refreshTTL = 365 * 24 * time.Hour
+	// If a phone's answer to a refresh is lost (a train going into a tunnel), it asks again with the token it still has. That
+	// token is accepted for this long after it was replaced, instead of being treated as theft and signing the person out.
+	refreshGrace = 10 * time.Minute
 )
 
 var usernameRe = regexp.MustCompile(`^[a-z0-9_.]{3,24}$`)
@@ -271,15 +276,17 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) error {
 	var uid uuid.UUID
 	var cur, prev []byte
 	var revoked bool
-	var exp time.Time
+	var exp, usedAt time.Time
 	err = tx.QueryRow(r.Context(),
-		`SELECT user_id,refresh_hash,prev_hash,revoked,expires_at FROM sessions WHERE id=$1 FOR UPDATE`, sid).
-		Scan(&uid, &cur, &prev, &revoked, &exp)
+		`SELECT user_id,refresh_hash,prev_hash,revoked,expires_at,last_used_at FROM sessions WHERE id=$1 FOR UPDATE`, sid).
+		Scan(&uid, &cur, &prev, &revoked, &exp, &usedAt)
 	if err != nil || revoked || time.Now().After(exp) {
 		return unauthorized()
 	}
 	got := auth.HashRefresh(in.RefreshToken)
-	if prev != nil && bytes.Equal(got, prev) {
+	if prev != nil && bytes.Equal(got, prev) && time.Since(usedAt) <= refreshGrace {
+		cur = prev // a retry after a lost answer: carry on from the token the phone still has
+	} else if prev != nil && bytes.Equal(got, prev) {
 		tx.Exec(r.Context(), `UPDATE sessions SET revoked=true WHERE id=$1`, sid)
 		tx.Commit(r.Context())
 		s.forgetSession(sid)

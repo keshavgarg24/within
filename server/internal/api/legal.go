@@ -39,7 +39,8 @@ func publicHeaders(h http.Header, cache string) {
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	cfg := s.appConfig(r.Context())
-	publicHeaders(w.Header(), "public, max-age=300")
+	// the page changes rarely: the CDN keeps it for an hour and serves a stale copy while it fetches a new one, so it opens fast
+	publicHeaders(w.Header(), "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400")
 	if err := homeTemplate.Execute(w, map[string]string{
 		"Base": s.PublicURL, "Note": cfg["download_note"], "IOS": cfg["ios_url"], "Version": firstOf(cfg["android_version"], "1.0.0"),
 		"Android":     firstOf(cfg["android_url"], defaultAPK),
@@ -66,7 +67,7 @@ func siteAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("Cache-Control", "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Write(b)
 }

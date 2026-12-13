@@ -2,7 +2,7 @@ import * as AppIntents from 'expo-app-intents';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { api } from '@/lib/api';
 import { followSeasonIcon } from '@/lib/appIcon';
 import { initCalls } from '@/lib/call/engine';
@@ -24,6 +24,7 @@ import { useLive } from '@/store/live';
 import type { Season } from '@/store/season';
 import { useSettings } from '@/store/settings';
 import { useToasts } from '@/store/toasts';
+import { prepareMap } from '@/lib/mapStyle';
 import { usePeople } from '@/store/people';
 import { maybeAskNotifications, maybeSuggestPlace, type PlaceIdea } from '@/store/prompts';
 import { useUi } from '@/store/ui';
@@ -37,6 +38,7 @@ export function Session() {
     if (!me) return;
     realtime.start();
     warmKeyboard();
+    if (Platform.OS === 'android') setTimeout(() => prepareMap(), 800); // the map's style is fetched and kept before it is needed
     const push = useToasts.getState().push;
     const off: (() => void)[] = [];
 
