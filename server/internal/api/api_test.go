@@ -199,7 +199,7 @@ func TestRefreshRotationAndReuseDetection(t *testing.T) {
 		t.Fatalf("rotate failed: %d", c)
 	}
 	// a retry soon after (the answer was lost) is welcome; the same token much later is theft and kills the session
-	e.db.Exec(context.Background(), `UPDATE sessions SET last_used_at=now()-interval '1 hour'`)
+	e.db.Exec(context.Background(), `UPDATE sessions SET rotated_at=now()-interval '1 hour'`)
 	// replay the OLD token: must fail and kill the session
 	if c := e.call("POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": u.ref}, nil); c != 401 {
 		t.Fatalf("reuse accepted: %d", c)

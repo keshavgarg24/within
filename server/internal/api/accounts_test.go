@@ -348,4 +348,11 @@ func TestRefreshRetryAfterALostAnswerKeepsTheSession(t *testing.T) {
 	if c := e.call("GET", "/v1/me", r2.AccessToken, nil, nil); c != 200 {
 		t.Fatalf("the session should still work: %d", c)
 	}
+	// but the old token gets only one retry: using it again is theft and ends the session
+	if c := e.call("POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": u.ref}, nil); c != 401 {
+		t.Fatalf("a second use of the old token was accepted: %d", c)
+	}
+	if c := e.call("GET", "/v1/me", r2.AccessToken, nil, nil); c != 401 {
+		t.Fatalf("the session should have ended: %d", c)
+	}
 }

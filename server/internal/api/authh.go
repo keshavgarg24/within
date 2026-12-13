@@ -76,7 +76,7 @@ func (s *Server) newSession(r *http.Request, u userDTO, device string) (authResp
 	sid := uuid.New()
 	refresh, hash := auth.NewRefresh(sid)
 	if _, err := s.DB.Exec(ctx,
-		`INSERT INTO sessions(id,user_id,refresh_hash,device_name,expires_at,ip,platform,app_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		`INSERT INTO sessions(id,user_id,refresh_hash,device_name,expires_at,ip,platform,app_version,rotated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())`,
 		sid, u.ID, hash, clip(device, 80), time.Now().Add(refreshTTL), s.clientIP(r),
 		clip(r.Header.Get("X-Platform"), 16), clip(r.Header.Get("X-App-Version"), 24)); err != nil {
 		return authResp{}, err
@@ -276,16 +276,21 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) error {
 	var uid uuid.UUID
 	var cur, prev []byte
 	var revoked bool
-	var exp, usedAt time.Time
+	var exp time.Time
+	var rotatedAt *time.Time
+	var retried bool
 	err = tx.QueryRow(r.Context(),
-		`SELECT user_id,refresh_hash,prev_hash,revoked,expires_at,last_used_at FROM sessions WHERE id=$1 FOR UPDATE`, sid).
-		Scan(&uid, &cur, &prev, &revoked, &exp, &usedAt)
+		`SELECT user_id,refresh_hash,prev_hash,revoked,expires_at,rotated_at,prev_retried FROM sessions WHERE id=$1 FOR UPDATE`, sid).
+		Scan(&uid, &cur, &prev, &revoked, &exp, &rotatedAt, &retried)
 	if err != nil || revoked || time.Now().After(exp) {
 		return unauthorized()
 	}
 	got := auth.HashRefresh(in.RefreshToken)
-	if prev != nil && bytes.Equal(got, prev) && time.Since(usedAt) <= refreshGrace {
-		cur = prev // a retry after a lost answer: carry on from the token the phone still has
+	graceRetry := false
+	// The token just replaced gets ONE more use, within the grace period after it was replaced (measured from the replacement
+	// itself, which nothing else renews). A second use, or a use later, is taken as theft and ends the session.
+	if prev != nil && bytes.Equal(got, prev) && !retried && rotatedAt != nil && time.Since(*rotatedAt) <= refreshGrace {
+		cur, graceRetry = prev, true // a retry after a lost answer: carry on from the token the phone still has
 	} else if prev != nil && bytes.Equal(got, prev) {
 		tx.Exec(r.Context(), `UPDATE sessions SET revoked=true WHERE id=$1`, sid)
 		tx.Commit(r.Context())
@@ -297,8 +302,9 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) error {
 	}
 	newTok, newHash := auth.NewRefresh(sid)
 	if _, err := tx.Exec(r.Context(),
-		`UPDATE sessions SET refresh_hash=$2, prev_hash=$3, last_used_at=now(), expires_at=$4 WHERE id=$1`,
-		sid, newHash, cur, time.Now().Add(refreshTTL)); err != nil {
+		`UPDATE sessions SET refresh_hash=$2, prev_hash=$3, last_used_at=now(), expires_at=$4,
+		   rotated_at=CASE WHEN $5 THEN rotated_at ELSE now() END, prev_retried=$5 WHERE id=$1`,
+		sid, newHash, cur, time.Now().Add(refreshTTL), graceRetry); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {
